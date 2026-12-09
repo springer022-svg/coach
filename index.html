@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://intervals.icu; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Coach">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<title>Coach</title>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Coach</h1>
+    <p class="sub" id="phase">&nbsp;</p>
+  </div>
+  <div class="top-actions">
+    <button class="icon-btn" id="refresh" type="button" aria-label="Reload data">↻</button>
+    <button class="icon-btn" id="open-settings" type="button" aria-label="Settings">⚙︎</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button type="button" data-tab="today" class="on">Today</button>
+  <button type="button" data-tab="week">Week</button>
+  <button type="button" data-tab="trends">Trends</button>
+  <button type="button" data-tab="gym">Gym</button>
+  <button type="button" data-tab="guide">Guide</button>
+</nav>
+
+<main>
+  <!-- Login -->
+  <section id="login" class="card hidden">
+    <h2>Connect intervals.icu</h2>
+    <p>Paste your intervals.icu API key. It is saved only in this browser on this device and is sent only to intervals.icu.</p>
+    <p class="muted">Where to find it: intervals.icu → Settings → Developer Settings → API Key → View.</p>
+    <label class="field">API key
+      <input id="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste key here">
+    </label>
+    <button class="primary" id="key-save" type="button">Save and load my data</button>
+    <p class="error" id="login-error"></p>
+  </section>
+
+  <p class="status" id="status"></p>
+
+  <!-- Today -->
+  <section id="tab-today" class="tab">
+    <div class="card verdict" id="verdict">
+      <div class="verdict-head">
+        <span class="badge" id="verdict-badge">…</span>
+        <span class="muted" id="today-date"></span>
+      </div>
+      <h2 id="session-title">Loading…</h2>
+      <ul class="lines" id="session-lines"></ul>
+      <div id="swap-box" class="swap hidden">
+        <p class="swap-title">Why it changed</p>
+        <ul class="lines" id="swap-reasons"></ul>
+        <p class="muted small" id="original-session"></p>
+      </div>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <div class="card" id="checkin">
+      <h2>Morning check-in</h2>
+      <p class="muted small">How do you feel today, out of 10?</p>
+      <div class="feel" id="feel"></div>
+      <div class="toggles">
+        <button type="button" class="toggle" id="sore">Legs sore on stairs</button>
+      </div>
+      <p class="muted small">Sick?</p>
+      <div class="seg" id="sick">
+        <button type="button" data-v="no" class="on">No</button>
+        <button type="button" data-v="above">Above the neck</button>
+        <button type="button" data-v="below">Fever / chest</button>
+      </div>
+      <p class="muted small" id="checkin-saved"></p>
+    </div>
+
+    <div class="card" id="fuel">
+      <h2>Fuel today</h2>
+      <div id="fuel-body"></div>
+    </div>
+
+    <div class="card">
+      <h2>Last night</h2>
+      <div id="sleep-body"></div>
+    </div>
+  </section>
+
+  <!-- Week -->
+  <section id="tab-week" class="tab hidden">
+    <div class="week-nav">
+      <button type="button" class="icon-btn" id="week-prev" aria-label="Previous week">‹</button>
+      <div class="week-label" id="week-label"></div>
+      <button type="button" class="icon-btn" id="week-next" aria-label="Next week">›</button>
+    </div>
+    <div id="week-list"></div>
+    <div class="card">
+      <h2>Recent activities</h2>
+      <div id="recent"></div>
+    </div>
+  </section>
+
+  <!-- Trends -->
+  <section id="tab-trends" class="tab hidden">
+    <div class="seg range" id="range">
+      <button type="button" data-v="14">2 weeks</button>
+      <button type="button" data-v="42" class="on">6 weeks</button>
+      <button type="button" data-v="90">3 months</button>
+    </div>
+    <div class="card chart-card"><h2>Fitness and fatigue</h2><p class="muted small">Fitness (CTL) rises slowly with steady training. Fatigue (ATL) reacts to the last week.</p><div class="chart" id="ch-fitness"></div></div>
+    <div class="card chart-card"><h2>Form</h2><p class="muted small">Fitness minus fatigue. Below −30 is a lot; −10 to −30 is productive training; above +5 is fresh.</p><div class="chart" id="ch-form"></div></div>
+    <div class="card chart-card"><h2>Readiness</h2><p class="muted small">Own score from HRV, resting HR and sleep (0–100).</p><div class="chart" id="ch-readiness"></div></div>
+    <div class="card chart-card"><h2>HRV (ms)</h2><div class="chart" id="ch-hrv"></div></div>
+    <div class="card chart-card"><h2>Resting heart rate (bpm)</h2><div class="chart" id="ch-rhr"></div></div>
+    <div class="card chart-card"><h2>Sleep (hours)</h2><div class="chart" id="ch-sleep"></div></div>
+    <div class="card chart-card"><h2>Sleep score</h2><div class="chart" id="ch-sleepscore"></div></div>
+  </section>
+
+  <!-- Gym -->
+  <section id="tab-gym" class="tab hidden">
+    <div class="card">
+      <h2>How to progress</h2>
+      <p>Stop each set 1–2 reps before failure. When you hit the top of the rep range on all sets, add weight next time: +2.5 kg on presses, rows and pulldowns, +1–1.25 kg on isolation moves. Rest 2–3 min on the first two exercises, 60–90 s on the rest. Easy weeks: 2 sets per exercise.</p>
+      <p class="muted small">Tap a weight to change it. Your weights are saved on this device.</p>
+    </div>
+    <div id="gym-list"></div>
+  </section>
+
+  <!-- Guide -->
+  <section id="tab-guide" class="tab hidden">
+    <div class="card"><h2>Bike zones</h2><p class="muted small" id="ftp-note"></p><div id="zones"></div></div>
+    <div class="card"><h2>When a hard day becomes easy</h2><div id="rules"></div></div>
+    <div class="card"><h2>Roadmap</h2><div id="roadmap"></div></div>
+    <div class="card"><h2>Standard week</h2><div id="std-week"></div></div>
+    <div class="card"><h2>Nutrition</h2><div id="nutrition"></div></div>
+    <div class="card"><h2>Sleep and recovery</h2><div id="sleep-rules"></div></div>
+  </section>
+
+  <!-- Settings -->
+  <section id="settings" class="card hidden">
+    <h2>Settings</h2>
+    <label class="field">FTP used for watts (leave empty to use the FTP set in intervals.icu)
+      <input id="ftp-input" type="number" inputmode="numeric" min="100" max="500" placeholder="from intervals.icu">
+    </label>
+    <button class="primary" id="ftp-save" type="button">Save FTP</button>
+    <hr>
+    <p class="muted small">Your API key is stored only in this browser. Remove it if you lend this device to someone.</p>
+    <button class="danger" id="key-forget" type="button">Remove API key from this device</button>
+    <button id="close-settings" type="button">Close</button>
+  </section>
+</main>
+
+<div id="tip" class="tip hidden" role="status"></div>
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
