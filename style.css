@@ -137,3 +137,11 @@ details summary { color: var(--accent); font-size: 14px; cursor: pointer; margin
 .svg .hidden { display: none; }
 .tip { position: absolute; z-index: 20; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
 .tip-d { color: var(--ink2); margin-bottom: 2px; }
+
+.seg.col { flex-direction: column; }
+.seg.col button { padding: 11px 10px; text-align: left; }
+.av-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.av-del { border: 1px solid var(--line); background: var(--page); color: var(--ink2); border-radius: 8px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.av-del.arm { background: var(--bad-bg); color: var(--bad-ink); border-color: var(--bad-ink); }
+.adj { color: var(--warn-ink); font-weight: 600; }
+.lines li.adj { list-style: none; margin-left: -20px; }
