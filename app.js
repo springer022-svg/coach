@@ -36,7 +36,7 @@
   const today = () => ymd(new Date());
 
   // ------------------------------------------------------------ state
-  const S = { wellness: {}, activities: [], ftpIntervals: null, weekOffset: 0, range: 42, loaded: false };
+  const S = { wellness: {}, activities: [], events: [], avail: [], hrZ2: 159, ftpIntervals: null, weekOffset: 0, range: 42, loaded: false };
 
   function ftp() {
     const o = parseInt(localStorage.getItem(LS.ftp) || "", 10);
@@ -48,11 +48,19 @@
   const z2 = () => `${W(56)}–${W(75)} W`;
 
   // ------------------------------------------------------------ plan engine
+  // Weeks lost to time off push the rest of the plan back (see "Time off and limits").
+  function shifted(d) {
+    if (d < P.weeks[0].mon) return d;
+    const off = missedBefore(mondayOf(d));
+    const x = addDays(d, -7 * off);
+    return x < P.weeks[0].mon ? P.weeks[0].mon : x;
+  }
   function phaseOf(d) {
-    return P.phases.find((p) => d >= p.from && d <= p.to) || null;
+    const x = shifted(d);
+    return P.phases.find((p) => x >= p.from && x <= p.to) || null;
   }
   function weekRow(d) {
-    const mon = mondayOf(d);
+    const mon = mondayOf(shifted(d));
     return P.weeks.find((w) => w.mon === mon) || null;
   }
   function fill(s) {
@@ -85,8 +93,8 @@
     ].filter(Boolean) };
   }
 
-  /** The planned session for a date (before any recovery swap). */
-  function planned(d) {
+  /** The session the plan itself generates for a date. */
+  function generated(d) {
     if (d < P.start) return { kind: "free", hard: false, title: "Before the plan", lines: ["Plan starts Fri 11 Dec. Optional easy spin or rest."] };
     if (P.week1[d]) { const s = JSON.parse(JSON.stringify(P.week1[d])); s.lines = s.lines.map(fill); return s; }
     const wd = (parse(d).getDay() + 6) % 7; // 0 = Monday
@@ -121,6 +129,134 @@
     }
     if (note) s.lines.push(note);
     if (w.easy && !after) s.easyWeek = true;
+    return s;
+  }
+
+  // ------------------------------------------------------------ time off and the intervals.icu calendar
+  const MODES = {
+    nobike: "No bike · gym and runs OK",
+    gymonly: "Gym only",
+    none: "No training"
+  };
+  const RANK = { nobike: 1, gymonly: 2, none: 3 };
+
+  /** Time off entries: HOLIDAY / SICK / INJURED entries in the intervals.icu calendar. */
+  function buildAvail() {
+    S.avail = (S.events || []).filter((e) => ["HOLIDAY", "SICK", "INJURED"].includes(e.category)).map((e) => {
+      const from = (e.start_date_local || "").slice(0, 10);
+      let to = (e.end_date_local || e.start_date_local || "").slice(0, 10);
+      if (e.end_date_local && to > from) to = addDays(to, -1); // intervals.icu end date is exclusive
+      const m = /coach:(nobike|gymonly|none)/.exec(e.description || "");
+      let mode = m ? m[1] : e.category !== "HOLIDAY" ? "none"
+        : e.training_availability === "UNAVAILABLE" ? "none" : e.training_availability === "NORMAL" ? null : "nobike";
+      return { id: e.id, from, to, mode, name: e.name || e.category, category: e.category };
+    }).filter((a) => a.mode && a.from).sort((a, b) => a.from.localeCompare(b.from));
+  }
+  function availOn(d) {
+    let best = null;
+    for (const a of S.avail) if (d >= a.from && d <= a.to && (!best || RANK[a.mode] > RANK[best.mode])) best = a;
+    return best;
+  }
+  /** A plan week counts as missed when 3 or more of its 4 ride days (Tue, Wed, Thu, Sat) are off the bike. */
+  function missedWeek(mon) {
+    let n = 0; for (const i of [1, 2, 3, 5]) if (availOn(addDays(mon, i))) n++;
+    return n >= 3;
+  }
+  function missedBefore(mon) {
+    let n = 0; for (let m = P.weeks[0].mon; m < mon; m = addDays(m, 7)) if (missedWeek(m)) n++;
+    return n;
+  }
+
+  function stepPcts(steps, out) {
+    for (const st of steps || []) {
+      const pw = st.power;
+      if (pw && pw.units === "%ftp") { if (pw.value != null) out.add(pw.value); if (pw.start != null) out.add(pw.start); if (pw.end != null) out.add(pw.end); }
+      if (st.steps) stepPcts(st.steps, out);
+    }
+    return out;
+  }
+  /** Planned workouts in the intervals.icu calendar replace the generated session for that day. */
+  function fromCalendar(d) {
+    const evs = (S.events || []).filter((e) => e.category === "WORKOUT" && (e.start_date_local || "").slice(0, 10) === d);
+    if (!evs.length) return null;
+    let ride = false, run = false, gym = null, test = false, hard = false, mins = 0, sets = 3;
+    const lines = [];
+    for (const e of evs) {
+      const type = e.type || "", name = e.name || type;
+      if (/Ride/.test(type)) {
+        ride = true; mins += e.moving_time ? e.moving_time / 60 : 60;
+        if (/ramp|ftp test/i.test(name)) test = true;
+        if (/sweet|threshold|vo2|interval|ramp|test|\d\s*[x×]\s*\d/i.test(name)) hard = true;
+        if (e.moving_time && e.moving_time >= 150 * 60) hard = true; // long ride: checked like a key session
+      } else if (/Run|Walk|Hike/.test(type)) { run = true; mins += e.moving_time ? e.moving_time / 60 : 40; }
+      else if (/Weight/.test(type)) { const g = /Gym\s*([ABC])/i.exec(name); gym = g ? g[1].toUpperCase() : gym || "A"; if (/2 sets/i.test(name + (e.description || ""))) sets = 2; }
+      lines.push((evs.length > 1 ? name + ": " : "") + (e.description ? "" : name));
+      if (e.description) for (const l of e.description.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12)) lines.push(l);
+      const pcts = [...stepPcts(e.workout_doc && e.workout_doc.steps, new Set())].filter((x) => x >= 76).sort((a, b) => a - b);
+      if (pcts.length) lines.push("Watts at FTP " + ftp() + ": " + pcts.map((x) => `${x}% = ${W(x)} W`).join(", ") + ".");
+    }
+    const title = evs.map((e) => e.name || e.type).join(" + ");
+    const kind = test ? "test" : ride && gym ? "ride+gym" : ride ? "ride" : run ? "run" : gym ? "gym" : "other";
+    if (gym) lines.push("Gym weights: see the Gym tab.");
+    return { kind, hard, mins: Math.round(mins), gym, sets, title, lines: lines.filter(Boolean), fromCalendar: true };
+  }
+  const base = (d) => fromCalendar(d) || generated(d);
+  const hasBike = (s) => s.kind === "ride" || s.kind === "ride+gym" || s.kind === "test";
+
+  /** Replaces what the time off doesn't allow. */
+  function applyAvail(d, s, a) {
+    const tag = `${MODES[a.mode]} (${fmtDate(a.from, { day: "numeric", month: "short" })} – ${fmtDate(a.to, { day: "numeric", month: "short" })})`;
+    const hr = `Keep heart rate under ${S.hrZ2} bpm (easy).`;
+    if (a.mode === "none") return { kind: "rest", hard: false, title: "Time off: no training", lines: ["Enjoy the break. The plan picks up again afterwards and moves later weeks back if needed."], adjusted: tag };
+    if (!hasBike(s) && !(a.mode === "gymonly" && s.kind === "run")) return s; // allowed as planned
+    const cardio = (mins, extra) => a.mode === "gymonly"
+      ? { kind: "run", hard: false, mins, title: `${mins} min easy cardio in the gym`, lines: [`Rower, elliptical, gym bike or incline treadmill walk, ${mins} min in Zone 2.`, hr, extra].filter(Boolean) }
+      : null;
+    // Is this the first run of the break? Then keep it short.
+    let first = true;
+    for (let x = a.from; x < d; x = addDays(x, 1)) { const b = base(x); if (hasBike(b) || b.kind === "run") { first = false; break; } }
+    const run = (mins, title, extra) => {
+      if (first) mins = Math.min(mins, 30);
+      return { kind: "run", hard: false, mins, title: first ? "Easy run 30 min" : title, lines: [
+        first ? "First run in a while: keep it to 30 min, easy, flat route." : null, hr, extra,
+        "If you have a gym bike, rower or elliptical: 45–60 min Zone 2 on it instead."].filter(Boolean) };
+    };
+    let r;
+    if (s.kind === "ride+gym") {
+      const g = gymSession(s.gym || "B", s.sets || 3, a.mode === "nobike" ? "Optional: 30 min easy run." : "Optional: 30 min easy cardio on a machine.");
+      r = g;
+    } else if (s.kind === "test") {
+      r = cardio(30, "The FTP test moves to after the break.") || run(30, "Easy run 30 min", "The FTP test moves to after the break.");
+    } else if (s.mins >= 150) {
+      r = cardio(60, "Or a long walk / hike outdoors.") || run(45, "Long easy day: run 45 min or hike 90 min", "Or hike / brisk walk for 90 min.");
+    } else if (s.hard) {
+      const wd = (parse(d).getDay() + 6) % 7;
+      r = cardio(45) || (wd === 1 ? run(40, "Easy run 40 min + 6×20 s strides", "At the end: 6×20 s relaxed fast strides, walk back between.") : run(45, "Easy run 45 min"));
+    } else {
+      r = cardio(40) || run(35, "Easy run 35 min");
+    }
+    r.adjusted = tag;
+    return r;
+  }
+
+  /** First hard bike session after 7+ days off the bike: two thirds of the intervals. */
+  function reentry(d, s) {
+    if (!s.hard || s.kind === "test" || !(s.kind === "ride" || s.kind === "ride+gym")) return s;
+    for (let i = 1; i <= 6; i++) {
+      const x = addDays(d, -i);
+      if (!availOn(x)) { if (base(x).hard && hasBike(base(x))) return s; continue; }
+      let n = 0; for (let y = x; availOn(y) && n < 60; y = addDays(y, -1)) n++;
+      if (n < 7) return s;
+      return Object.assign({}, s, { title: "Re-entry: " + s.title, lines: [`First hard ride after ${n} days off the bike: do only two thirds of the intervals (e.g. 2 instead of 3) and stop if the watts feel wrong.`].concat(s.lines), adjusted: "Back after time off" });
+    }
+    return s;
+  }
+
+  /** The planned session for a date (before any recovery swap). */
+  function planned(d) {
+    let s = base(d);
+    const a = availOn(d);
+    if (a) s = applyAvail(d, s, a); else s = reentry(d, s);
     return s;
   }
 
@@ -199,18 +335,23 @@
     status("Loading from intervals.icu…");
     const oldest = addDays(t, -120);
     try {
-      const [well, acts, ath] = await Promise.all([
+      const [well, acts, ath, evs] = await Promise.all([
         api(`/wellness?oldest=${oldest}&newest=${t}`),
         api(`/activities?oldest=${addDays(t, -60)}&newest=${t}`),
-        api("")
+        api(""),
+        api(`/events?oldest=${addDays(t, -90)}&newest=${addDays(t, 200)}`)
       ]);
+      S.events = evs || [];
+      buildAvail();
       S.wellness = {};
       for (const w of well || []) S.wellness[w.id] = cleanWellness(w);
       S.activities = (acts || []).sort((a, b) => (b.start_date_local || "").localeCompare(a.start_date_local || ""));
       const ride = ((ath && ath.sportSettings) || []).find((s) => (s.types || []).includes("Ride"));
       S.ftpIntervals = ride && ride.ftp ? ride.ftp : null;
+      const runS = ((ath && ath.sportSettings) || []).find((x) => (x.types || []).includes("Run"));
+      if (runS && runS.hr_zones && runS.hr_zones[1]) S.hrZ2 = runS.hr_zones[1];
       S.loaded = true;
-      try { localStorage.setItem(LS.cache, JSON.stringify({ at: Date.now(), wellness: S.wellness, activities: S.activities.slice(0, 60), ftp: S.ftpIntervals })); } catch (e) { /* storage full: fine */ }
+      try { localStorage.setItem(LS.cache, JSON.stringify({ at: Date.now(), wellness: S.wellness, activities: S.activities.slice(0, 60), ftp: S.ftpIntervals, events: S.events, hrZ2: S.hrZ2 })); } catch (e) { /* storage full: fine */ }
       status("");
     } catch (e) {
       if (e.auth) { localStorage.removeItem(LS.key); showLogin("intervals.icu did not accept the key. Please paste it again."); return false; }
@@ -233,7 +374,7 @@
   function readCache() {
     try {
       const c = JSON.parse(localStorage.getItem(LS.cache) || "null");
-      if (c) { S.wellness = {}; for (const k in (c.wellness || {})) S.wellness[k] = cleanWellness(c.wellness[k]); S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.loaded = true; }
+      if (c) { S.wellness = {}; for (const k in (c.wellness || {})) S.wellness[k] = cleanWellness(c.wellness[k]); S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.events = c.events || []; S.hrZ2 = c.hrZ2 || 159; buildAvail(); S.loaded = true; }
       return c;
     } catch (e) { return null; }
   }
@@ -246,7 +387,11 @@
     const d = today();
     const ph = phaseOf(d);
     const w = weekRow(d);
-    $("phase").textContent = ph ? ph.name + (w && w.easy ? " · easy week" : "") : (d < P.start ? "Plan starts Fri 11 Dec" : "Plan finished 14 Mar");
+    const off = d >= P.weeks[0].mon ? missedBefore(mondayOf(d)) : 0;
+    const av = availOn(d);
+    $("phase").textContent = av ? "Time off · " + MODES[av.mode]
+      : ph ? ph.name + (w && w.easy ? " · easy week" : "") + (off ? ` · moved back ${off} week${off > 1 ? "s" : ""}` : "")
+      : (d < P.start ? "Plan starts Fri 11 Dec" : "Plan finished");
     $("today-date").textContent = fmtDate(d, { weekday: "long", day: "numeric", month: "long" });
 
     const r = decide(d);
@@ -257,9 +402,11 @@
     const b = $("verdict-badge"); b.textContent = label; b.className = "badge " + cls;
     $("session-title").textContent = r.s.title;
     const ul = clear($("session-lines"));
+    if (r.s.adjusted) ul.append(el("li", { class: "adj", text: "Adjusted: " + r.s.adjusted }));
+    else if (r.s.fromCalendar) ul.append(el("li", { class: "muted", text: "From your intervals.icu calendar." }));
     for (const l of r.s.lines) ul.append(el("li", { text: l }));
     for (const i of r.a.info) ul.append(el("li", { class: "muted", text: i }));
-    if (r.plan.hard && !r.changed) ul.append(el("li", { class: "muted", text: "In the session: if you can't hold the target for the first two intervals, stop the intervals and ride Zone 2. That's a good call, not a failure." }));
+    if (r.plan.hard && !r.changed && r.plan.mins < 150 && r.plan.kind !== "test") ul.append(el("li", { class: "muted", text: "In the session: if you can't hold the target for the first two intervals, stop the intervals and ride Zone 2. That's a good call, not a failure." }));
 
     const box = $("swap-box");
     if (r.a.reasons.length) {
@@ -409,8 +556,9 @@
       if (s.mins) plannedMin += s.mins;
       const acts = actsOn(d);
       const card = el("div", { class: "card day" + (isToday ? " today" : "") + (d < today() ? " past" : "") });
-      const head = el("div", { class: "day-head" }, el("strong", { text: fmtDate(d) }), el("span", { class: "pill " + (s.hard ? "hard" : s.kind === "rest" ? "rest" : "easy"), text: s.kind === "test" ? "test" : s.hard && s.mins >= 150 ? "long" : s.hard ? "key ride" : s.kind === "rest" ? "rest" : s.kind === "gym" ? "gym" : s.kind === "free" ? "free" : "easy" }));
+      const head = el("div", { class: "day-head" }, el("strong", { text: fmtDate(d) }), el("span", { class: "pill " + (s.hard ? "hard" : s.kind === "rest" ? "rest" : "easy"), text: s.kind === "test" ? "test" : s.hard && s.mins >= 150 ? "long" : s.hard ? "key ride" : s.kind === "rest" ? "rest" : s.kind === "gym" ? "gym" : s.kind === "run" ? "run / cardio" : s.kind === "free" ? "free" : "easy" }));
       card.append(head, el("div", { class: "day-title", text: (r && r.changed ? "⚠︎ " : "") + s.title }));
+      if (s.adjusted) card.append(el("div", { class: "adj small", text: "Adjusted: " + s.adjusted }));
       const det = el("details", {}, el("summary", { text: "Details" }));
       const ul = el("ul", { class: "lines" }); for (const l of s.lines) ul.append(el("li", { text: l }));
       det.append(ul); card.append(det);
@@ -422,12 +570,56 @@
         if (a.icu_training_load) bits.push("load " + a.icu_training_load);
         card.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${bits.join(" · ")}` })));
       }
-      if (!acts.length && d < today() && s.kind !== "rest" && s.kind !== "free" && s.kind !== "gym") card.append(el("div", { class: "muted small", text: "No ride recorded in intervals.icu. Gym sessions from Bevel don't show here." }));
+      if (!acts.length && d < today() && hasBike(s)) card.append(el("div", { class: "muted small", text: "No ride recorded in intervals.icu. Gym sessions from Bevel don't show here." }));
       list.append(card);
     }
     list.prepend(el("div", { class: "card week-sum" },
-      el("span", { text: `Planned riding ${hm(plannedMin)}` }), el("span", { text: `Done ${hm(doneMin)}` }), el("span", { text: `Load ${Math.round(load)}` })));
+      el("span", { text: `Planned cardio ${hm(plannedMin)}` }), el("span", { text: `Done ${hm(doneMin)}` }), el("span", { text: `Load ${Math.round(load)}` })));
+    renderAvail();
     renderRecent();
+  }
+
+  // ------------------------------------------------------------ time off: list, add, remove
+  let avMode = "nobike";
+  function renderAvail() {
+    const box = clear($("avail-list"));
+    const upcoming = S.avail.filter((a) => a.to >= addDays(today(), -14));
+    if (!upcoming.length) box.append(el("p", { class: "muted small", text: "Nothing planned." }));
+    for (const a of upcoming) {
+      const row = el("div", { class: "av-row" },
+        el("div", {}, el("strong", { text: `${fmtDate(a.from)} – ${fmtDate(a.to)}` }), el("div", { class: "small", text: MODES[a.mode] + (a.name && !/^Coach:/.test(a.name) ? ` · ${a.name}` : "") })));
+      const del = el("button", { type: "button", class: "av-del", text: "Remove" });
+      del.addEventListener("click", async () => {
+        if (!del.classList.contains("arm")) { del.classList.add("arm"); del.textContent = "Tap again to remove"; return; }
+        del.disabled = true; del.textContent = "Removing…";
+        try { await api(`/events/${a.id}`, { method: "DELETE" }); await load(); renderAll(); }
+        catch (e) { del.disabled = false; del.textContent = "Remove"; $("av-err").textContent = "Couldn't remove it: intervals.icu not reachable."; }
+      });
+      row.append(del); box.append(row);
+    }
+    if (!$("av-from").value) { $("av-from").value = today(); $("av-to").value = addDays(today(), 6); }
+    for (const b of $("av-mode").querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === avMode);
+  }
+  async function saveAvail() {
+    const from = $("av-from").value, to = $("av-to").value, err = $("av-err");
+    err.textContent = "";
+    if (!from || !to) { err.textContent = "Please pick both dates."; return; }
+    if (to < from) { err.textContent = "The last day is before the first day."; return; }
+    const body = {
+      category: "HOLIDAY",
+      start_date_local: from + "T00:00:00",
+      end_date_local: addDays(to, 1) + "T00:00:00",
+      name: "Coach: " + MODES[avMode],
+      description: "coach:" + avMode + "\nAdded on the Coach page. The page swaps sessions on these days and moves later weeks back if a week is lost.",
+      training_availability: avMode === "none" ? "UNAVAILABLE" : "LIMITED"
+    };
+    const bt = $("av-save"); bt.disabled = true; bt.textContent = "Saving…";
+    try {
+      await api("/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      $("avail-add").open = false; $("av-from").value = "";
+      await load(); renderAll();
+    } catch (e) { err.textContent = "Couldn't save: intervals.icu not reachable. Try again."; }
+    bt.disabled = false; bt.textContent = "Save";
   }
 
   function renderRecent() {
@@ -625,6 +817,7 @@
       ["Fever, chest, illness below the neck", "–", "No training until symptom-free for 24 h"]
     ]));
     rb.append(el("p", { class: "small", text: "In a session: if you can't hold target watts for the first two intervals, stop the intervals and ride the rest in Zone 2. Missed sessions don't get made up." }));
+    rb.append(el("p", { class: "small", text: "Time off (Week tab → Time off and limits, or a Holiday / Sick / Injured entry in intervals.icu): rides become easy runs or gym cardio (heart rate in Zone 2), gym stays. A week that loses 3 of its 4 ride days moves the rest of the plan back a week, tests included. The first hard ride after 7+ days off the bike is cut to two thirds of the intervals. Workouts you plan in the intervals.icu calendar replace the page's own session for that day." }));
     const rm = clear($("roadmap"));
     const ul = el("ul", { class: "lines" });
     for (const p of P.phases) ul.append(el("li", { text: `${fmtDate(p.from, { day: "numeric", month: "short" })} – ${fmtDate(p.to, { day: "numeric", month: "short" })}: ${p.name}. ${p.note}` }));
@@ -707,6 +900,8 @@
   $("sore").addEventListener("click", () => { const d = today(); saveCheckin(d, { sore: !((checkin(d) || {}).sore) }); });
   $("sick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) saveCheckin(today(), { sick: b.dataset.v }); });
   $("range").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.range = Number(b.dataset.v); for (const x of $("range").querySelectorAll("button")) x.classList.toggle("on", x === b); renderTrends(); });
+  $("av-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; avMode = b.dataset.v; for (const x of $("av-mode").querySelectorAll("button")) x.classList.toggle("on", x === b); });
+  $("av-save").addEventListener("click", saveAvail);
   $("week-prev").addEventListener("click", () => { S.weekOffset--; renderWeek(); });
   $("week-next").addEventListener("click", () => { S.weekOffset++; renderWeek(); });
   let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (currentTab === "trends") renderTrends(); }, 200); });
@@ -718,6 +913,6 @@
   });
 
   // expose engine for tests
-  window.COACH = { planned, decide, assess, S, addDays };
+  window.COACH = { planned, decide, assess, S, addDays, availOn, missedBefore };
   start();
 })();

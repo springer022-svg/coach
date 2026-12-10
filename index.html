@@ -100,6 +100,24 @@
 
   <!-- Week -->
   <section id="tab-week" class="tab hidden">
+    <div class="card" id="avail">
+      <h2>Time off and limits</h2>
+      <p class="muted small">Can't ride for a while? Add it here. The page swaps the rides for runs or gym cardio on those days and moves the next weeks back if a week is lost. It's saved as a Holiday entry in your intervals.icu calendar.</p>
+      <div id="avail-list"></div>
+      <details id="avail-add">
+        <summary>+ Add time off or a limit</summary>
+        <label class="field">First day <input type="date" id="av-from"></label>
+        <label class="field">Last day <input type="date" id="av-to"></label>
+        <p class="muted small">What can you do on those days?</p>
+        <div class="seg col" id="av-mode">
+          <button type="button" data-v="nobike" class="on">No bike · gym and runs OK</button>
+          <button type="button" data-v="gymonly">Gym only</button>
+          <button type="button" data-v="none">No training at all</button>
+        </div>
+        <button class="primary" id="av-save" type="button">Save</button>
+        <p class="error" id="av-err"></p>
+      </details>
+    </div>
     <div class="week-nav">
       <button type="button" class="icon-btn" id="week-prev" aria-label="Previous week">‹</button>
       <div class="week-label" id="week-label"></div>
