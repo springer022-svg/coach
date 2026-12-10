@@ -131,7 +131,8 @@
     return vals.length >= 5 ? median(vals) : P.rules.fallbackRhr;
   }
   // Own sleep score from the sync lives in the custom field CoachSleep; sleepScore holds Google's score if logged.
-  const sleepScoreOf = (w) => w ? (w.CoachSleep != null ? w.CoachSleep : (w.sleepScore != null ? w.sleepScore : null)) : null;
+  const num = (v) => (v == null || v === "" || !isFinite(Number(v))) ? null : Number(v);
+  const sleepScoreOf = (w) => w ? (num(w.CoachSleep) != null ? num(w.CoachSleep) : num(w.sleepScore)) : null;
   function sleepH(d) { const w = S.wellness[d]; return w && w.sleepSecs ? w.sleepSecs / 3600 : null; }
   function checkin(d) { try { return JSON.parse(localStorage.getItem(LS.check(d)) || "null"); } catch (e) { return null; } }
 
@@ -204,7 +205,7 @@
         api("")
       ]);
       S.wellness = {};
-      for (const w of well || []) S.wellness[w.id] = w;
+      for (const w of well || []) S.wellness[w.id] = cleanWellness(w);
       S.activities = (acts || []).sort((a, b) => (b.start_date_local || "").localeCompare(a.start_date_local || ""));
       const ride = ((ath && ath.sportSettings) || []).find((s) => (s.types || []).includes("Ride"));
       S.ftpIntervals = ride && ride.ftp ? ride.ftp : null;
@@ -218,10 +219,21 @@
     }
     return true;
   }
+  // intervals.icu can hold "NaN" for a cleared value: treat anything that isn't a real number as empty.
+  function cleanWellness(w) {
+    const out = {};
+    for (const k in w) {
+      let v = w[k];
+      if (typeof v === "string" && k !== "id" && k !== "comments" && k !== "updated" && /^\s*(NaN|-?Infinity|null)?\s*$/i.test(v)) v = null;
+      if (typeof v === "number" && !isFinite(v)) v = null;
+      out[k] = v;
+    }
+    return out;
+  }
   function readCache() {
     try {
       const c = JSON.parse(localStorage.getItem(LS.cache) || "null");
-      if (c) { S.wellness = c.wellness || {}; S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.loaded = true; }
+      if (c) { S.wellness = {}; for (const k in (c.wellness || {})) S.wellness[k] = cleanWellness(c.wellness[k]); S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.loaded = true; }
       return c;
     } catch (e) { return null; }
   }
