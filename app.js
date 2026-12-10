@@ -130,6 +130,9 @@
     for (let i = 1; i <= 28; i++) { const w = S.wellness[addDays(d, -i)]; if (w && w.restingHR) vals.push(w.restingHR); }
     return vals.length >= 5 ? median(vals) : P.rules.fallbackRhr;
   }
+  // Own sleep score from the sync lives in the custom field CoachSleep; sleepScore holds Google's score if logged.
+  const num = (v) => (v == null || v === "" || !isFinite(Number(v))) ? null : Number(v);
+  const sleepScoreOf = (w) => w ? (num(w.CoachSleep) != null ? num(w.CoachSleep) : num(w.sleepScore)) : null;
   function sleepH(d) { const w = S.wellness[d]; return w && w.sleepSecs ? w.sleepSecs / 3600 : null; }
   function checkin(d) { try { return JSON.parse(localStorage.getItem(LS.check(d)) || "null"); } catch (e) { return null; } }
 
@@ -202,7 +205,7 @@
         api("")
       ]);
       S.wellness = {};
-      for (const w of well || []) S.wellness[w.id] = w;
+      for (const w of well || []) S.wellness[w.id] = cleanWellness(w);
       S.activities = (acts || []).sort((a, b) => (b.start_date_local || "").localeCompare(a.start_date_local || ""));
       const ride = ((ath && ath.sportSettings) || []).find((s) => (s.types || []).includes("Ride"));
       S.ftpIntervals = ride && ride.ftp ? ride.ftp : null;
@@ -216,10 +219,21 @@
     }
     return true;
   }
+  // intervals.icu can hold "NaN" for a cleared value: treat anything that isn't a real number as empty.
+  function cleanWellness(w) {
+    const out = {};
+    for (const k in w) {
+      let v = w[k];
+      if (typeof v === "string" && k !== "id" && k !== "comments" && k !== "updated" && /^\s*(NaN|-?Infinity|null)?\s*$/i.test(v)) v = null;
+      if (typeof v === "number" && !isFinite(v)) v = null;
+      out[k] = v;
+    }
+    return out;
+  }
   function readCache() {
     try {
       const c = JSON.parse(localStorage.getItem(LS.cache) || "null");
-      if (c) { S.wellness = c.wellness || {}; S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.loaded = true; }
+      if (c) { S.wellness = {}; for (const k in (c.wellness || {})) S.wellness[k] = cleanWellness(c.wellness[k]); S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.loaded = true; }
       return c;
     } catch (e) { return null; }
   }
@@ -281,7 +295,7 @@
     const hrvBase = hrvs.length >= 5 ? median(hrvs) : null;
     const rd = w.readiness;
     box.append(tile("Readiness", rd != null ? Math.round(rd) : null, "/100", rd == null ? "not synced yet" : rd >= 70 ? "good" : rd >= P.rules.readinessMin ? "fair" : "low", rd == null ? "" : rd >= 70 ? "good" : rd >= P.rules.readinessMin ? "" : "bad"));
-    box.append(tile("Sleep score", w.sleepScore != null ? Math.round(w.sleepScore) : null, "/100", sleepH(d) != null ? hm(sleepH(d) * 60) + " asleep" : ""));
+    box.append(tile("Sleep score", sleepScoreOf(w) != null ? Math.round(sleepScoreOf(w)) : null, "/100", sleepH(d) != null ? hm(sleepH(d) * 60) + " asleep" : ""));
     box.append(tile("HRV", w.hrv != null ? Math.round(w.hrv) : null, "ms", hrvBase ? `normal ${Math.round(hrvBase)}` : "", w.hrv && hrvBase && w.hrv < hrvBase * 0.85 ? "warn" : ""));
     box.append(tile("Resting HR", w.restingHR, "bpm", `normal ${Math.round(base)}`, w.restingHR != null && w.restingHR >= base + P.rules.rhrAbove ? "bad" : ""));
     const f = lastWith(d, "ctl");
@@ -543,7 +557,7 @@
     lineChart("ch-rhr", [{ name: "Resting HR", cls: "c1", pts: series("restingHR") }], { fmt: (v) => Math.round(v) + " bpm" });
     lineChart("ch-sleep", [{ name: "Sleep", cls: "c1", pts: series(null, (w) => w.sleepSecs ? w.sleepSecs / 3600 : null) }],
       { min: 5, max: 9, fmt: (v) => hm(v * 60), bands: [{ from: 7.5, to: 9, cls: "b-good" }] });
-    lineChart("ch-sleepscore", [{ name: "Sleep score", cls: "c1", pts: series("sleepScore") }], { fmt: (v) => Math.round(v) });
+    lineChart("ch-sleepscore", [{ name: "Sleep score", cls: "c1", pts: series(null, sleepScoreOf) }], { fmt: (v) => Math.round(v) });
   }
 
   // ------------------------------------------------------------ render: gym
