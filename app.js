@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.12-1";
+  const BUILD = "2026.12.12-2";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -763,6 +763,7 @@
       box.append(row);
     }
     renderZones();
+    ensureBike();
   }
 
   // ------------------------------------------------------------ ride detail (streams from intervals.icu)
@@ -948,6 +949,126 @@
       row.addEventListener("click", () => openOtherAct(a));
       box.append(row);
     }
+  }
+
+  // ------------------------------------------------------------ 3D heroes (loaded only when Cycling or Gym is opened)
+  let sceneMod = null, bike3d = null, bikeMode = null, athlete3d = null, athleteKey = "";
+  function scenes() {
+    if (!sceneMod) sceneMod = import("./scene3d.js?v=" + BUILD).catch(() => null);
+    return sceneMod;
+  }
+  function autoBikeMode() {
+    const r = S.activities.find(isRideAct);
+    return r && (r.trainer || /Virtual/.test(r.type || "")) ? "indoor" : r ? "outdoor" : "indoor";
+  }
+  async function ensureBike() {
+    const mode = localStorage.getItem("coach.bikeMode") || autoBikeMode();
+    for (const b of $("bike-mode").querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === mode);
+    if (bike3d && bikeMode === mode) return;
+    const M = await scenes(); if (!M) { $("bike3d").classList.add("hidden"); return; }
+    try { if (bike3d) bike3d.dispose(); bike3d = M.mountBike($("bike3d"), { indoor: mode === "indoor" }); bikeMode = mode; }
+    catch (e) { $("bike3d").classList.add("hidden"); }
+  }
+
+  // muscle groups from exercise names (English plan names and German Bevel names)
+  const MUSCLE_RX = [
+    ["chest", /chest|bench|brust|fly|flys|pec|bankdr/i],
+    ["shoulders", /shoulder|military|lateral|seitheb|schulter|overhead press|face pull|rear delt|delt|frontheb/i],
+    ["triceps", /tricep|trizep|pushdown|dip|french/i],
+    ["biceps", /curl|bizep|bicep/i],
+    ["back", /row|rudern|pulldown|latzug|pull-?up|klimmz|\blat\b|back|rücken|pullover/i],
+    ["forearms", /hammer|forearm|unterarm|wrist/i],
+    ["core", /core|plank|crunch|\babs?\b|bauch|leg raise|beinheb|russian|pallof|hollow/i]
+  ];
+  const MUSCLE_NAME = { chest: "Chest", shoulders: "Shoulders", triceps: "Triceps", biceps: "Biceps", back: "Back", forearms: "Forearms", core: "Core" };
+  function musclesOf(name) { return MUSCLE_RX.filter(([, rx]) => rx.test(name)).map(([k]) => k); }
+  function gymFocus() {
+    // today's gym session, or the next one in the coming week
+    for (let i = 0; i < 8; i++) {
+      const d = addDays(today(), i), s = i === 0 ? decide(d).s : planned(d);
+      if (s.gym && P.gym[s.gym]) return { d, i, s, G: P.gym[s.gym] };
+    }
+    return null;
+  }
+  async function ensureAthlete(targets) {
+    const kg = (lastWith(today(), "weight") || {}).v || 78;
+    const key = kg + "|" + targets.join(",");
+    if (athlete3d && athleteKey === key) return;
+    if (athlete3d && athleteKey.split("|")[0] === String(kg)) { athlete3d.setTargets(targets); athleteKey = key; return; }
+    const M = await scenes(); if (!M) { $("athlete3d").classList.add("hidden"); return; }
+    try { if (athlete3d) athlete3d.dispose(); athlete3d = M.mountAthlete($("athlete3d"), { weight: kg, height: 1.84, targets }); athleteKey = key; }
+    catch (e) { $("athlete3d").classList.add("hidden"); }
+  }
+  function renderGymHero() {
+    const f = gymFocus();
+    const targets = f ? [...new Set(f.G.items.flatMap(([n]) => musclesOf(n)))] : [];
+    $("gym-when").textContent = !f ? "No gym session this week" : f.i === 0 ? "Today · " + f.G.name.split(" · ")[0] : (f.i === 1 ? "Tomorrow" : fmtDate(f.d, { weekday: "long" })) + " · " + f.G.name.split(" · ")[0];
+    $("gym-title").textContent = f ? (f.G.name.split(" · ")[1] || f.G.name).replace("Upper strength + core", "Upper + core") : "Rest";
+    clear($("gym-targets")).append(...targets.map((t) => el("span", { class: "chip c-watt", text: MUSCLE_NAME[t] })));
+    ensureAthlete(targets);
+    // session card
+    $("tc-name").textContent = f ? f.G.name + (f.s.sets ? ` · ${f.s.sets} sets` : "") : "Free session";
+    const saved = gymWeights();
+    let sets = 0, vol = 0;
+    if (f) for (const [name, reps, start, n] of f.G.items) {
+      const ns = Math.min(n || 3, f.s.sets || 3); sets += ns;
+      const w = saved[f.s.gym + ":" + name] != null ? saved[f.s.gym + ":" + name] : start;
+      const r = String(reps).split(/[–-]/).map(Number); const mid = r.length > 1 ? (r[0] + r[1]) / 2 : r[0];
+      if (typeof w === "number" && mid) vol += w * mid * ns;
+    }
+    clear($("tc-stats")).append(
+      statMini("Exercises", f ? f.G.items.length : "–", "v-white"),
+      statMini("Sets", sets || "–", "v-blue"),
+      statMini("Planned volume", vol ? (vol >= 1000 ? round(vol / 1000, 1) + " t" : Math.round(vol) + " kg") : "–", "v-good"));
+    renderTimer();
+  }
+  function statMini(k, v, c) { return el("div", { class: "tcs" }, el("b", { class: c, text: String(v) }), el("span", { text: k })); }
+
+  // session timer (kept on this device, survives closing the app)
+  const TK = "coach.gymTimer";
+  const timerState = () => { try { return JSON.parse(localStorage.getItem(TK) || "null") || { acc: 0, start: null }; } catch (e) { return { acc: 0, start: null }; } };
+  let timerTick = null;
+  function renderTimer() {
+    const t = timerState(), ms = t.acc + (t.start ? Date.now() - t.start : 0), sec = Math.floor(ms / 1000);
+    $("tc-time").textContent = `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`;
+    $("tc-go").textContent = t.start ? "❚❚" : "▶"; $("tc-go").setAttribute("aria-label", t.start ? "Pause" : "Start");
+    $("tc-state").textContent = t.start ? "running" : ms ? "paused" : "";
+    clearInterval(timerTick);
+    if (t.start) timerTick = setInterval(() => { if (currentTab === "gym") renderTimer(); }, 1000);
+  }
+  function timerToggle() { const t = timerState(); if (t.start) { t.acc += Date.now() - t.start; t.start = null; } else t.start = Date.now(); localStorage.setItem(TK, JSON.stringify(t)); renderTimer(); }
+  function timerStop() {
+    const b = $("tc-stop");
+    if (!b.classList.contains("arm")) { b.classList.add("arm"); setTimeout(() => b.classList.remove("arm"), 2500); return; }
+    b.classList.remove("arm"); localStorage.removeItem(TK); renderTimer();
+  }
+
+  function gymSessions() {
+    return S.activities.filter(isGymAct).map((a) => {
+      const ex = parseBevel(a.description || "");
+      return { a, d: (a.start_date_local || "").slice(0, 10), ex, vol: ex.reduce((x, e) => x + e.sets.reduce((y, s2) => y + (s2.kg || 0) * (s2.reps || 0), 0), 0) };
+    });
+  }
+  function renderGymStats() {
+    const ss = gymSessions(), mon = mondayOf(today());
+    const pts = [];
+    for (let w = 7; w >= 0; w--) {
+      const m = addDays(mon, -7 * w), e = addDays(m, 6);
+      const v = ss.filter((x) => x.d >= m && x.d <= e).reduce((t, x) => t + x.vol, 0);
+      pts.push({ d: m, v: v / 1000 });
+    }
+    lineChart("gym-chart", [{ name: "Volume", cls: "c1", pts }], { min: 0, area: true, h: 140, fmt: (v) => round(v, 1) + " t", xl: (p) => fmtDate(p.d, { day: "numeric", month: "short" }), xt: (p) => "Week of " + fmtDate(p.d, { day: "numeric", month: "short" }) });
+    // sets per muscle group in the last 4 weeks
+    const cnt = {}; for (const k in MUSCLE_NAME) cnt[k] = 0;
+    for (const x of ss.filter((x) => x.d >= addDays(today(), -27))) for (const e of x.ex) for (const m of musclesOf(e.name)) cnt[m] += e.sets.length;
+    const rows = Object.keys(MUSCLE_NAME).map((k) => ({ k: MUSCLE_NAME[k], s: cnt[k] })).sort((a, b) => b.s - a.s);
+    const box = clear($("gym-muscles"));
+    if (!rows.some((r) => r.s)) { box.append(el("p", { class: "muted small", text: "No gym sets in the last 4 weeks." })); return; }
+    const max = Math.max(...rows.map((r) => r.s));
+    rows.forEach((r) => {
+      const bar = el("span", { class: "zb-bar mz" }); bar.style.width = (100 * r.s / max).toFixed(1) + "%";
+      box.append(el("div", { class: "zb" }, el("span", { class: "zb-k", text: r.k }), el("span", { class: "zb-track" }, bar), el("span", { class: "zb-v", text: r.s ? r.s + " sets" : "–" })));
+    });
   }
 
   // ------------------------------------------------------------ render: week
@@ -1429,6 +1550,8 @@
   // ------------------------------------------------------------ render: gym
   function gymWeights() { try { return JSON.parse(localStorage.getItem(LS.gym) || "{}"); } catch (e) { return {}; } }
   function renderGym() {
+    renderGymHero();
+    renderGymStats();
     renderGymRecent();
     const box = clear($("gym-list"));
     const saved = gymWeights();
@@ -1671,6 +1794,9 @@
     const f = $("strava-code"); f.select();
     try { await navigator.clipboard.writeText(f.value); $("strava-copy").textContent = "Copied ✓"; } catch (e) { document.execCommand("copy"); $("strava-copy").textContent = "Copied ✓"; }
   });
+  $("bike-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.bikeMode", b.dataset.v); ensureBike(); });
+  $("tc-go").addEventListener("click", timerToggle);
+  $("tc-stop").addEventListener("click", timerStop);
   $("toast").addEventListener("click", () => { const id = $("toast").dataset.id; hideToast(); if (id) openActivity(id); });
   $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail-add").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
