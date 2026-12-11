@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.11-3";
+  const BUILD = "2026.12.11-4";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -1256,15 +1256,20 @@
   function closeSheets() { $("scrim").classList.add("hidden"); for (const id of ["quick", "settings", "info"]) $(id).classList.add("hidden"); }
 
   /** iPhone (especially the home-screen app) keeps old files cached. Check for a new version and reload. */
+  // Update check. A navigation to a URL the phone has never loaded (?v=<version>) can't come
+  // from any cache, so it always gets the new index.html; the address is cleaned up afterwards.
+  function freshLoad(v) { location.replace(location.pathname + "?v=" + encodeURIComponent(v)); }
   async function checkUpdate() {
     try {
+      const u = new URL(location.href), asked = u.searchParams.get("v");
+      if (asked) { u.searchParams.delete("v"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
       if (!r.ok) return;
       const v = (await r.json()).v;
-      if (!v || v === BUILD || sessionStorage.getItem("coach.upd") === v) return;
-      sessionStorage.setItem("coach.upd", v);
-      await Promise.all(["./", "index.html"].map((u) => fetch(u, { cache: "reload" }).catch(() => null)));
-      location.reload();
+      if (!v || v === BUILD) return;
+      if (asked === v) return; // already tried this version on a fresh URL: don't loop
+      await Promise.all(["./", "index.html", "app.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
+      freshLoad(v);
     } catch (e) { /* offline: keep running */ }
   }
 
@@ -1293,6 +1298,8 @@
   });
   $("open-settings").addEventListener("click", () => { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; applyTheme(); openSheet("settings"); });
   $("close-settings").addEventListener("click", closeSheets);
+  $("app-version").textContent = BUILD;
+  $("force-update").addEventListener("click", () => freshLoad(BUILD + "-" + Date.now()));
   $("close-info").addEventListener("click", closeSheets);
   document.addEventListener("click", (e) => { const b = e.target.closest(".info-btn"); if (b) openInfo(b.dataset.info); });
   $("scrim").addEventListener("click", closeSheets);
