@@ -9,3 +9,8 @@ Max's training overview. Static page (GitHub Pages), no data and no keys in this
 - Wellness data is written 4x/day by the private `health-sync` repo.
 
 - Font: Geist (SIL Open Font License, see fonts/LICENSE-Geist.txt), self-hosted in fonts/.
+
+## Releasing a change
+iPhones cache the files hard. On every change, bump the version in three places to the same value:
+`version.json`, `BUILD` at the top of `app.js`, and the `?v=` after style.css, plan.js and app.js in `index.html`.
+Open pages check `version.json` and reload themselves when it changes.

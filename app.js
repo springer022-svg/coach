@@ -3,6 +3,8 @@
 (function () {
   "use strict";
   const P = window.PLAN;
+  // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
+  const BUILD = "2026.12.11-2";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -1016,8 +1018,22 @@
   function openSheet(id) { $("scrim").classList.remove("hidden"); $(id).classList.remove("hidden"); }
   function closeSheets() { $("scrim").classList.add("hidden"); for (const id of ["quick", "settings"]) $(id).classList.add("hidden"); }
 
+  /** iPhone (especially the home-screen app) keeps old files cached. Check for a new version and reload. */
+  async function checkUpdate() {
+    try {
+      const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return;
+      const v = (await r.json()).v;
+      if (!v || v === BUILD || sessionStorage.getItem("coach.upd") === v) return;
+      sessionStorage.setItem("coach.upd", v);
+      await Promise.all(["./", "index.html"].map((u) => fetch(u, { cache: "reload" }).catch(() => null)));
+      location.reload();
+    } catch (e) { /* offline: keep running */ }
+  }
+
   async function start() {
     applyTheme();
+    checkUpdate();
     if (!localStorage.getItem(LS.key)) { showLogin(); return; }
     hideLogin();
     readCache(); renderAll();
@@ -1068,7 +1084,9 @@
   // Reload when the app comes back to the foreground on a new day or after 30 min.
   let lastLoad = Date.now(), lastDay = today();
   document.addEventListener("visibilitychange", async () => {
-    if (document.visibilityState !== "visible" || !localStorage.getItem(LS.key)) return;
+    if (document.visibilityState !== "visible") return;
+    checkUpdate();
+    if (!localStorage.getItem(LS.key)) return;
     if (today() !== lastDay || Date.now() - lastLoad > 30 * 60000) { lastLoad = Date.now(); lastDay = today(); if (await load()) renderAll(); }
   });
 
