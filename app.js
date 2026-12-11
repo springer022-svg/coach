@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.12-3";
+  const BUILD = "2026.12.12-4";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -769,8 +769,21 @@
 
   // total distance on the bike: intervals.icu gear if there is a bike, else all rides on intervals.icu
   let bikeKmBusy = false;
+  function stravaBike() {
+    const t = today();
+    for (let i = 0; i < 30; i++) { const w = S.wellness[addDays(t, -i)]; if (w && w.BikeKm != null) return { km: w.BikeKm, h: w.BikeHours, n: w.BikeRides }; }
+    return null;
+  }
   function showBikeKm(c) {
     const box = $("bike-km");
+    const sv = (localStorage.getItem("coach.bikeMode") || autoBikeMode()) === "outdoor" ? stravaBike() : null;
+    if (sv) {
+      box.querySelector("span").textContent = "On the bike · Strava";
+      box.querySelector("b").textContent = Math.round(sv.km).toLocaleString("en-GB") + " km";
+      box.querySelector("small").textContent = [sv.h != null ? Math.round(sv.h).toLocaleString("en-GB") + " h" : null, sv.n != null ? sv.n + " rides" : null, "all time"].filter(Boolean).join(" · ");
+      return;
+    }
+    box.querySelector("span").textContent = "On the bike";
     box.querySelector("b").textContent = c ? Math.round(c.km).toLocaleString("en-GB") + " km" : "–";
     box.querySelector("small").textContent = !c ? "" : c.src === "gear" ? c.name || "bike" : "all rides" + (c.since ? " since " + fmtDate(c.since, { month: "short", year: "numeric" }) : "");
   }
@@ -1914,7 +1927,7 @@
     const f = $("strava-code"); f.select();
     try { await navigator.clipboard.writeText(f.value); $("strava-copy").textContent = "Copied ✓"; } catch (e) { document.execCommand("copy"); $("strava-copy").textContent = "Copied ✓"; }
   });
-  $("bike-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.bikeMode", b.dataset.v); ensureBike(); });
+  $("bike-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.bikeMode", b.dataset.v); ensureBike(); renderBikeKm(S.activities.filter(isRideAct)); });
   $("tc-go").addEventListener("click", timerToggle);
   $("tc-stop").addEventListener("click", timerStop);
   $("rest-go").addEventListener("click", restToggle);
