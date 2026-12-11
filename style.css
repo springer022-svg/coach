@@ -512,3 +512,5 @@ body[data-tab="cycling"]::before {
 .mini, .ride-row, .last-act { transition: transform .22s var(--spring), background .2s; }
 .mini:active, .ride-row:active, .last-act:active { transform: scale(.97); }
 body { background: transparent; } /* page color comes from html, so the tab background layer shows */
+a.linkbtn { display: grid; place-items: center; text-decoration: none; color: var(--ink); }
+#strava-steps { margin: 14px 0; }

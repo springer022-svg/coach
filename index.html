@@ -244,6 +244,11 @@
   <p class="muted small">Your API key is stored only in this browser. Remove it if you lend this device to someone.</p>
   <button class="danger" id="key-forget" type="button">Remove API key from this device</button>
   <button class="sheet-btn" id="s-guide" type="button">Plan guide</button>
+  <p class="muted small">Strava (brings new Bevel gym sessions into intervals.icu)</p>
+  <label class="field">Strava Client ID
+    <input id="strava-id" type="text" inputmode="numeric" autocomplete="off" placeholder="From strava.com/settings/api">
+  </label>
+  <button class="sheet-btn" id="strava-connect" type="button">Connect Strava</button>
   <p class="muted small">App version <span id="app-version"></span>. If the page looks outdated, tap below to load the newest version.</p>
   <button class="sheet-btn" id="force-update" type="button">Load newest version</button>
   <button class="sheet-btn ghost" id="close-settings" type="button">Close</button>
@@ -302,6 +307,23 @@
   <h3 class="gh">Standard week</h3><div id="std-week"></div>
   <h3 class="gh">Nutrition</h3><div id="nutrition"></div>
   <h3 class="gh">Sleep and recovery</h3><div id="sleep-rules"></div>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
+<div class="sheet hidden" id="strava-sheet" role="dialog" aria-labelledby="strava-title">
+  <div class="grab"></div>
+  <h2 id="strava-title">Strava: one step left</h2>
+  <p id="strava-msg"></p>
+  <label class="field">Code
+    <input id="strava-code" type="text" readonly>
+  </label>
+  <button class="primary" id="strava-copy" type="button">Copy code</button>
+  <ol class="lines" id="strava-steps">
+    <li>Tap the button below to open GitHub.</li>
+    <li>Tap <b>Run workflow</b>, paste the code into <b>Strava code</b>, tap <b>Run workflow</b>.</li>
+    <li>Done. From then on every new gym session from Bevel shows up within 30 min.</li>
+  </ol>
+  <a class="sheet-btn linkbtn" id="strava-gh" href="https://github.com/springer022-svg/health-sync/actions/workflows/sync.yml" target="_blank" rel="noopener">Open GitHub</a>
   <button class="sheet-btn ghost" data-close type="button">Close</button>
 </div>
 

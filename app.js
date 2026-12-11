@@ -1599,9 +1599,26 @@
     } catch (e) { /* offline: keep running */ }
   }
 
+  // Strava sign-in: Strava sends you back here with ?code=…; show it so it can go into the GitHub workflow.
+  function stravaReturn() {
+    const u = new URL(location.href), code = u.searchParams.get("code"), err = u.searchParams.get("error"), scope = u.searchParams.get("scope") || "";
+    if (!code && !err) return;
+    for (const k of ["code", "error", "scope", "state"]) u.searchParams.delete(k);
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    if (err || !/activity:read/.test(scope)) {
+      $("strava-title").textContent = "Strava not connected";
+      $("strava-msg").textContent = err ? "Strava sign-in was cancelled. Try again from Settings → Connect Strava." : "Please allow access to your activities on the Strava screen (keep the activity box ticked) and try again.";
+      for (const id of ["strava-code", "strava-copy", "strava-steps", "strava-gh"]) { const n = $(id); (n.closest("label") || n).classList.add("hidden"); }
+    } else {
+      $("strava-msg").textContent = "Strava said yes. Copy this code and give it to the sync job once. It works only once and only for a few minutes, so do it now.";
+      $("strava-code").value = code;
+    }
+    openSheet("strava-sheet");
+  }
   async function start() {
     applyTheme();
     checkUpdate();
+    stravaReturn();
     if (!localStorage.getItem(LS.key)) { showLogin(); return; }
     hideLogin();
     readCache(); renderAll();
@@ -1642,6 +1659,18 @@
   $("mini-fuel").addEventListener("click", openFuel);
   $("open-guide").addEventListener("click", openGuide);
   $("s-guide").addEventListener("click", () => { closeSheets(); openGuide(); });
+  $("strava-id").value = localStorage.getItem("coach.stravaId") || "";
+  $("strava-connect").addEventListener("click", () => {
+    const id = $("strava-id").value.trim();
+    if (!/^\d+$/.test(id)) { $("strava-id").focus(); return; }
+    localStorage.setItem("coach.stravaId", id);
+    const back = location.origin + location.pathname;
+    location.href = "https://www.strava.com/oauth/authorize?" + new URLSearchParams({ client_id: id, response_type: "code", redirect_uri: back, approval_prompt: "force", scope: "activity:read_all" });
+  });
+  $("strava-copy").addEventListener("click", async () => {
+    const f = $("strava-code"); f.select();
+    try { await navigator.clipboard.writeText(f.value); $("strava-copy").textContent = "Copied ✓"; } catch (e) { document.execCommand("copy"); $("strava-copy").textContent = "Copied ✓"; }
+  });
   $("toast").addEventListener("click", () => { const id = $("toast").dataset.id; hideToast(); if (id) openActivity(id); });
   $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail-add").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
