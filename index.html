@@ -17,10 +17,10 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="preload" href="fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=2026.12.11-4">
+<link rel="stylesheet" href="style.css?v=2026.12.12-3">
 <title>Coach</title>
 </head>
-<body>
+<body data-tab="today">
 <header class="top" id="top">
   <div class="top-row">
     <div class="datechip">
@@ -59,19 +59,18 @@
   <section id="tab-today" class="tab">
     <div class="rings" id="rings"></div>
 
-    <div class="card verdict" id="verdict">
+    <div class="card verdict tap" id="verdict" role="button" tabindex="0" aria-label="Session details">
       <div class="verdict-head">
         <span class="badge" id="verdict-badge">…</span>
         <span class="muted small" id="today-date"></span>
       </div>
       <h2 id="session-title">Loading…</h2>
-      <ul class="lines" id="session-lines"></ul>
-      <div id="swap-box" class="swap hidden">
-        <p class="swap-title">Why it changed</p>
-        <ul class="lines" id="swap-reasons"></ul>
-        <p class="muted small" id="original-session"></p>
-      </div>
+      <div class="chips" id="session-chips"></div>
+      <p class="swap-mini hidden" id="swap-mini"></p>
+      <span class="more" aria-hidden="true">Details</span>
     </div>
+
+    <button type="button" class="card last-act hidden" id="last-act"></button>
 
     <h3 class="section">Health monitor</h3>
     <div class="monitor" id="monitor"></div>
@@ -79,25 +78,11 @@
     <h3 class="section">Fitness</h3>
     <div class="tiles" id="tiles"></div>
 
-    <h3 class="section">Morning check-in</h3>
-    <div class="card" id="checkin">
-      <p class="muted small first">How do you feel today, out of 10?</p>
-      <div class="feel" id="feel"></div>
-      <button type="button" class="toggle" id="sore">Legs sore on stairs</button>
-      <p class="muted small">Sick?</p>
-      <div class="seg" id="sick">
-        <button type="button" data-v="no" class="on">No</button>
-        <button type="button" data-v="above">Above the neck</button>
-        <button type="button" data-v="below">Fever / chest</button>
-      </div>
-      <p class="muted small" id="checkin-saved"></p>
+    <div class="minis">
+      <button type="button" class="card mini" id="mini-checkin"></button>
+      <button type="button" class="card mini" id="mini-sleep"></button>
     </div>
-
-    <h3 class="section">Fuel today</h3>
-    <div class="card" id="fuel"><div id="fuel-body"></div></div>
-
-    <h3 class="section">Last night</h3>
-    <div class="card"><div id="sleep-body"></div></div>
+    <button type="button" class="card mini wide" id="mini-fuel"></button>
   </section>
 
   <!-- Week -->
@@ -188,26 +173,58 @@
 
   <!-- Gym -->
   <section id="tab-gym" class="tab hidden">
-    <div class="card">
-      <h2>How to progress</h2>
-      <p>Stop each set 1–2 reps before failure. When you hit the top of the rep range on all sets, add weight next time: +2.5 kg on presses, rows and pulldowns, +1–1.25 kg on isolation moves. Rest 2–3 min on the first two exercises, 60–90 s on the rest. Easy weeks: 2 sets per exercise.</p>
-      <p class="muted small">Tap a weight to change it. Your weights are saved on this device.</p>
+    <div class="hero hero-gym">
+      <div class="hero-txt">
+        <p class="hero-k" id="gym-when">Today</p>
+        <h2 class="hero-title" id="gym-title">Gym</h2>
+        <div class="chips" id="gym-targets"></div>
+      </div>
+      <div class="hero-3d tall" id="athlete3d"></div>
     </div>
+    <div class="card timer-card" id="gym-timer">
+      <div class="tc-top"><span class="mini-k" id="tc-name">Session</span><span class="mini-k" id="tc-state"></span></div>
+      <div class="tc-row"><span class="tc-time" id="tc-time">00:00:00</span>
+        <span class="tc-btns"><button type="button" class="tc-btn go" id="tc-go" aria-label="Start">▶</button><button type="button" class="tc-btn stop" id="tc-stop" aria-label="Stop and reset">■</button></span></div>
+      <div class="tc-stats" id="tc-stats"></div>
+    </div>
+    <div class="card rest-card" id="rest-card">
+      <div class="tc-top"><span class="mini-k">Rest between sets</span><span class="mini-k" id="rest-state"></span></div>
+      <div class="tc-row"><span class="tc-time" id="rest-time">1:30</span>
+        <span class="tc-btns"><button type="button" class="tc-btn plus" id="rest-plus" aria-label="Add 15 seconds">+15</button><button type="button" class="tc-btn go" id="rest-go" aria-label="Start rest">▶</button></span></div>
+      <div class="rest-presets" id="rest-presets">
+        <button type="button" data-s="60">1:00</button><button type="button" data-s="90">1:30</button><button type="button" data-s="120">2:00</button><button type="button" data-s="180">3:00</button>
+      </div>
+      <div class="rest-bar"><i id="rest-bar"></i></div>
+    </div>
+    <div class="card"><div class="ch-head"><h2>Activity</h2><span class="mini-k">gym volume per week</span></div><div class="chart" id="gym-chart"></div></div>
+    <div class="card"><div class="ch-head"><h2>Muscles trained</h2><span class="mini-k">last 4 weeks</span></div><div id="gym-muscles"></div></div>
+    <div class="card"><div class="ch-head"><h2>How to progress</h2><button type="button" class="info-btn" data-info="gym" aria-label="How to progress">i</button></div><p class="muted small">Top of the rep range on all sets → add weight next time.</p></div>
+    <h3 class="section">Recent sessions</h3>
+    <div class="card list-card" id="gym-recent"></div>
+    <h3 class="section">Your program</h3>
     <div id="gym-list"></div>
   </section>
 
   <!-- Guide -->
-  <section id="tab-guide" class="tab hidden">
-    <div class="card"><h2>Bike zones</h2><p class="muted small" id="ftp-note"></p><div id="zones"></div></div>
-    <div class="card"><h2>When a hard day becomes easy</h2><div id="rules"></div></div>
-    <div class="card"><h2>Roadmap</h2><div id="roadmap"></div></div>
-    <div class="card"><h2>Standard week</h2><div id="std-week"></div></div>
-    <div class="card"><h2>Nutrition</h2><div id="nutrition"></div></div>
-    <div class="card"><h2>Sleep and recovery</h2><div id="sleep-rules"></div></div>
+  <section id="tab-cycling" class="tab hidden">
+    <div class="hero hero-bike">
+      <div class="km-box" id="bike-km"><span>On the bike</span><b class="v-blue">–</b><small></small></div>
+      <div class="hero-3d" id="bike3d"></div>
+      <div class="seg hero-seg" id="bike-mode">
+        <button type="button" data-v="indoor">Indoor</button>
+        <button type="button" data-v="outdoor">Outdoor</button>
+      </div>
+    </div>
+    <div class="tiles" id="cyc-tiles"></div>
+    <h3 class="section">Rides</h3>
+    <div id="ride-list"></div>
+    <div class="card"><div class="ch-head"><h2>Bike zones</h2></div><p class="muted small" id="ftp-note"></p><div id="zones"></div></div>
+    <button type="button" class="sheet-btn" id="open-guide">Plan guide: rules, roadmap, nutrition</button>
   </section>
 </main>
 
 <!-- Bottom navigation -->
+<button type="button" class="rest-pill hidden" id="rest-pill" aria-label="Rest timer"></button>
 <nav class="dock" id="dock" aria-label="Sections">
   <div class="tabbar" id="tabs" role="tablist">
     <span class="tab-ind" id="tab-ind" aria-hidden="true"></span>
@@ -227,9 +244,9 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
       <span>Gym</span>
     </button>
-    <button type="button" data-tab="guide" aria-label="Guide">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h9.5A4.5 4.5 0 0 1 19 9v10.5H9.5A4.5 4.5 0 0 1 5 15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9h6M9 13h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>Guide</span>
+    <button type="button" data-tab="cycling" aria-label="Cycling">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 16l4-7h5l3 7M10 9l3 7h-1M13 6h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Cycling</span>
     </button>
   </div>
   <button type="button" class="plus" id="plus" aria-label="Quick actions">
@@ -260,10 +277,91 @@
   <button class="primary" id="ftp-save" type="button">Save FTP</button>
   <p class="muted small">Your API key is stored only in this browser. Remove it if you lend this device to someone.</p>
   <button class="danger" id="key-forget" type="button">Remove API key from this device</button>
+  <button class="sheet-btn" id="s-guide" type="button">Plan guide</button>
+  <p class="muted small">Strava (brings new Bevel gym sessions into intervals.icu)</p>
+  <label class="field">Strava Client ID
+    <input id="strava-id" type="text" inputmode="numeric" autocomplete="off" placeholder="From strava.com/settings/api">
+  </label>
+  <button class="sheet-btn" id="strava-connect" type="button">Connect Strava</button>
   <p class="muted small">App version <span id="app-version"></span>. If the page looks outdated, tap below to load the newest version.</p>
   <button class="sheet-btn" id="force-update" type="button">Load newest version</button>
   <button class="sheet-btn ghost" id="close-settings" type="button">Close</button>
 </div>
+
+<div class="sheet hidden" id="checkin-sheet" role="dialog" aria-label="Morning check-in">
+  <div class="grab"></div>
+  <h2>Morning check-in</h2>
+  <div id="checkin">
+    <p class="muted small first">How do you feel today, out of 10?</p>
+    <div class="feel" id="feel"></div>
+    <button type="button" class="toggle" id="sore">Legs sore on stairs</button>
+    <p class="muted small">Sick?</p>
+    <div class="seg" id="sick">
+      <button type="button" data-v="no" class="on">No</button>
+      <button type="button" data-v="above">Above the neck</button>
+      <button type="button" data-v="below">Fever / chest</button>
+    </div>
+    <p class="muted small" id="checkin-saved"></p>
+  </div>
+  <button class="sheet-btn ghost" data-close type="button">Done</button>
+</div>
+
+<div class="sheet hidden" id="session-sheet" role="dialog" aria-labelledby="ss-title">
+  <div class="grab"></div>
+  <h2 id="ss-title"></h2>
+  <ul class="lines" id="session-lines"></ul>
+  <div id="swap-box" class="swap hidden">
+    <p class="swap-title">Why it changed</p>
+    <ul class="lines" id="swap-reasons"></ul>
+    <p class="muted small" id="original-session"></p>
+  </div>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
+<div class="sheet hidden" id="detail" role="dialog" aria-labelledby="detail-title">
+  <div class="grab"></div>
+  <h2 id="detail-title"></h2>
+  <div id="detail-body"></div>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
+<div class="sheet tall hidden" id="ride" role="dialog" aria-labelledby="ride-title">
+  <div class="grab"></div>
+  <p class="muted small" id="ride-sub"></p>
+  <h2 id="ride-title"></h2>
+  <div id="ride-body"></div>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
+<div class="sheet tall hidden" id="guide" role="dialog" aria-label="Plan guide">
+  <div class="grab"></div>
+  <h2>Plan guide</h2>
+  <h3 class="gh">When a hard day becomes easy</h3><div id="rules"></div>
+  <h3 class="gh">Roadmap</h3><div id="roadmap"></div>
+  <h3 class="gh">Standard week</h3><div id="std-week"></div>
+  <h3 class="gh">Nutrition</h3><div id="nutrition"></div>
+  <h3 class="gh">Sleep and recovery</h3><div id="sleep-rules"></div>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
+<div class="sheet hidden" id="strava-sheet" role="dialog" aria-labelledby="strava-title">
+  <div class="grab"></div>
+  <h2 id="strava-title">Strava: one step left</h2>
+  <p id="strava-msg"></p>
+  <label class="field">Code
+    <input id="strava-code" type="text" readonly>
+  </label>
+  <button class="primary" id="strava-copy" type="button">Copy code</button>
+  <ol class="lines" id="strava-steps">
+    <li>Tap the button below to open GitHub.</li>
+    <li>Tap <b>Run workflow</b>, paste the code into <b>Strava code</b>, tap <b>Run workflow</b>.</li>
+    <li>Done. From then on every new gym session from Bevel shows up within 30 min.</li>
+  </ol>
+  <a class="sheet-btn linkbtn" id="strava-gh" href="https://github.com/springer022-svg/health-sync/actions/workflows/sync.yml" target="_blank" rel="noopener">Open GitHub</a>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
+<div class="toast hidden" id="toast" role="status"></div>
 
 <div class="sheet hidden" id="info" role="dialog" aria-labelledby="info-title">
   <div class="grab"></div>
@@ -276,7 +374,7 @@
   <linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5aa2ff"/><stop offset="1" stop-color="#1f6bff"/></linearGradient>
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.11-4"></script>
-<script src="app.js?v=2026.12.11-4"></script>
+<script src="plan.js?v=2026.12.12-3"></script>
+<script src="app.js?v=2026.12.12-3"></script>
 </body>
 </html>
