@@ -17,7 +17,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="preload" href="fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=2026.12.12-2">
+<link rel="stylesheet" href="style.css?v=2026.12.12-3">
 <title>Coach</title>
 </head>
 <body data-tab="today">
@@ -187,6 +187,15 @@
         <span class="tc-btns"><button type="button" class="tc-btn go" id="tc-go" aria-label="Start">▶</button><button type="button" class="tc-btn stop" id="tc-stop" aria-label="Stop and reset">■</button></span></div>
       <div class="tc-stats" id="tc-stats"></div>
     </div>
+    <div class="card rest-card" id="rest-card">
+      <div class="tc-top"><span class="mini-k">Rest between sets</span><span class="mini-k" id="rest-state"></span></div>
+      <div class="tc-row"><span class="tc-time" id="rest-time">1:30</span>
+        <span class="tc-btns"><button type="button" class="tc-btn plus" id="rest-plus" aria-label="Add 15 seconds">+15</button><button type="button" class="tc-btn go" id="rest-go" aria-label="Start rest">▶</button></span></div>
+      <div class="rest-presets" id="rest-presets">
+        <button type="button" data-s="60">1:00</button><button type="button" data-s="90">1:30</button><button type="button" data-s="120">2:00</button><button type="button" data-s="180">3:00</button>
+      </div>
+      <div class="rest-bar"><i id="rest-bar"></i></div>
+    </div>
     <div class="card"><div class="ch-head"><h2>Activity</h2><span class="mini-k">gym volume per week</span></div><div class="chart" id="gym-chart"></div></div>
     <div class="card"><div class="ch-head"><h2>Muscles trained</h2><span class="mini-k">last 4 weeks</span></div><div id="gym-muscles"></div></div>
     <div class="card"><div class="ch-head"><h2>How to progress</h2><button type="button" class="info-btn" data-info="gym" aria-label="How to progress">i</button></div><p class="muted small">Top of the rep range on all sets → add weight next time.</p></div>
@@ -199,10 +208,7 @@
   <!-- Guide -->
   <section id="tab-cycling" class="tab hidden">
     <div class="hero hero-bike">
-      <div class="hero-txt">
-        <h2 class="hero-title">Gravel</h2>
-        <p class="hero-sub">Carbon · electronic shifting · lavender</p>
-      </div>
+      <div class="km-box" id="bike-km"><span>On the bike</span><b class="v-blue">–</b><small></small></div>
       <div class="hero-3d" id="bike3d"></div>
       <div class="seg hero-seg" id="bike-mode">
         <button type="button" data-v="indoor">Indoor</button>
@@ -218,6 +224,7 @@
 </main>
 
 <!-- Bottom navigation -->
+<button type="button" class="rest-pill hidden" id="rest-pill" aria-label="Rest timer"></button>
 <nav class="dock" id="dock" aria-label="Sections">
   <div class="tabbar" id="tabs" role="tablist">
     <span class="tab-ind" id="tab-ind" aria-hidden="true"></span>
@@ -367,7 +374,7 @@
   <linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5aa2ff"/><stop offset="1" stop-color="#1f6bff"/></linearGradient>
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.12-2"></script>
-<script src="app.js?v=2026.12.12-2"></script>
+<script src="plan.js?v=2026.12.12-3"></script>
+<script src="app.js?v=2026.12.12-3"></script>
 </body>
 </html>

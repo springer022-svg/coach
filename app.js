@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.12-2";
+  const BUILD = "2026.12.12-3";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -764,6 +764,41 @@
     }
     renderZones();
     ensureBike();
+    renderBikeKm(rides);
+  }
+
+  // total distance on the bike: intervals.icu gear if there is a bike, else all rides on intervals.icu
+  let bikeKmBusy = false;
+  function showBikeKm(c) {
+    const box = $("bike-km");
+    box.querySelector("b").textContent = c ? Math.round(c.km).toLocaleString("en-GB") + " km" : "–";
+    box.querySelector("small").textContent = !c ? "" : c.src === "gear" ? c.name || "bike" : "all rides" + (c.since ? " since " + fmtDate(c.since, { month: "short", year: "numeric" }) : "");
+  }
+  async function renderBikeKm(rides) {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem("coach.bikeKm") || "null"); } catch (e) { c = null; }
+    const newest = (rides[0] && rides[0].id) || "";
+    showBikeKm(c);
+    if (bikeKmBusy || (c && c.newest === newest && Date.now() - c.at < 6 * 3600e3)) return;
+    bikeKmBusy = true;
+    try {
+      let out = null;
+      try {
+        const gear = await api("/gear");
+        const bikes = (gear || []).filter((g) => g && /bike/i.test(g.type || "") && !g.retired && g.distance > 0).sort((x, y) => y.distance - x.distance);
+        if (bikes.length) out = { km: bikes[0].distance / 1000, src: "gear", name: bikes[0].name || "" };
+      } catch (e) { /* no gear list: fall back to the rides */ }
+      if (!out) {
+        const all = await api(`/activities?oldest=2024-01-01&newest=${today()}`);
+        const rs = (all || []).filter(isRideAct);
+        const since = rs.map((a) => (a.start_date_local || "").slice(0, 10)).filter(Boolean).sort()[0] || "";
+        out = { km: rs.reduce((x, a) => x + (a.distance || 0), 0) / 1000, src: "rides", since };
+      }
+      out.at = Date.now(); out.newest = newest;
+      localStorage.setItem("coach.bikeKm", JSON.stringify(out));
+      showBikeKm(out);
+    } catch (e) { /* offline: keep the last figure */ }
+    bikeKmBusy = false;
   }
 
   // ------------------------------------------------------------ ride detail (streams from intervals.icu)
@@ -1041,6 +1076,84 @@
     const b = $("tc-stop");
     if (!b.classList.contains("arm")) { b.classList.add("arm"); setTimeout(() => b.classList.remove("arm"), 2500); return; }
     b.classList.remove("arm"); localStorage.removeItem(TK); renderTimer();
+  }
+
+  // rest timer between sets (end time kept on this device, so it survives switching apps)
+  const RK = "coach.rest";
+  const restState = () => { try { return JSON.parse(localStorage.getItem(RK) || "null") || { len: 90, end: null }; } catch (e) { return { len: 90, end: null }; } };
+  const saveRest = (r) => localStorage.setItem(RK, JSON.stringify(r));
+  let restTick = null, restCardVisible = true, audioCtx = null;
+  function beep() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.28, 0.56].forEach((d) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + d;
+        o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+        o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.25);
+      });
+    } catch (e) { /* no sound: the card still flashes */ }
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+  function renderRest() {
+    const r = restState(), left = r.end ? Math.max(0, Math.ceil((r.end - Date.now()) / 1000)) : r.len;
+    const running = !!r.end && left > 0;
+    if (r.end && left <= 0) { const late = Date.now() - r.end; r.end = null; saveRest(r); if (late < 60000) { flashRest(); beep(); } }
+    $("rest-time").textContent = mmss(running ? left : r.len);
+    $("rest-go").textContent = running ? "■" : "▶"; $("rest-go").setAttribute("aria-label", running ? "Stop rest" : "Start rest");
+    $("rest-state").textContent = running ? "resting" : "";
+    $("rest-bar").style.width = running ? (100 * left / r.len).toFixed(1) + "%" : "0%";
+    $("rest-card").classList.toggle("running", running);
+    for (const b of $("rest-presets").children) b.classList.toggle("on", Number(b.dataset.s) === r.len);
+    const pill = $("rest-pill");
+    pill.textContent = running ? "Rest " + mmss(left) : "";
+    pill.classList.toggle("hidden", !running || currentTab !== "gym" || restCardVisible);
+    clearInterval(restTick);
+    if (running) restTick = setInterval(renderRest, 250);
+  }
+  function flashRest() {
+    const c = $("rest-card"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
+    showToast("Rest is over. Next set!", null);
+  }
+  function restToggle() {
+    const r = restState();
+    if (r.end && r.end > Date.now()) r.end = null; else r.end = Date.now() + r.len * 1000;
+    saveRest(r);
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) { /* ignore */ }
+    renderRest();
+  }
+  function restPreset(sec) { const r = restState(); r.len = sec; if (r.end && r.end > Date.now()) r.end = Date.now() + sec * 1000; saveRest(r); renderRest(); }
+  function restPlus() { const r = restState(); if (r.end && r.end > Date.now()) r.end += 15000; else { r.len = Math.min(600, r.len + 15); } saveRest(r); renderRest(); }
+
+  // exercise order per program, changed by dragging the handle (kept on this device)
+  const OK = "coach.gymOrder";
+  const gymOrders = () => { try { return JSON.parse(localStorage.getItem(OK) || "{}"); } catch (e) { return {}; } };
+  function orderedItems(g) {
+    const items = P.gym[g].items, ord = gymOrders()[g];
+    if (!ord) return items;
+    const pos = (n) => { const i = ord.indexOf(n); return i < 0 ? 999 : i; };
+    return items.slice().sort((x, y) => pos(x[0]) - pos(y[0]));
+  }
+  function dragRows(tb, g) {
+    tb.addEventListener("pointerdown", (e) => {
+      const h = e.target.closest(".drag"); if (!h) return;
+      e.preventDefault();
+      const row = h.closest("tr"); row.classList.add("dragging");
+      const move = (ev) => {
+        const rows = [...tb.children].filter((r) => r !== row);
+        let before = null;
+        for (const r of rows) { const b = r.getBoundingClientRect(); if (ev.clientY < b.top + b.height / 2) { before = r; break; } }
+        if (before !== row.nextSibling) tb.insertBefore(row, before);
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        row.classList.remove("dragging");
+        const o = gymOrders(); o[g] = [...tb.children].map((r) => r.dataset.n);
+        const def = P.gym[g].items.map((i) => i[0]);
+        if (o[g].join("|") === def.join("|")) delete o[g];
+        localStorage.setItem(OK, JSON.stringify(o)); renderGym();
+      };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    });
   }
 
   function gymSessions() {
@@ -1562,16 +1675,22 @@
       const isNext = nextGym && nextGym.g === g;
       card.append(el("h2", { text: G.name }), el("p", { class: "muted small", text: G.day + (isNext ? ` · next: ${fmtDate(nextGym.d)} (${nextGym.sets} sets)` : "") }));
       const t = el("table", { class: "tbl" });
-      t.append(el("thead", {}, el("tr", {}, el("th", { text: "Exercise" }), el("th", { text: "Sets × reps" }), el("th", { class: "num", text: "Weight" }))));
+      t.append(el("thead", {}, el("tr", {}, el("th", { "aria-label": "Move" }), el("th", { text: "Exercise" }), el("th", { text: "Sets × reps" }), el("th", { class: "num", text: "Weight" }))));
       const tb = el("tbody");
-      G.items.forEach(([name, reps, start, sets]) => {
+      orderedItems(g).forEach(([name, reps, start, sets]) => {
         const k = g + ":" + name;
         const cur = saved[k] != null ? saved[k] : start;
         const btn = el("button", { type: "button", class: "wbtn", text: typeof cur === "number" ? cur + " kg" : String(cur) });
         btn.addEventListener("click", () => editWeight(btn, k, cur));
-        tb.append(el("tr", {}, el("td", { text: name }), el("td", { text: `${sets || 3} × ${reps}` }), el("td", { class: "num" }, btn)));
+        tb.append(el("tr", { "data-n": name }, el("td", { class: "drag", "aria-label": "Drag to move " + name, text: "≡" }), el("td", { text: name }), el("td", { text: `${sets || 3} × ${reps}` }), el("td", { class: "num" }, btn)));
       });
+      dragRows(tb, g);
       t.append(tb); card.append(t);
+      if (gymOrders()[g]) {
+        const rb = el("button", { type: "button", class: "link-btn", text: "Reset order" });
+        rb.addEventListener("click", () => { const o = gymOrders(); delete o[g]; localStorage.setItem(OK, JSON.stringify(o)); renderGym(); });
+        card.append(rb);
+      }
       box.append(card);
     }
   }
@@ -1666,6 +1785,7 @@
     scrollPos[currentTab] = window.scrollY;
     currentTab = name;
     document.body.dataset.tab = name;
+    renderRest();
     for (const b of $("tabs").querySelectorAll("button")) { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
     moveTabInd();
     for (const t of document.querySelectorAll(".tab")) {
@@ -1797,6 +1917,12 @@
   $("bike-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.bikeMode", b.dataset.v); ensureBike(); });
   $("tc-go").addEventListener("click", timerToggle);
   $("tc-stop").addEventListener("click", timerStop);
+  $("rest-go").addEventListener("click", restToggle);
+  $("rest-plus").addEventListener("click", restPlus);
+  $("rest-presets").addEventListener("click", (e) => { const b = e.target.closest("button[data-s]"); if (b) restPreset(Number(b.dataset.s)); });
+  $("rest-pill").addEventListener("click", () => $("rest-card").scrollIntoView({ behavior: "smooth", block: "center" }));
+  new IntersectionObserver((es) => { restCardVisible = es.some((x) => x.isIntersecting); renderRest(); }, { threshold: 0.3 }).observe($("rest-card"));
+  renderRest();
   $("toast").addEventListener("click", () => { const id = $("toast").dataset.id; hideToast(); if (id) openActivity(id); });
   $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail-add").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {

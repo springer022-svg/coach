@@ -1,6 +1,6 @@
-// 3D scenes for the Coach page: an unbranded gravel bike (optionally on a smart trainer)
-// and an athlete figure with highlighted muscle groups. Everything is built from simple
-// shapes in code, so there are no model files or third-party designs involved.
+// 3D scenes for the Coach page: an unbranded gravel bike built from simple shapes in code
+// (optionally on a generic smart trainer), and a realistic athlete body made from the
+// MakeHuman base mesh (CC0 1.0) with highlighted muscle groups.
 import * as T from "./vendor/three.min.js";
 
 const V = (x, y, z) => new T.Vector3(x, y, z || 0);
@@ -202,70 +202,63 @@ export function mountBike(host, opt) {
 // Muscle groups: chest, shoulders, triceps, biceps, back, forearms, core, legs
 export function mountAthlete(host, opt) {
   opt = opt || {};
-  const S = stage(host, { cam: V(0, 1.1, 3.55), look: V(0, 0.96, 0), fov: 30, yaw: 0.35, sway: 0.55, tick });
-  const skin = new T.MeshStandardMaterial({ color: 0xd9c8bd, roughness: 0.55, metalness: 0.05 });
-  const muscleBase = new T.MeshStandardMaterial({ color: 0xcdb9ad, roughness: 0.5, metalness: 0.05 });
-  const hot = new T.MeshStandardMaterial({ color: 0x4a8cff, emissive: 0x2f6bff, emissiveIntensity: 0.9, roughness: 0.35 });
-  const shorts = new T.MeshStandardMaterial({ color: 0x17121a, roughness: 0.8 });
-  const shoes = new T.MeshStandardMaterial({ color: 0x1c1c22, roughness: 0.6 });
+  const S = stage(host, { cam: V(0, 1.05, 3.7), look: V(0, 1.0, 0), fov: 30, yaw: 0.3, sway: 0.5, tick });
   const body = new T.Group(); S.root.add(body);
-  const g = Math.sqrt((opt.weight || 78) / 78);
-  body.scale.set(g, (opt.height || 1.84) / 1.84, g);
-
-  const ell = (x, y, z, sx, sy, sz, mat, rx, ry, rz) => {
-    const m = new T.Mesh(new T.SphereGeometry(1, 28, 20), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz);
-    m.rotation.set(rx || 0, ry || 0, rz || 0); body.add(m); return m;
+  const sc = (opt.height || 1.84) / 1.84; body.scale.setScalar(sc);
+  S.root.add(blob(1.1, 0.7, 0.0));
+  // muscle channels stored in the model file, in this order
+  const CH = ["chest", "shoulders", "triceps", "biceps", "back", "forearms", "core"];
+  const U = { uOnA: { value: new T.Vector4() }, uOnB: { value: new T.Vector4() }, uLegs: { value: 0 }, uGlow: { value: 1 } };
+  const mat = new T.MeshPhysicalMaterial({ color: 0xe9e1dc, roughness: 0.48, metalness: 0.0, clearcoat: 0.25, clearcoatRoughness: 0.6 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 rA; attribute vec4 rB; uniform vec4 uOnA; uniform vec4 uOnB; uniform float uLegs; varying float vHot; varying vec3 vP;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat legs = (1.0 - smoothstep(0.66, 0.72, position.y)) * step(0.1, position.y) * uLegs;\nvHot = clamp(max(max(dot(rA, uOnA), dot(rB.xyz, uOnB.xyz)), legs), 0.0, 1.0); vP = transformed;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uGlow; varying float vHot; varying vec3 vP;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\nfloat vShorts = step(abs(vP.x), 0.27) * smoothstep(0.668, 0.676, vP.y) * (1.0 - smoothstep(0.975, 0.985, vP.y));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.13, 0.55), vHot * 0.92);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.05, 0.07), vShorts);")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.02, 0.2, 0.95) * vHot * uGlow * (1.0 - vShorts);");
   };
-  const limb = (a, b, r, mat, r2) => { const m = tube(a, b, r, mat, r2); body.add(m); const c1 = new T.Mesh(new T.SphereGeometry(r, 18, 12), mat); c1.position.copy(a); body.add(c1); return m; };
-  const groups = { chest: [], shoulders: [], triceps: [], biceps: [], back: [], forearms: [], core: [], legs: [] };
-  const mus = (grp, m) => { m.material = muscleBase; groups[grp].push(m); return m; };
-
-  // head and neck
-  ell(0, 1.715, 0.005, 0.098, 0.118, 0.105, skin);
-  limb(V(0, 1.56), V(0, 1.64), 0.056, skin);
-  // torso (V-taper)
-  ell(0, 1.385, -0.005, 0.185, 0.165, 0.115, skin);
-  ell(0, 1.17, 0, 0.145, 0.16, 0.098, skin);
-  const hips = ell(0, 0.985, 0, 0.165, 0.11, 0.108, shorts);
-  // muscles on torso
-  for (const s of [-1, 1]) {
-    mus("chest", ell(0.083 * s, 1.405, 0.083, 0.088, 0.07, 0.042, null, 0.15, 0, -0.15 * s));
-    mus("shoulders", ell(0.215 * s, 1.455, 0.0, 0.072, 0.072, 0.078, null));
-    mus("back", ell(0.12 * s, 1.31, -0.07, 0.075, 0.135, 0.045, null, 0, 0, 0.25 * s));
-    mus("core", ell(0.112 * s, 1.16, 0.035, 0.028, 0.09, 0.045, null));
-  }
-  mus("back", ell(0, 1.5, -0.06, 0.15, 0.07, 0.055, null));
-  mus("core", ell(0, 1.175, 0.072, 0.075, 0.13, 0.03, null));
-  // arms (slight A-pose)
-  for (const s of [-1, 1]) {
-    const sh = V(0.235 * s, 1.44), el = V(0.29 * s, 1.16), wr = V(0.325 * s, 0.92);
-    limb(sh, el, 0.046, skin, 0.042);
-    limb(el, wr, 0.04, skin, 0.03);
-    const hand = ell(0.33 * s, 0.85, 0.005, 0.03, 0.06, 0.04, skin);
-    const mid = sh.clone().lerp(el, 0.5);
-    const ang = Math.atan2(el.x - sh.x, sh.y - el.y);
-    mus("biceps", ell(mid.x, mid.y, 0.028, 0.038, 0.105, 0.034, null, 0, 0, ang));
-    mus("triceps", ell(mid.x + 0.005 * s, mid.y + 0.01, -0.028, 0.04, 0.115, 0.034, null, 0, 0, ang));
-    const fm = el.clone().lerp(wr, 0.4), fang = Math.atan2(wr.x - el.x, el.y - wr.y);
-    mus("forearms", ell(fm.x, fm.y, 0.004, 0.038, 0.1, 0.036, null, 0, 0, fang));
-    // legs
-    const hip = V(0.095 * s, 0.94), kn = V(0.11 * s, 0.52), an = V(0.115 * s, 0.1);
-    limb(hip, kn, 0.078, skin, 0.06);
-    limb(kn, an, 0.056, skin, 0.04);
-    mus("legs", ell(0.105 * s, 0.73, 0.035, 0.07, 0.17, 0.06, null));
-    mus("legs", ell(0.115 * s, 0.36, -0.03, 0.05, 0.11, 0.05, null));
-    const shoe = new T.Mesh(new T.BoxGeometry(0.1, 0.06, 0.26), shoes); shoe.position.set(0.12 * s, 0.035, 0.05); body.add(shoe);
-    const sl = ell(0.1 * s, 0.9, 0, 0.09, 0.09, 0.1, shorts); sl.scale.y = 0.12;
-  }
-  void hips;
-  S.root.add(blob(0.9, 0.6, 0.0));
-
+  let mesh = null, targets = opt.targets || [], dead = false;
   function setTargets(list) {
-    const on = new Set(list || []);
-    for (const k in groups) for (const m of groups[k]) m.material = on.has(k) ? hot : muscleBase;
+    targets = list || [];
+    const on = new Set(targets), f = (k) => (on.has(k) ? 1 : 0);
+    U.uOnA.value.set(f("chest"), f("shoulders"), f("triceps"), f("biceps"));
+    U.uOnB.value.set(f("back"), f("forearms"), f("core"), 0);
+    U.uLegs.value = f("legs");
   }
-  setTargets(opt.targets);
-  function tick(t, reduce) { if (!reduce) hot.emissiveIntensity = 0.75 + Math.sin(t * 2.2) * 0.35; }
+  setTargets(targets);
+  // realistic body: MakeHuman base mesh (CC0), shaped to 184 cm, see vendor/LICENSE-makehuman.txt
+  const q = new URL(import.meta.url).search;
+  fetch(new URL("./vendor/athlete.bin" + q, import.meta.url)).then((r) => { if (!r.ok) throw new Error("model " + r.status); return r.arrayBuffer(); }).then((buf) => {
+    if (dead) return;
+    const hd = new DataView(buf, 0, 24);
+    const nV = hd.getUint32(4, true), nI = hd.getUint32(8, true);
+    let o = 24;
+    const i16 = (n) => { const a = new Int16Array(buf, o, n); o += n * 2; const f = new Float32Array(n); for (let k = 0; k < n; k++) f[k] = a[k] / 10000; return f; };
+    const pos = i16(nV * 3), up = i16(nV * 3), dn = i16(nV * 3);
+    const lab = new Uint8Array(buf, o, nV * 8); o += nV * 8; if (o % 2) o++;
+    const idx = new Uint16Array(buf, o, nI);
+    const rA = new Float32Array(nV * 4), rB = new Float32Array(nV * 4);
+    for (let k = 0; k < nV; k++) for (let c = 0; c < 4; c++) { rA[k * 4 + c] = lab[k * 8 + c] / 255; rB[k * 4 + c] = lab[k * 8 + 4 + c] / 255; }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.BufferAttribute(pos, 3));
+    g.setAttribute("rA", new T.BufferAttribute(rA, 4));
+    g.setAttribute("rB", new T.BufferAttribute(rB, 4));
+    g.setIndex(new T.BufferAttribute(idx, 1));
+    g.morphAttributes.position = [new T.BufferAttribute(up, 3), new T.BufferAttribute(dn, 3)];
+    g.morphTargetsRelative = true;
+    g.computeVertexNormals();
+    mesh = new T.Mesh(g, mat);
+    const w = Math.max(-1, Math.min(1, ((opt.weight || 78) - 78) / 20));
+    mesh.morphTargetInfluences = [Math.max(0, w), Math.max(0, -w)];
+    body.add(mesh);
+    S.render();
+  }).catch(() => { host.classList.add("hidden"); });
+  function tick(t, reduce) { U.uGlow.value = reduce ? 0.9 : 0.75 + Math.sin(t * 2.2) * 0.3; }
+  const dispose0 = S.dispose;
+  S.dispose = () => { dead = true; dispose0(); };
   S.setTargets = setTargets;
   return S;
 }
