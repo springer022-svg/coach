@@ -17,7 +17,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="preload" href="fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=2026.12.11-2">
+<link rel="stylesheet" href="style.css?v=2026.12.11-3">
 <title>Coach</title>
 </head>
 <body>
@@ -140,18 +140,50 @@
 
   <!-- Trends -->
   <section id="tab-trends" class="tab hidden">
+    <div class="card" id="focus-card">
+      <div class="ch-head"><h2>Focus now</h2><button type="button" class="info-btn" data-info="focus" aria-label="How does focus now work?">i</button></div>
+      <div id="focus-list"></div>
+    </div>
     <div class="seg range" id="range">
       <button type="button" data-v="14">2 weeks</button>
       <button type="button" data-v="42" class="on">6 weeks</button>
       <button type="button" data-v="90">3 months</button>
     </div>
-    <div class="card chart-card"><h2>Fitness and fatigue</h2><p class="muted small">Fitness (CTL) rises slowly with steady training. Fatigue (ATL) reacts to the last week.</p><div class="chart" id="ch-fitness"></div></div>
-    <div class="card chart-card"><h2>Form</h2><p class="muted small">Fitness minus fatigue. Below −30 is a lot; −10 to −30 is productive training; above +5 is fresh.</p><div class="chart" id="ch-form"></div></div>
-    <div class="card chart-card"><h2>Readiness</h2><p class="muted small">Own score from HRV, resting HR and sleep (0–100).</p><div class="chart" id="ch-readiness"></div></div>
-    <div class="card chart-card"><h2>HRV <small>ms</small></h2><div class="chart" id="ch-hrv"></div></div>
-    <div class="card chart-card"><h2>Resting heart rate <small>bpm</small></h2><div class="chart" id="ch-rhr"></div></div>
-    <div class="card chart-card"><h2>Sleep <small>hours</small></h2><div class="chart" id="ch-sleep"></div></div>
-    <div class="card chart-card"><h2>Sleep score</h2><div class="chart" id="ch-sleepscore"></div></div>
+    <div class="card chart-card" id="cc-fitness">
+      <div class="ch-head"><h2>Fitness and fatigue</h2><button type="button" class="info-btn" data-info="fitness" aria-label="What is fitness and fatigue?">i</button></div>
+      <div class="chart" id="ch-fitness"></div>
+      <div class="focus" id="fx-fitness"></div>
+    </div>
+    <div class="card chart-card" id="cc-form">
+      <div class="ch-head"><h2>Form</h2><button type="button" class="info-btn" data-info="form" aria-label="What is form?">i</button></div>
+      <div class="chart" id="ch-form"></div>
+      <div class="focus" id="fx-form"></div>
+    </div>
+    <div class="card chart-card" id="cc-readiness">
+      <div class="ch-head"><h2>Readiness</h2><button type="button" class="info-btn" data-info="readiness" aria-label="What is readiness?">i</button></div>
+      <div class="chart" id="ch-readiness"></div>
+      <div class="focus" id="fx-readiness"></div>
+    </div>
+    <div class="card chart-card" id="cc-hrv">
+      <div class="ch-head"><h2>HRV <small>ms</small></h2><button type="button" class="info-btn" data-info="hrv" aria-label="What is hrv?">i</button></div>
+      <div class="chart" id="ch-hrv"></div>
+      <div class="focus" id="fx-hrv"></div>
+    </div>
+    <div class="card chart-card" id="cc-rhr">
+      <div class="ch-head"><h2>Resting heart rate <small>bpm</small></h2><button type="button" class="info-btn" data-info="rhr" aria-label="What is resting heart rate?">i</button></div>
+      <div class="chart" id="ch-rhr"></div>
+      <div class="focus" id="fx-rhr"></div>
+    </div>
+    <div class="card chart-card" id="cc-sleep">
+      <div class="ch-head"><h2>Sleep <small>hours</small></h2><button type="button" class="info-btn" data-info="sleep" aria-label="What is sleep?">i</button></div>
+      <div class="chart" id="ch-sleep"></div>
+      <div class="focus" id="fx-sleep"></div>
+    </div>
+    <div class="card chart-card" id="cc-sleepscore">
+      <div class="ch-head"><h2>Sleep score</h2><button type="button" class="info-btn" data-info="sleepscore" aria-label="What is sleep score?">i</button></div>
+      <div class="chart" id="ch-sleepscore"></div>
+      <div class="focus" id="fx-sleepscore"></div>
+    </div>
   </section>
 
   <!-- Gym -->
@@ -178,6 +210,7 @@
 <!-- Bottom navigation -->
 <nav class="dock" id="dock" aria-label="Sections">
   <div class="tabbar" id="tabs" role="tablist">
+    <span class="tab-ind" id="tab-ind" aria-hidden="true"></span>
     <button type="button" data-tab="today" class="on" aria-label="Today">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill="currentColor"/></svg>
       <span>Today</span>
@@ -230,11 +263,18 @@
   <button class="sheet-btn ghost" id="close-settings" type="button">Close</button>
 </div>
 
+<div class="sheet hidden" id="info" role="dialog" aria-labelledby="info-title">
+  <div class="grab"></div>
+  <h2 id="info-title"></h2>
+  <div id="info-body"></div>
+  <button class="sheet-btn ghost" id="close-info" type="button">Close</button>
+</div>
+
 <svg class="defs" aria-hidden="true" focusable="false"><defs>
   <linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5aa2ff"/><stop offset="1" stop-color="#1f6bff"/></linearGradient>
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.11-2"></script>
-<script src="app.js?v=2026.12.11-2"></script>
+<script src="plan.js?v=2026.12.11-3"></script>
+<script src="app.js?v=2026.12.11-3"></script>
 </body>
 </html>
