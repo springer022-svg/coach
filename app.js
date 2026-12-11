@@ -393,6 +393,8 @@
       : ph ? ph.name + (w && w.easy ? " · easy week" : "") + (off ? ` · moved back ${off} week${off > 1 ? "s" : ""}` : "")
       : (d < P.start ? "Plan starts Fri 11 Dec" : "Plan finished");
     $("today-date").textContent = fmtDate(d, { weekday: "long", day: "numeric", month: "long" });
+    renderRings(d);
+    renderMonitor(d);
 
     const r = decide(d);
     let [label, cls] = BADGE[r.a.level];
@@ -436,15 +438,6 @@
 
   function renderTiles(d) {
     const box = clear($("tiles"));
-    const w = S.wellness[d] || {};
-    const base = baselineRhr(d);
-    const hrvs = []; for (let i = 1; i <= 28; i++) { const x = S.wellness[addDays(d, -i)]; if (x && x.hrv) hrvs.push(x.hrv); }
-    const hrvBase = hrvs.length >= 5 ? median(hrvs) : null;
-    const rd = w.readiness;
-    box.append(tile("Readiness", rd != null ? Math.round(rd) : null, "/100", rd == null ? "not synced yet" : rd >= 70 ? "good" : rd >= P.rules.readinessMin ? "fair" : "low", rd == null ? "" : rd >= 70 ? "good" : rd >= P.rules.readinessMin ? "" : "bad"));
-    box.append(tile("Sleep score", sleepScoreOf(w) != null ? Math.round(sleepScoreOf(w)) : null, "/100", sleepH(d) != null ? hm(sleepH(d) * 60) + " asleep" : ""));
-    box.append(tile("HRV", w.hrv != null ? Math.round(w.hrv) : null, "ms", hrvBase ? `normal ${Math.round(hrvBase)}` : "", w.hrv && hrvBase && w.hrv < hrvBase * 0.85 ? "warn" : ""));
-    box.append(tile("Resting HR", w.restingHR, "bpm", `normal ${Math.round(base)}`, w.restingHR != null && w.restingHR >= base + P.rules.rhrAbove ? "bad" : ""));
     const f = lastWith(d, "ctl");
     if (f) {
       const form = f.w.ctl - f.w.atl;
@@ -454,6 +447,109 @@
     box.append(tile("FTP", ftp(), "W", localStorage.getItem(LS.ftp) ? "set on this page" : today() < P.useIntervalsFtpFrom ? "plan value until the test" : "from intervals.icu"));
     const kg = (lastWith(d, "weight") || {}).v;
     box.append(tile("W/kg", round(ftp() / (kg || 79), 2), "", kg ? `at ${kg} kg` : "at 79 kg"));
+  }
+
+  // ------------------------------------------------------------ rings and health monitor
+  const NS0 = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs) { const e = document.createElementNS(NS0, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function ring(label, value, max, unit, shown) {
+    const R = 48, C = 2 * Math.PI * R;
+    const svgEl = sv("svg", { viewBox: "0 0 120 120", role: "img", "aria-label": `${label} ${shown == null ? "no data" : shown + (unit || "")}` });
+    svgEl.append(sv("circle", { cx: 60, cy: 60, r: 56, class: "r-face" }));
+    svgEl.append(sv("circle", { cx: 60, cy: 60, r: R, class: "r-track", "stroke-width": 11 }));
+    const frac = value == null ? 0 : Math.max(0, Math.min(1, value / max));
+    const arc = sv("circle", { cx: 60, cy: 60, r: R, class: "r-val", "stroke-width": 11, "stroke-dasharray": C.toFixed(1), "stroke-dashoffset": C.toFixed(1), transform: "rotate(-90 60 60)" });
+    if (frac > 0) svgEl.append(arc);
+    const t = sv("text", { x: 60, y: 66, "text-anchor": "middle" });
+    const n = sv("tspan", { class: "r-num" }); n.textContent = shown == null ? "–" : String(shown);
+    t.append(n);
+    if (unit && shown != null) { const u = sv("tspan", { class: "r-unit", dx: 2 }); u.textContent = unit; t.append(u); }
+    svgEl.append(t);
+    requestAnimationFrame(() => requestAnimationFrame(() => arc.setAttribute("stroke-dashoffset", (C * (1 - frac)).toFixed(1))));
+    return el("div", { class: "ring" }, svgEl, el("div", { class: "ring-label", text: label }));
+  }
+  function weekCardio(d) {
+    const mon = mondayOf(d); let plan = 0, done = 0;
+    for (let i = 0; i < 7; i++) { const x = addDays(mon, i); const s = planned(x); if (s.mins) plan += s.mins; for (const a of actsOn(x)) done += (a.moving_time || a.elapsed_time || 0) / 60; }
+    return { plan, done };
+  }
+  function renderRings(d) {
+    const box = clear($("rings"));
+    const w = S.wellness[d] || {};
+    const rd = num(w.readiness), ss = sleepScoreOf(w);
+    const wk = weekCardio(d);
+    const pct = wk.plan ? Math.round(100 * wk.done / wk.plan) : null;
+    box.append(ring("Readiness", rd, 100, "", rd == null ? null : Math.round(rd)));
+    box.append(ring("Sleep", ss, 100, "", ss == null ? null : Math.round(ss)));
+    box.append(ring("Week", pct, 100, "%", pct));
+  }
+
+  const ICON = {
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg>',
+    wave: '<svg viewBox="0 0 24 24"><path d="M2 12h4l2-5 4 10 2-5h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg>',
+    lungs: '<svg viewBox="0 0 24 24"><path d="M12 4v8M12 12c-1 0-2 1-3 1M12 12c1 0 2 1 3 1M8 7c-3 1-4 6-4 10 0 2 2 3 4 2l1-1V9c0-1-.5-2-1-2zM16 7c3 1 4 6 4 10 0 2-2 3-4 2l-1-1V9c0-1 .5-2 1-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    drop: '<svg viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" fill="currentColor"/></svg>',
+    temp: '<svg viewBox="0 0 24 24"><path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+    bike: '<svg viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 16l4-7h5l3 7M10 9l3 7h-1M13 6h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    gym: '<svg viewBox="0 0 24 24"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    run: '<svg viewBox="0 0 24 24"><circle cx="14" cy="4.5" r="2" fill="currentColor"/><path d="M8 20l3-5 3 2v4M6 11l3-3h4l2 3 3 1M11 8l1 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    rest: '<svg viewBox="0 0 24 24"><path d="M5 8h5l-5 6h5M13 5h4l-4 5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    test: '<svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z" fill="currentColor"/></svg>'
+  };
+  function icon(name) { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; } // constant markup only
+
+  /** Value vs your own normal range (median of the last 28 days ± spread). */
+  function normalRange(d, field, f) {
+    const vals = [];
+    for (let i = 1; i <= 28; i++) { const w = S.wellness[addDays(d, -i)]; const v = w ? num(f ? f(w) : w[field]) : null; if (v != null) vals.push(v); }
+    if (vals.length < 5) return null;
+    vals.sort((a, b) => a - b);
+    const q = (p) => vals[Math.min(vals.length - 1, Math.max(0, Math.round(p * (vals.length - 1))))];
+    let lo = q(0.15), hi = q(0.85);
+    if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+    return { lo, hi, min: vals[0], max: vals[vals.length - 1] };
+  }
+  function monitorCard(o) {
+    const card = el("div", { class: "mon" + (o.v == null ? " empty" : "") });
+    card.append(el("div", { class: "mon-k" }, icon(o.icon), document.createTextNode(o.label)));
+    if (o.v == null) {
+      card.append(el("div", { class: "mon-v", text: "No data" }), el("div", { class: "mon-s na", text: "not synced yet" }));
+      card.append(el("div", { class: "gauge" }));
+      return card;
+    }
+    card.append(el("div", { class: "mon-v" }, document.createTextNode(o.shown), o.unit ? el("small", { text: o.unit }) : null));
+    let st = "ok", txt = "Normal", sym = "✓";
+    if (o.r) {
+      if (o.v > o.r.hi) { st = "hi"; txt = o.hiText || "Higher"; sym = "↑"; }
+      else if (o.v < o.r.lo) { st = "lo"; txt = o.loText || "Lower"; sym = "↓"; }
+      if (o.goodHigh && st === "hi") { st = "ok"; sym = "✓"; }
+      if (o.goodLow && st === "lo") { st = "ok"; sym = "✓"; }
+    } else { st = "na"; txt = "building baseline"; sym = ""; }
+    card.append(el("div", { class: "mon-s " + st }, sym ? el("i", { text: sym }) : null, document.createTextNode(txt)));
+    const g = el("div", { class: "gauge" + (st === "hi" || st === "lo" ? " off" : "") });
+    if (o.r) {
+      const span0 = Math.min(o.r.min, o.v), span1 = Math.max(o.r.max, o.v);
+      const pad = (span1 - span0) * 0.15 || 1, lo = span0 - pad, hi = span1 + pad;
+      const y = (v) => (100 * (1 - (v - lo) / (hi - lo))).toFixed(1) + "%";
+      const band = el("div", { class: "g-band" }); band.style.top = y(o.r.hi); band.style.bottom = (100 - parseFloat(y(o.r.lo))).toFixed(1) + "%";
+      const dot = el("div", { class: "g-dot" }); dot.style.top = y(o.v);
+      g.append(band, dot);
+    }
+    card.append(g);
+    return card;
+  }
+  function renderMonitor(d) {
+    const box = clear($("monitor"));
+    const w = S.wellness[d] || {};
+    const sl = sleepH(d);
+    const rhr = num(w.restingHR), hrv = num(w.hrv), rr = num(w.respiration), sp = num(w.spO2), tmp = num(w.SkinTempDev);
+    box.append(monitorCard({ label: "RHR", icon: "heart", v: rhr, shown: rhr == null ? "" : String(Math.round(rhr)), unit: " bpm", r: normalRange(d, "restingHR"), goodLow: true }));
+    box.append(monitorCard({ label: "HRV", icon: "wave", v: hrv, shown: hrv == null ? "" : String(Math.round(hrv)), unit: " ms", r: normalRange(d, "hrv"), goodHigh: true }));
+    box.append(monitorCard({ label: "Sleep", icon: "moon", v: sl, shown: sl == null ? "" : hm(sl * 60), unit: "", r: { lo: 7.5, hi: 9.5, min: 5, max: 9.5 }, loText: "Short", hiText: "Long" }));
+    box.append(monitorCard({ label: "Breathing", icon: "lungs", v: rr, shown: rr == null ? "" : String(rr), unit: " /min", r: normalRange(d, "respiration") }));
+    box.append(monitorCard({ label: "SpO2", icon: "drop", v: sp, shown: sp == null ? "" : String(sp), unit: " %", r: normalRange(d, "spO2"), goodHigh: true }));
+    box.append(monitorCard({ label: "Skin temp", icon: "temp", v: tmp, shown: tmp == null ? "" : (tmp > 0 ? "+" : "") + String(tmp), unit: " °C", r: normalRange(d, "SkinTempDev") }));
   }
 
   function renderCheckin(d) {
@@ -542,41 +638,67 @@
   const isRide = (a) => /Ride/.test(a.type || "");
   function actsOn(d) { return S.activities.filter((a) => (a.start_date_local || "").slice(0, 10) === d); }
 
+  let selDay = null;
+  function kindIcon(s) {
+    return s.kind === "test" ? "test" : s.kind === "rest" || s.kind === "free" ? "rest" : s.kind === "gym" ? "gym" : s.kind === "run" ? "run" : hasBike(s) ? "bike" : "gym";
+  }
+  function pillText(s) {
+    return s.kind === "test" ? "test" : s.hard && s.mins >= 150 ? "long" : s.hard ? "key ride" : s.kind === "rest" ? "rest" : s.kind === "gym" ? "gym" : s.kind === "run" ? "run / cardio" : s.kind === "free" ? "free" : "easy";
+  }
   function renderWeek() {
     const mon = addDays(mondayOf(today()), 7 * S.weekOffset);
     const w = weekRow(mon);
     $("week-label").textContent = `${fmtDate(mon, { day: "numeric", month: "short" })} – ${fmtDate(addDays(mon, 6), { day: "numeric", month: "short" })}` + (w && w.easy ? " · easy week" : "");
-    const list = clear($("week-list"));
+    if (!selDay || selDay < mon || selDay > addDays(mon, 6)) selDay = S.weekOffset === 0 ? today() : mon;
+    const strip = clear($("strip"));
     let plannedMin = 0, doneMin = 0, load = 0;
     for (let i = 0; i < 7; i++) {
       const d = addDays(mon, i);
-      const isToday = d === today();
-      const r = isToday ? decide(d) : null;
-      const s = r ? r.s : planned(d);
+      const s = d === today() ? decide(d).s : planned(d);
       if (s.mins) plannedMin += s.mins;
       const acts = actsOn(d);
-      const card = el("div", { class: "card day" + (isToday ? " today" : "") + (d < today() ? " past" : "") });
-      const head = el("div", { class: "day-head" }, el("strong", { text: fmtDate(d) }), el("span", { class: "pill " + (s.hard ? "hard" : s.kind === "rest" ? "rest" : "easy"), text: s.kind === "test" ? "test" : s.hard && s.mins >= 150 ? "long" : s.hard ? "key ride" : s.kind === "rest" ? "rest" : s.kind === "gym" ? "gym" : s.kind === "run" ? "run / cardio" : s.kind === "free" ? "free" : "easy" }));
-      card.append(head, el("div", { class: "day-title", text: (r && r.changed ? "⚠︎ " : "") + s.title }));
-      if (s.adjusted) card.append(el("div", { class: "adj small", text: "Adjusted: " + s.adjusted }));
-      const det = el("details", {}, el("summary", { text: "Details" }));
-      const ul = el("ul", { class: "lines" }); for (const l of s.lines) ul.append(el("li", { text: l }));
-      det.append(ul); card.append(det);
-      for (const a of acts) {
-        const mins = (a.moving_time || a.elapsed_time || 0) / 60; doneMin += mins; load += a.icu_training_load || 0;
-        const bits = [hm(mins)];
-        if (a.distance) bits.push(round(a.distance / 1000, 1) + " km");
-        if (a.icu_weighted_avg_watts) bits.push(a.icu_weighted_avg_watts + " W NP");
-        if (a.icu_training_load) bits.push("load " + a.icu_training_load);
-        card.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${bits.join(" · ")}` })));
-      }
-      if (!acts.length && d < today() && hasBike(s)) card.append(el("div", { class: "muted small", text: "No ride recorded in intervals.icu. Gym sessions from Bevel don't show here." }));
-      list.append(card);
+      for (const a of acts) { doneMin += (a.moving_time || a.elapsed_time || 0) / 60; load += a.icu_training_load || 0; }
+      const cls = ["daypill", acts.length ? "isdone" : "", s.hard ? "hard" : "", s.adjusted ? "adj" : "", d === today() ? "today" : "", d === selDay ? "sel" : ""].filter(Boolean).join(" ");
+      const bt = el("button", { type: "button", class: cls, role: "tab", "aria-selected": d === selDay ? "true" : "false", "aria-label": fmtDate(d) + ": " + s.title },
+        el("span", { class: "dp-w", text: parse(d).toLocaleDateString("en-GB", { weekday: "narrow" }) }),
+        el("span", { class: "dp-d", text: String(parse(d).getDate()) }),
+        el("span", { class: "dp-i" }, icon(acts.length ? kindIcon(s) : kindIcon(s))));
+      bt.addEventListener("click", () => { selDay = d; renderWeek(); });
+      strip.append(bt);
     }
-    list.prepend(el("div", { class: "card week-sum" },
-      el("span", { text: `Planned cardio ${hm(plannedMin)}` }), el("span", { text: `Done ${hm(doneMin)}` }), el("span", { text: `Load ${Math.round(load)}` })));
+    renderDay(selDay);
+    clear($("week-sum")).append(
+      el("span", {}, el("b", { text: hm(plannedMin) }), document.createTextNode("planned cardio")),
+      el("span", {}, el("b", { text: hm(doneMin) }), document.createTextNode("done")),
+      el("span", {}, el("b", { text: String(Math.round(load)) }), document.createTextNode("load")));
     renderAvail();
     renderRecent();
+  }
+
+  function renderDay(d) {
+    const box = clear($("day-detail"));
+    const isToday = d === today();
+    const r = isToday ? decide(d) : null;
+    const s = r ? r.s : planned(d);
+    const acts = actsOn(d);
+    const card = el("div", { class: "card day" });
+    card.append(el("div", { class: "day-head" }, el("span", { text: isToday ? "Today · " + fmtDate(d) : fmtDate(d, { weekday: "long", day: "numeric", month: "short" }) }), el("span", { class: "pill " + (s.hard ? "hard" : ""), text: pillText(s) })));
+    card.append(el("div", { class: "day-title", text: (r && r.changed ? "⚠︎ " : "") + s.title }));
+    const ul = el("ul", { class: "lines" });
+    if (s.adjusted) ul.append(el("li", { class: "adj", text: "Adjusted: " + s.adjusted }));
+    else if (s.fromCalendar) ul.append(el("li", { class: "muted", text: "From your intervals.icu calendar." }));
+    for (const l of s.lines) ul.append(el("li", { text: l }));
+    card.append(ul);
+    for (const a of acts) {
+      const mins = (a.moving_time || a.elapsed_time || 0) / 60;
+      const bits = [hm(mins)];
+      if (a.distance) bits.push(round(a.distance / 1000, 1) + " km");
+      if (a.icu_weighted_avg_watts) bits.push(a.icu_weighted_avg_watts + " W NP");
+      if (a.icu_training_load) bits.push("load " + a.icu_training_load);
+      card.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${bits.join(" · ")}` })));
+    }
+    if (!acts.length && d < today() && hasBike(s)) card.append(el("p", { class: "muted small", text: "No ride recorded in intervals.icu. Gym sessions from Bevel don't show here." }));
+    box.append(card);
   }
 
   // ------------------------------------------------------------ time off: list, add, remove
@@ -846,20 +968,36 @@
     $("login").classList.remove("hidden");
     $("login-error").textContent = msg || "";
     for (const t of document.querySelectorAll(".tab")) t.classList.add("hidden");
-    $("tabs").classList.add("hidden");
+    $("dock").classList.add("hidden");
+    renderHeader();
+    $("page-title").textContent = "Coach"; $("phase").textContent = "Your training, sleep and recovery";
     status("");
   }
-  function hideLogin() { $("login").classList.add("hidden"); $("tabs").classList.remove("hidden"); switchTab(currentTab); }
+  function hideLogin() { $("login").classList.add("hidden"); $("dock").classList.remove("hidden"); switchTab(currentTab, true); }
 
+  const TITLES = { today: null, week: "Week", trends: "Trends", gym: "Gym", guide: "Guide" };
+  function greeting() { const h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
+  function renderHeader() {
+    $("top-date").textContent = fmtDate(today(), { day: "numeric", month: "short" });
+    $("page-title").textContent = TITLES[currentTab] || greeting();
+  }
   let currentTab = "today";
-  function switchTab(name) {
+  const scrollPos = {};
+  function switchTab(name, force) {
+    if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    scrollPos[currentTab] = window.scrollY;
     currentTab = name;
-    for (const b of $("tabs").querySelectorAll("button")) b.classList.toggle("on", b.dataset.tab === name);
-    for (const t of document.querySelectorAll(".tab")) t.classList.toggle("hidden", t.id !== "tab-" + name);
+    for (const b of $("tabs").querySelectorAll("button")) { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
+    for (const t of document.querySelectorAll(".tab")) {
+      const on = t.id === "tab-" + name;
+      t.classList.toggle("hidden", !on);
+      if (on) { t.classList.remove("enter"); void t.offsetWidth; t.classList.add("enter"); }
+    }
     renderAll();
-    window.scrollTo(0, 0);
+    window.scrollTo(0, scrollPos[name] || 0);
   }
   function renderAll() {
+    renderHeader();
     if (!S.loaded) return;
     renderToday();
     if (currentTab === "week") renderWeek();
@@ -868,7 +1006,18 @@
     if (currentTab === "guide") renderGuide();
   }
 
+  function applyTheme() {
+    const t = localStorage.getItem("coach.theme") || "auto";
+    document.documentElement.setAttribute("data-theme", t);
+    const dark = t === "dark" || (t === "auto" && !window.matchMedia("(prefers-color-scheme: light)").matches);
+    $("theme-color").setAttribute("content", dark ? "#000000" : "#ffffff");
+    for (const b of $("theme-seg").querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === t);
+  }
+  function openSheet(id) { $("scrim").classList.remove("hidden"); $(id).classList.remove("hidden"); }
+  function closeSheets() { $("scrim").classList.add("hidden"); for (const id of ["quick", "settings"]) $(id).classList.add("hidden"); }
+
   async function start() {
+    applyTheme();
     if (!localStorage.getItem(LS.key)) { showLogin(); return; }
     hideLogin();
     readCache(); renderAll();
@@ -884,26 +1033,37 @@
     hideLogin();
     if (await load()) renderAll();
   });
-  $("refresh").addEventListener("click", async () => { if (localStorage.getItem(LS.key) && await load()) renderAll(); });
-  $("open-settings").addEventListener("click", () => { $("settings").classList.toggle("hidden"); $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; $("settings").scrollIntoView({ behavior: "smooth" }); });
-  $("close-settings").addEventListener("click", () => $("settings").classList.add("hidden"));
+  $("refresh").addEventListener("click", async () => {
+    if (!localStorage.getItem(LS.key)) return;
+    $("refresh").classList.add("spin");
+    try { if (await load()) renderAll(); } finally { $("refresh").classList.remove("spin"); }
+  });
+  $("open-settings").addEventListener("click", () => { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; applyTheme(); openSheet("settings"); });
+  $("close-settings").addEventListener("click", closeSheets);
+  $("scrim").addEventListener("click", closeSheets);
+  $("theme-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.theme", b.dataset.v); applyTheme(); if (currentTab === "trends") renderTrends(); });
+  window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
+  $("plus").addEventListener("click", () => openSheet("quick"));
+  $("q-close").addEventListener("click", closeSheets);
+  $("q-checkin").addEventListener("click", () => { closeSheets(); switchTab("today"); setTimeout(() => $("checkin").scrollIntoView({ behavior: "smooth", block: "center" }), 60); });
+  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail-add").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
     const v = parseInt($("ftp-input").value, 10);
     if (v > 0) localStorage.setItem(LS.ftp, String(v)); else localStorage.removeItem(LS.ftp);
-    $("settings").classList.add("hidden"); renderAll();
+    closeSheets(); renderAll();
   });
   $("key-forget").addEventListener("click", () => {
     for (const k of Object.keys(localStorage)) if (k === LS.key || k === LS.cache) localStorage.removeItem(k);
     S.loaded = false; S.wellness = {}; S.activities = [];
-    $("settings").classList.add("hidden"); showLogin("Key removed from this device.");
+    closeSheets(); showLogin("Key removed from this device.");
   });
   $("sore").addEventListener("click", () => { const d = today(); saveCheckin(d, { sore: !((checkin(d) || {}).sore) }); });
   $("sick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) saveCheckin(today(), { sick: b.dataset.v }); });
   $("range").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.range = Number(b.dataset.v); for (const x of $("range").querySelectorAll("button")) x.classList.toggle("on", x === b); renderTrends(); });
   $("av-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; avMode = b.dataset.v; for (const x of $("av-mode").querySelectorAll("button")) x.classList.toggle("on", x === b); });
   $("av-save").addEventListener("click", saveAvail);
-  $("week-prev").addEventListener("click", () => { S.weekOffset--; renderWeek(); });
-  $("week-next").addEventListener("click", () => { S.weekOffset++; renderWeek(); });
+  $("week-prev").addEventListener("click", () => { S.weekOffset--; selDay = null; renderWeek(); });
+  $("week-next").addEventListener("click", () => { S.weekOffset++; selDay = null; renderWeek(); });
   let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (currentTab === "trends") renderTrends(); }, 200); });
   // Reload when the app comes back to the foreground on a new day or after 30 min.
   let lastLoad = Date.now(), lastDay = today();
