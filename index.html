@@ -1,51 +1,53 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://intervals.icu; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src https://intervals.icu; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coach">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#000000" id="theme-color">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
+<link rel="preload" href="fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <title>Coach</title>
 </head>
 <body>
-<header class="top">
-  <div>
-    <h1>Coach</h1>
-    <p class="sub" id="phase">&nbsp;</p>
+<header class="top" id="top">
+  <div class="top-row">
+    <div class="datechip">
+      <span class="datechip-k" id="top-k">Today</span>
+      <span class="datechip-v" id="top-date">&nbsp;</span>
+    </div>
+    <div class="top-actions">
+      <button class="round" id="refresh" type="button" aria-label="Reload data">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="round" id="open-settings" type="button" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
+      </button>
+    </div>
   </div>
-  <div class="top-actions">
-    <button class="icon-btn" id="refresh" type="button" aria-label="Reload data">↻</button>
-    <button class="icon-btn" id="open-settings" type="button" aria-label="Settings">⚙︎</button>
-  </div>
+  <h1 id="page-title">Coach</h1>
+  <p class="sub" id="phase">&nbsp;</p>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button type="button" data-tab="today" class="on">Today</button>
-  <button type="button" data-tab="week">Week</button>
-  <button type="button" data-tab="trends">Trends</button>
-  <button type="button" data-tab="gym">Gym</button>
-  <button type="button" data-tab="guide">Guide</button>
-</nav>
-
-<main>
+<main id="main">
   <!-- Login -->
   <section id="login" class="card hidden">
     <h2>Connect intervals.icu</h2>
     <p>Paste your intervals.icu API key. It is saved only in this browser on this device and is sent only to intervals.icu.</p>
-    <p class="muted">Where to find it: intervals.icu → Settings → Developer Settings → API Key → View.</p>
+    <p class="muted small">Where to find it: intervals.icu → Settings → Developer Settings → API Key → View.</p>
     <label class="field">API key
-      <input id="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste key here">
+      <input id="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste key here">
     </label>
     <button class="primary" id="key-save" type="button">Save and load my data</button>
     <p class="error" id="login-error"></p>
@@ -55,10 +57,12 @@
 
   <!-- Today -->
   <section id="tab-today" class="tab">
+    <div class="rings" id="rings"></div>
+
     <div class="card verdict" id="verdict">
       <div class="verdict-head">
         <span class="badge" id="verdict-badge">…</span>
-        <span class="muted" id="today-date"></span>
+        <span class="muted small" id="today-date"></span>
       </div>
       <h2 id="session-title">Loading…</h2>
       <ul class="lines" id="session-lines"></ul>
@@ -69,15 +73,17 @@
       </div>
     </div>
 
+    <h3 class="section">Health monitor</h3>
+    <div class="monitor" id="monitor"></div>
+
+    <h3 class="section">Fitness</h3>
     <div class="tiles" id="tiles"></div>
 
+    <h3 class="section">Morning check-in</h3>
     <div class="card" id="checkin">
-      <h2>Morning check-in</h2>
-      <p class="muted small">How do you feel today, out of 10?</p>
+      <p class="muted small first">How do you feel today, out of 10?</p>
       <div class="feel" id="feel"></div>
-      <div class="toggles">
-        <button type="button" class="toggle" id="sore">Legs sore on stairs</button>
-      </div>
+      <button type="button" class="toggle" id="sore">Legs sore on stairs</button>
       <p class="muted small">Sick?</p>
       <div class="seg" id="sick">
         <button type="button" data-v="no" class="on">No</button>
@@ -87,25 +93,34 @@
       <p class="muted small" id="checkin-saved"></p>
     </div>
 
-    <div class="card" id="fuel">
-      <h2>Fuel today</h2>
-      <div id="fuel-body"></div>
-    </div>
+    <h3 class="section">Fuel today</h3>
+    <div class="card" id="fuel"><div id="fuel-body"></div></div>
 
-    <div class="card">
-      <h2>Last night</h2>
-      <div id="sleep-body"></div>
-    </div>
+    <h3 class="section">Last night</h3>
+    <div class="card"><div id="sleep-body"></div></div>
   </section>
 
   <!-- Week -->
   <section id="tab-week" class="tab hidden">
+    <div class="week-nav">
+      <button type="button" class="round sm" id="week-prev" aria-label="Previous week">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="week-label" id="week-label"></div>
+      <button type="button" class="round sm" id="week-next" aria-label="Next week">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <div class="strip" id="strip" role="tablist" aria-label="Days"></div>
+    <div id="day-detail"></div>
+    <div class="card week-sum" id="week-sum"></div>
+
+    <h3 class="section" id="avail-h">Time off and limits</h3>
     <div class="card" id="avail">
-      <h2>Time off and limits</h2>
-      <p class="muted small">Can't ride for a while? Add it here. The page swaps the rides for runs or gym cardio on those days and moves the next weeks back if a week is lost. It's saved as a Holiday entry in your intervals.icu calendar.</p>
+      <p class="muted small first">Can't ride for a while? Add it here. The page swaps the rides for runs or gym cardio on those days and moves the next weeks back if a week is lost. It's saved as a Holiday entry in your intervals.icu calendar.</p>
       <div id="avail-list"></div>
       <details id="avail-add">
-        <summary>+ Add time off or a limit</summary>
+        <summary>Add time off or a limit</summary>
         <label class="field">First day <input type="date" id="av-from"></label>
         <label class="field">Last day <input type="date" id="av-to"></label>
         <p class="muted small">What can you do on those days?</p>
@@ -118,16 +133,9 @@
         <p class="error" id="av-err"></p>
       </details>
     </div>
-    <div class="week-nav">
-      <button type="button" class="icon-btn" id="week-prev" aria-label="Previous week">‹</button>
-      <div class="week-label" id="week-label"></div>
-      <button type="button" class="icon-btn" id="week-next" aria-label="Next week">›</button>
-    </div>
-    <div id="week-list"></div>
-    <div class="card">
-      <h2>Recent activities</h2>
-      <div id="recent"></div>
-    </div>
+
+    <h3 class="section">Recent activities</h3>
+    <div class="card"><div id="recent"></div></div>
   </section>
 
   <!-- Trends -->
@@ -140,9 +148,9 @@
     <div class="card chart-card"><h2>Fitness and fatigue</h2><p class="muted small">Fitness (CTL) rises slowly with steady training. Fatigue (ATL) reacts to the last week.</p><div class="chart" id="ch-fitness"></div></div>
     <div class="card chart-card"><h2>Form</h2><p class="muted small">Fitness minus fatigue. Below −30 is a lot; −10 to −30 is productive training; above +5 is fresh.</p><div class="chart" id="ch-form"></div></div>
     <div class="card chart-card"><h2>Readiness</h2><p class="muted small">Own score from HRV, resting HR and sleep (0–100).</p><div class="chart" id="ch-readiness"></div></div>
-    <div class="card chart-card"><h2>HRV (ms)</h2><div class="chart" id="ch-hrv"></div></div>
-    <div class="card chart-card"><h2>Resting heart rate (bpm)</h2><div class="chart" id="ch-rhr"></div></div>
-    <div class="card chart-card"><h2>Sleep (hours)</h2><div class="chart" id="ch-sleep"></div></div>
+    <div class="card chart-card"><h2>HRV <small>ms</small></h2><div class="chart" id="ch-hrv"></div></div>
+    <div class="card chart-card"><h2>Resting heart rate <small>bpm</small></h2><div class="chart" id="ch-rhr"></div></div>
+    <div class="card chart-card"><h2>Sleep <small>hours</small></h2><div class="chart" id="ch-sleep"></div></div>
     <div class="card chart-card"><h2>Sleep score</h2><div class="chart" id="ch-sleepscore"></div></div>
   </section>
 
@@ -165,21 +173,66 @@
     <div class="card"><h2>Nutrition</h2><div id="nutrition"></div></div>
     <div class="card"><h2>Sleep and recovery</h2><div id="sleep-rules"></div></div>
   </section>
-
-  <!-- Settings -->
-  <section id="settings" class="card hidden">
-    <h2>Settings</h2>
-    <label class="field">FTP used for watts (leave empty to use the FTP set in intervals.icu)
-      <input id="ftp-input" type="number" inputmode="numeric" min="100" max="500" placeholder="from intervals.icu">
-    </label>
-    <button class="primary" id="ftp-save" type="button">Save FTP</button>
-    <hr>
-    <p class="muted small">Your API key is stored only in this browser. Remove it if you lend this device to someone.</p>
-    <button class="danger" id="key-forget" type="button">Remove API key from this device</button>
-    <button id="close-settings" type="button">Close</button>
-  </section>
 </main>
 
+<!-- Bottom navigation -->
+<nav class="dock" id="dock" aria-label="Sections">
+  <div class="tabbar" id="tabs" role="tablist">
+    <button type="button" data-tab="today" class="on" aria-label="Today">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill="currentColor"/></svg>
+      <span>Today</span>
+    </button>
+    <button type="button" data-tab="week" aria-label="Week">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="7" y="13" width="3" height="3" rx=".8" fill="currentColor"/></svg>
+      <span>Week</span>
+    </button>
+    <button type="button" data-tab="trends" aria-label="Trends">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5.5-6 4 4L21 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Trends</span>
+    </button>
+    <button type="button" data-tab="gym" aria-label="Gym">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span>Gym</span>
+    </button>
+    <button type="button" data-tab="guide" aria-label="Guide">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h9.5A4.5 4.5 0 0 1 19 9v10.5H9.5A4.5 4.5 0 0 1 5 15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9h6M9 13h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Guide</span>
+    </button>
+  </div>
+  <button type="button" class="plus" id="plus" aria-label="Quick actions">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  </button>
+</nav>
+
+<!-- Sheets -->
+<div class="scrim hidden" id="scrim"></div>
+<div class="sheet hidden" id="quick" role="dialog" aria-label="Quick actions">
+  <div class="grab"></div>
+  <button type="button" class="sheet-btn" id="q-checkin">Morning check-in</button>
+  <button type="button" class="sheet-btn" id="q-timeoff">Add time off or a limit</button>
+  <button type="button" class="sheet-btn ghost" id="q-close">Cancel</button>
+</div>
+<div class="sheet hidden" id="settings" role="dialog" aria-label="Settings">
+  <div class="grab"></div>
+  <h2>Settings</h2>
+  <p class="muted small">Appearance</p>
+  <div class="seg" id="theme-seg">
+    <button type="button" data-v="auto">Auto</button>
+    <button type="button" data-v="dark">Dark</button>
+    <button type="button" data-v="light">Light</button>
+  </div>
+  <label class="field">FTP used for watts (leave empty to use the FTP set in intervals.icu)
+    <input id="ftp-input" type="number" inputmode="numeric" min="100" max="500" placeholder="From intervals.icu">
+  </label>
+  <button class="primary" id="ftp-save" type="button">Save FTP</button>
+  <p class="muted small">Your API key is stored only in this browser. Remove it if you lend this device to someone.</p>
+  <button class="danger" id="key-forget" type="button">Remove API key from this device</button>
+  <button class="sheet-btn ghost" id="close-settings" type="button">Close</button>
+</div>
+
+<svg class="defs" aria-hidden="true" focusable="false"><defs>
+  <linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5aa2ff"/><stop offset="1" stop-color="#1f6bff"/></linearGradient>
+</defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <script src="plan.js"></script>
 <script src="app.js"></script>
