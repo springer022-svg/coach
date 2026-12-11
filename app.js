@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.11-2";
+  const BUILD = "2026.12.11-3";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -808,11 +808,38 @@
       const tx = svg("text", { x: x(i), y: H - 6, class: "tick", "text-anchor": i === 0 ? "start" : i === n - 1 ? "end" : "middle" });
       tx.textContent = fmtDate(lines[0].pts[i].d, { day: "numeric", month: "short" }); s.append(tx);
     }
+    // highlighted time window (e.g. last 7 days)
+    if (opt.xband) {
+      const xb = opt.xband, x1 = x(Math.max(0, xb.from)), x2 = x(Math.min(n - 1, xb.to));
+      s.insertBefore(svg("rect", { x: Math.min(x1, x2) - 3, y: m.t, width: Math.abs(x2 - x1) + 6, height: H - m.t - m.b, rx: 6, class: "xband" }), s.firstChild);
+      if (xb.label) { const tx = svg("text", { x: Math.min(x1, x2) - 6, y: m.t + 10, class: "hl-lbl", "text-anchor": "end" }); tx.textContent = xb.label; s.append(tx); }
+    }
+    // reference lines (your normal, thresholds)
+    for (const r of opt.refs || []) {
+      if (r.v < lo || r.v > hi) continue;
+      s.append(svg("line", { x1: m.l, x2: Wd - m.r, y1: y(r.v), y2: y(r.v), class: "ref" }));
+      if (r.label) { const tx = svg("text", { x: m.l + 4, y: y(r.v) - 4, class: "ref-lbl" }); tx.textContent = r.label; s.append(tx); }
+    }
     // lines
     lines.forEach((L) => {
       let dstr = "", pen = false;
       L.pts.forEach((p, i) => { if (p.v == null) { pen = false; return; } dstr += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(p.v).toFixed(1); pen = true; });
-      s.append(svg("path", { d: dstr, class: "ln " + L.cls }));
+      s.append(svg("path", { d: dstr, class: "ln " + L.cls + (opt.hl ? " base" : "") }));
+      if (opt.hl) {
+        // highlighted stretches in luminous blue on top of the muted line
+        let hd = "";
+        const dots = [];
+        L.pts.forEach((p, i) => {
+          if (p.v == null || !opt.hl(p, i)) return;
+          const prev = L.pts[i - 1], next = L.pts[i + 1];
+          const half = (q, j) => q && q.v != null ? [(x(i) + x(j)) / 2, (y(p.v) + y(q.v)) / 2] : null;
+          const a = half(prev, i - 1), b = half(next, i + 1);
+          hd += "M" + (a ? a[0].toFixed(1) + "," + a[1].toFixed(1) + "L" : "") + x(i).toFixed(1) + "," + y(p.v).toFixed(1) + (b ? "L" + b[0].toFixed(1) + "," + b[1].toFixed(1) : "");
+          dots.push(svg("circle", { cx: x(i), cy: y(p.v), r: 3.5, class: "hl-dot" }));
+        });
+        if (hd) s.append(svg("path", { d: hd, class: "ln hl" }));
+        dots.forEach((c) => s.append(c));
+      }
       // isolated points get a dot
       L.pts.forEach((p, i) => {
         const prev = L.pts[i - 1], next = L.pts[i + 1];
@@ -837,7 +864,7 @@
       lines.forEach((L, k) => {
         const v = L.pts[i].v;
         if (v == null) marks[k].classList.add("hidden"); else { marks[k].setAttribute("cx", x(i)); marks[k].setAttribute("cy", y(v)); marks[k].classList.remove("hidden"); }
-        tip.append(el("div", {}, el("i", { class: "sw " + L.cls }), document.createTextNode(`${L.name}: ${v == null ? "–" : (opt.fmt ? opt.fmt(v) : round(v, 1))}`)));
+        tip.append(el("div", {}, el("i", { class: "sw " + (opt.hl ? (v != null && opt.hl(L.pts[i], i) ? "hl" : "base") : L.cls) }), document.createTextNode(`${L.name}: ${v == null ? "–" : (opt.fmt ? opt.fmt(v) : round(v, 1))}`)));
       });
       tip.classList.remove("hidden");
       const tw = tip.offsetWidth, vw = document.documentElement.clientWidth;
@@ -847,9 +874,11 @@
     function leave() { cross.classList.add("hidden"); marks.forEach((c) => c.classList.add("hidden")); tip.classList.add("hidden"); }
     hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move); hit.addEventListener("pointerleave", leave);
     host.append(s);
-    if (lines.length > 1) {
+    if (lines.length > 1 || opt.hlLabel) {
       const leg = el("div", { class: "legend" });
-      for (const L of lines) leg.append(el("span", {}, el("i", { class: "sw " + L.cls }), document.createTextNode(L.name)));
+      if (lines.length > 1) for (const L of lines) leg.append(el("span", {}, el("i", { class: "sw " + L.cls }), document.createTextNode(L.name)));
+      else leg.append(el("span", {}, el("i", { class: "sw base" }), document.createTextNode(lines[0].name)));
+      if (opt.hlLabel) leg.append(el("span", {}, el("i", { class: "sw hl" }), document.createTextNode(opt.hlLabel)));
       host.append(leg);
     }
   }
@@ -860,20 +889,219 @@
     return out;
   }
 
+  // ------------------------------------------------------------ trends: what matters now
+  // Each chart gets a rule-based insight: tag (recover / watch / push / ok), a short text,
+  // which points to highlight in luminous blue, and the numbers for the info sheet.
+  const TAGS = {
+    recover: { label: "Recover", prio: 3 },
+    watch: { label: "Watch", prio: 2 },
+    push: { label: "Push", prio: 2 },
+    ok: { label: "On track", prio: 1 },
+    none: { label: "No data", prio: 0 }
+  };
+  const wv = (d, f) => { const w = S.wellness[d]; if (!w) return null; const v = typeof f === "function" ? f(w) : num(w[f]); return v == null || isNaN(v) ? null : v; };
+  function latest(f) { for (let i = 0; i <= 2; i++) { const d = addDays(today(), -i); const v = wv(d, f); if (v != null) return { d, v }; } return null; }
+  function windowVals(d, f, from, to) { const out = []; for (let i = from; i <= to; i++) { const v = wv(addDays(d, -i), f); if (v != null) out.push(v); } return out; }
+  const formOf = (w) => w.ctl != null && w.atl != null ? w.ctl - w.atl : null;
+  const sleepHOf = (w) => w.sleepSecs ? w.sleepSecs / 3600 : null;
+  function hrvNorm(d) {
+    const v = windowVals(d, "hrv", 1, 28); if (v.length < 7) return null;
+    const med = median(v), mu = mean(v), sd = Math.sqrt(mean(v.map((x) => (x - mu) * (x - mu))));
+    const band = Math.max(sd, med * 0.05);
+    return { med, lo: med - band, hi: med + band };
+  }
+  const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v));
+  function streakBack(pts, test) { let k = 0; for (let i = pts.length - 1; i >= 0; i--) { if (pts[i].v == null) { if (k === 0) continue; break; } if (test(pts[i].v, pts[i].d)) k++; else break; } return k; }
+
+  function insights() {
+    const R = P.rules, out = {};
+    // Fitness ramp
+    {
+      const L = latest("ctl");
+      if (!L) out.fitness = { tag: "none", text: "No fitness data yet." };
+      else {
+        const prev = wv(addDays(L.d, -7), "ctl"), ramp = prev != null ? L.v - prev : null;
+        const brk = availOn(today());
+        let tag = "ok", text;
+        if (ramp == null) text = `Fitness ${Math.round(L.v)}. Not enough history for a ramp rate yet.`;
+        else if (ramp > 8) { tag = "recover"; text = `Fitness ${sgn(ramp)} in 7 days. That is faster than your body adapts: keep the easy days truly easy this week.`; }
+        else if (ramp >= 3) text = `Fitness ${sgn(ramp)} in 7 days: a productive build. Keep going as planned.`;
+        else if (brk) text = `Fitness ${sgn(ramp)} in 7 days during planned time off. That is expected and comes back quickly.`;
+        else if (ramp >= 1) { tag = "push"; text = `Fitness ${sgn(ramp)} in 7 days: gentle. Longer Zone 2 rides are the cheapest way to add more.`; }
+        else { tag = "push"; text = `Fitness ${sgn(ramp)} in 7 days: flat or falling. Consistency moves it: hit the planned rides, especially the long one.`; }
+        out.fitness = { tag, text, xband: true, ramp, numbers: `Fitness now ${Math.round(L.v)}${ramp != null ? `, ramp ${sgn(ramp)} per week` : ""}. Productive ramp: +3 to +7 per week.` };
+      }
+    }
+    // Form
+    {
+      const L = latest(formOf);
+      if (!L) out.form = { tag: "none", text: "No form data yet." };
+      else {
+        const f = L.v, zone = (v) => v < -30 ? 0 : v < -10 ? 1 : v <= 5 ? 2 : 3, z = zone(f);
+        const pts = series(null, formOf), k = streakBack(pts, (v) => zone(v) === z);
+        let tag, text;
+        if (z === 0) { tag = "recover"; text = `Form ${sgn(f)}: deep fatigue. Make the next 1–2 days easy or off before the next hard session.`; }
+        else if (z === 1) { tag = "ok"; text = `Form ${sgn(f)}: productive training zone${k > 1 ? ` for ${k} days` : ""}. This is where fitness is built.`; }
+        else if (z === 2) { tag = "push"; text = `Form ${sgn(f)}: neutral. You can take the planned hard sessions at full intensity.`; }
+        else if (k >= 7 && !availOn(today())) { tag = "push"; text = `Fresh for ${k} days (form ${sgn(f)}). Fitness starts to slip: time to load again.`; }
+        else { tag = "push"; text = `Form ${sgn(f)}: fresh. A good day for a hard session or a test.`; }
+        const firstStreak = pts.length - k;
+        out.form = { tag, text, hl: (p, i) => p.v < -30 || i >= firstStreak, hlLabel: z === 0 ? "Deep fatigue" : "Current stretch",
+          numbers: `Form today ${sgn(f)}. Productive: −10 to −30. Fresh: above +5.` };
+      }
+    }
+    // Readiness
+    {
+      const L = latest("readiness");
+      if (!L) out.readiness = { tag: "none", text: "No readiness score yet." };
+      else {
+        const r = L.v, a7 = mean(windowVals(L.d, "readiness", 0, 6)), a28 = mean(windowVals(L.d, "readiness", 7, 34));
+        let tag = "ok", text = `Readiness ${Math.round(r)}: in your normal range.`;
+        if (r < R.readinessMin) { tag = "recover"; text = `Readiness ${Math.round(r)} is under ${R.readinessMin}. Hard sessions swap to Zone 2 today.`; }
+        else if (a28 != null && a7 < a28 - 5) { tag = "watch"; text = `7-day average ${Math.round(a7)} is below your usual ${Math.round(a28)}. Protect sleep and keep easy days easy.`; }
+        else if (r >= 70) { tag = "push"; text = `Readiness ${Math.round(r)}: well recovered. Go full on today's hard session.`; }
+        out.readiness = { tag, text, hl: (p) => p.v < R.readinessMin, hlLabel: `Under ${R.readinessMin}`, refs: [{ v: R.readinessMin, label: String(R.readinessMin) }],
+          numbers: `Today ${Math.round(r)}, 7-day average ${a7 != null ? Math.round(a7) : "–"}${a28 != null ? `, before that ${Math.round(a28)}` : ""}.` };
+      }
+    }
+    // HRV
+    {
+      const L = latest("hrv"), N = L && hrvNorm(L.d);
+      if (!L) out.hrv = { tag: "none", text: "No HRV yet." };
+      else if (!N) out.hrv = { tag: "ok", text: `HRV ${Math.round(L.v)} ms. A week of data is needed to know your normal.` };
+      else {
+        const isLow = (v, d) => { const n = hrvNorm(d); return n && v < n.lo; };
+        const k = streakBack(series("hrv"), isLow);
+        let tag = "ok", text = `HRV ${Math.round(L.v)} ms: within your normal ${Math.round(N.lo)}–${Math.round(N.hi)} ms.`;
+        if (k >= 3) { tag = "recover"; text = `HRV below your normal ${k} days in a row. Recovery first: easy rides and an early night until it bounces back.`; }
+        else if (L.v < N.lo) { tag = "watch"; text = `HRV ${Math.round(L.v)} ms is below your normal (${Math.round(N.lo)}–${Math.round(N.hi)}). One low day is fine; watch tomorrow.`; }
+        else if (L.v > N.hi) { tag = "push"; text = `HRV ${Math.round(L.v)} ms is above your normal: your body is well recovered.`; }
+        out.hrv = { tag, text, hl: (p) => isLow(p.v, p.d), hlLabel: "Below your normal", refs: [{ v: N.med, label: "normal" }],
+          numbers: `Last ${Math.round(L.v)} ms. Your normal right now: ${Math.round(N.lo)}–${Math.round(N.hi)} ms (middle ${Math.round(N.med)}).` };
+      }
+    }
+    // Resting HR
+    {
+      const L = latest("restingHR");
+      if (!L) out.rhr = { tag: "none", text: "No resting HR yet." };
+      else {
+        const base = baselineRhr(L.d), diff = L.v - base;
+        let tag = "ok", text = `Resting HR ${Math.round(L.v)} bpm: at your normal (${Math.round(base)}).`;
+        if (diff >= R.rhrAbove) { tag = "recover"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above your normal ${Math.round(base)}. Fatigue, stress or a cold coming: take it easy.`; }
+        else if (diff >= 3) { tag = "watch"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above normal. Not a swap yet; watch it tomorrow.`; }
+        else if (diff <= -2) text = `Resting HR ${Math.round(L.v)} bpm, below your normal ${Math.round(base)}. Well recovered.`;
+        out.rhr = { tag, text, hl: (p) => p.v >= baselineRhr(p.d) + R.rhrAbove, hlLabel: `${R.rhrAbove}+ above normal`, refs: [{ v: base, label: "normal" }],
+          numbers: `Last ${Math.round(L.v)} bpm. Your normal (28-day middle): ${Math.round(base)} bpm. Swap signal from ${Math.round(base + R.rhrAbove)} bpm.` };
+      }
+    }
+    // Sleep
+    {
+      const L = latest(sleepHOf);
+      if (!L) out.sleep = { tag: "none", text: "No sleep data yet." };
+      else {
+        const week = windowVals(L.d, sleepHOf, 0, 6), avg = mean(week), debt = week.reduce((t, h) => t + Math.max(0, 8 - h), 0);
+        const prev = wv(addDays(L.d, -1), sleepHOf);
+        let tag = "ok", text = `Averaging ${hm(avg * 60)} this week. Sleep is doing its job.`;
+        if (L.v < R.sleepMinH) { tag = "recover"; text = `Only ${hm(L.v * 60)} last night. That is a swap signal: aim for bed before midnight tonight.`; }
+        else if (L.v < R.twoNightsMinH && prev != null && prev < R.twoNightsMinH) { tag = "recover"; text = `Two short nights in a row. Recovery is limited: an early night matters more than any session.`; }
+        else if (debt >= 3) { tag = "watch"; text = `Sleep debt ${hm(debt * 60)} this week vs 8 h a night. Bed 30 min earlier for 4 nights clears most of it.`; }
+        else if (avg < 7.5) { tag = "watch"; text = `Averaging ${hm(avg * 60)}. Another 30 min a night is the easiest recovery gain you have.`; }
+        out.sleep = { tag, text, hl: (p) => p.v < 7, hlLabel: "Under 7 h", refs: [{ v: 7, label: "7 h" }],
+          numbers: `Last night ${hm(L.v * 60)}. 7-night average ${hm(avg * 60)}, debt vs 8 h: ${hm(debt * 60)}.` };
+      }
+    }
+    // Sleep score
+    {
+      const L = latest(sleepScoreOf);
+      if (!L) out.sleepscore = { tag: "none", text: "No sleep score yet." };
+      else {
+        const a7 = mean(windowVals(L.d, sleepScoreOf, 0, 6)), h = wv(L.d, sleepHOf);
+        let tag = "ok", text = `Sleep score ${Math.round(L.v)}, 7-day average ${Math.round(a7)}.`;
+        if (L.v < 60) { tag = "watch"; text = h != null && h >= 7 ? `Score ${Math.round(L.v)} although you slept ${hm(h * 60)}: quality was low. Late meals, screens or a warm room are the usual causes.` : `Score ${Math.round(L.v)}: a short or restless night. Go to bed earlier tonight.`; }
+        else if (a7 < 65) { tag = "watch"; text = `7-day average ${Math.round(a7)}. Your sleep is the weak spot of recovery right now.`; }
+        out.sleepscore = { tag, text, hl: (p) => p.v < 60, hlLabel: "Under 60", refs: [{ v: 60, label: "60" }],
+          numbers: `Last night ${Math.round(L.v)}, 7-day average ${Math.round(a7)}. Aim for 70+.` };
+      }
+    }
+    return out;
+  }
+
+  const CHART_NAMES = { fitness: "Fitness", form: "Form", readiness: "Readiness", hrv: "HRV", rhr: "Resting HR", sleep: "Sleep", sleepscore: "Sleep score" };
+  function tagPill(tag) { return el("span", { class: "tag t-" + tag, text: TAGS[tag].label }); }
+  function renderFocus(I) {
+    const box = clear($("focus-list"));
+    const keys = Object.keys(I).filter((k) => I[k].tag !== "ok" && I[k].tag !== "none")
+      .sort((a, b) => TAGS[I[b].tag].prio - TAGS[I[a].tag].prio || (I[b].tag === "recover") - (I[a].tag === "recover"));
+    if (!keys.length) { box.append(el("p", { class: "muted", text: "Everything is in your normal range. Train as planned and keep the long rides long." })); return; }
+    for (const k of keys.slice(0, 3)) {
+      const row = el("button", { type: "button", class: "focus-row" }, tagPill(I[k].tag),
+        el("span", { class: "fr-t" }, el("b", { text: CHART_NAMES[k] + ". " }), document.createTextNode(I[k].text)));
+      row.addEventListener("click", () => $("cc-" + k).scrollIntoView({ behavior: "smooth", block: "center" }));
+      box.append(row);
+    }
+  }
+  function renderFocusLine(key, ins) {
+    const box = clear($("fx-" + key));
+    box.append(tagPill(ins.tag), el("span", { text: ins.text }));
+  }
+
+  let lastInsights = {};
   function renderTrends() {
     if ($("tab-trends").classList.contains("hidden")) return;
+    const I = lastInsights = insights();
+    renderFocus(I);
+    for (const k in I) renderFocusLine(k, I[k]);
+    const n = S.range, hlOpt = (ins) => ins && ins.hl ? { hl: ins.hl, hlLabel: ins.hlLabel, refs: ins.refs } : { refs: ins && ins.refs };
     lineChart("ch-fitness", [
       { name: "Fitness", cls: "c1", pts: series("ctl") },
       { name: "Fatigue", cls: "c2", pts: series("atl") }
-    ], { min: 0 });
-    lineChart("ch-form", [{ name: "Form", cls: "c1", pts: series(null, (w) => w.ctl != null && w.atl != null ? w.ctl - w.atl : null) }],
-      { zero: true, fmt: (v) => Math.round(v), bands: [{ from: -30, to: -10, cls: "b-good" }] });
-    lineChart("ch-readiness", [{ name: "Readiness", cls: "c1", pts: series("readiness") }], { min: 30, max: 100, fmt: (v) => Math.round(v) });
-    lineChart("ch-hrv", [{ name: "HRV", cls: "c1", pts: series("hrv") }], { fmt: (v) => Math.round(v) + " ms" });
-    lineChart("ch-rhr", [{ name: "Resting HR", cls: "c1", pts: series("restingHR") }], { fmt: (v) => Math.round(v) + " bpm" });
-    lineChart("ch-sleep", [{ name: "Sleep", cls: "c1", pts: series(null, (w) => w.sleepSecs ? w.sleepSecs / 3600 : null) }],
-      { min: 5, max: 9, fmt: (v) => hm(v * 60), bands: [{ from: 7.5, to: 9, cls: "b-good" }] });
-    lineChart("ch-sleepscore", [{ name: "Sleep score", cls: "c1", pts: series(null, sleepScoreOf) }], { fmt: (v) => Math.round(v) });
+    ], { min: 0, xband: I.fitness.xband ? { from: n - 8, to: n - 1, label: I.fitness.ramp != null ? `${sgn(I.fitness.ramp)} / 7 days` : "last 7 days" } : null });
+    lineChart("ch-form", [{ name: "Form", cls: "c1", pts: series(null, formOf) }],
+      Object.assign({ zero: true, fmt: (v) => sgn(v), bands: [{ from: -30, to: -10, cls: "b-good" }] }, hlOpt(I.form)));
+    lineChart("ch-readiness", [{ name: "Readiness", cls: "c1", pts: series("readiness") }], Object.assign({ min: 30, max: 100, fmt: (v) => Math.round(v) }, hlOpt(I.readiness)));
+    lineChart("ch-hrv", [{ name: "HRV", cls: "c1", pts: series("hrv") }], Object.assign({ fmt: (v) => Math.round(v) + " ms" }, hlOpt(I.hrv)));
+    lineChart("ch-rhr", [{ name: "Resting HR", cls: "c1", pts: series("restingHR") }], Object.assign({ fmt: (v) => Math.round(v) + " bpm" }, hlOpt(I.rhr)));
+    lineChart("ch-sleep", [{ name: "Sleep", cls: "c1", pts: series(null, sleepHOf) }],
+      Object.assign({ min: 5, max: 9, fmt: (v) => hm(v * 60), bands: [{ from: 7.5, to: 9, cls: "b-good" }] }, hlOpt(I.sleep)));
+    lineChart("ch-sleepscore", [{ name: "Sleep score", cls: "c1", pts: series(null, sleepScoreOf) }], Object.assign({ fmt: (v) => Math.round(v) }, hlOpt(I.sleepscore)));
+  }
+
+  // ------------------------------------------------------------ info sheet (tap the i on a chart)
+  const INFO = {
+    focus: { t: "Focus now", what: "A short list of what matters most today for getting fitter and recovering fast. It is built from the same rules that swap your hard sessions.",
+      read: "Recover: your body needs rest first. Watch: something is drifting, keep an eye on it. Push: you have room to train harder or more. On track items are left out. Tap a row to jump to its chart.",
+      good: "An empty list means everything is in your normal range: just follow the plan." },
+    fitness: { t: "Fitness and fatigue", what: "Fitness (CTL) is your average daily training load over roughly the last 6 weeks. Fatigue (ATL) is the same over roughly the last 7 days. intervals.icu calculates both from the load of every ride.",
+      read: "Fitness rises slowly when you train consistently and falls slowly when you stop. Fatigue jumps after hard days and drops quickly with rest. The highlighted window is the last 7 days; the number on it is how much Fitness changed (your ramp rate).",
+      good: "A ramp of +3 to +7 per week builds fitness safely. Above +8 per week raises the risk of overreaching or getting sick. Over months, a rising Fitness line is what lifts your FTP." },
+    form: { t: "Form", what: "Fitness minus fatigue. It tells you how fresh or tired you are compared with what you are used to.",
+      read: "Negative means you trained more than usual lately, which is what makes you adapt. Positive means you are rested. The blue part is the stretch you are in now, plus any days of deep fatigue.",
+      good: "−10 to −30 (shaded) is the productive zone in build weeks. Below −30 is deep fatigue: back off. Around 0 to +10 is fresh: ideal for the ramp test and key sessions. Easy weeks should bring you back toward 0." },
+    readiness: { t: "Readiness", what: "Your own daily score from 0 to 100, made by the sync: HRV counts 50 %, resting HR 25 % and sleep 25 %, each compared with your last 6 weeks.",
+      read: "Above 70 means well recovered, 45 to 70 is normal. Highlighted days are under 45: that counts as a recovery signal and can turn a hard day into Zone 2.",
+      good: "Stable or rising from week to week. One low day is normal; several in a row means sleep, stress or training load needs attention." },
+    hrv: { t: "HRV", what: "Heart rate variability: the tiny variation in time between heartbeats, measured overnight by your Fitbit. Higher means your nervous system is relaxed and recovered.",
+      read: "Only compare it with yourself, never with other people. The dashed line is your normal (middle of the last 28 days). Highlighted days are clearly below your normal, by more than your usual day-to-day swing.",
+      good: "Staying inside your normal band, or slowly rising over months as you get fitter. Three or more low days in a row means recovery first. Alcohol, late meals, illness, stress and very hard sessions push it down." },
+    rhr: { t: "Resting heart rate", what: "Your lowest heart rate while asleep, measured by your Fitbit.",
+      read: "The dashed line is your normal (middle of the last 28 days). Highlighted days are 5 or more beats above it, a classic sign of fatigue, stress, heat or a cold coming. It is one of the swap rules.",
+      good: "At or a little below your normal. A resting HR that slowly falls over months shows better aerobic fitness." },
+    sleep: { t: "Sleep", what: "Time actually asleep (not time in bed), from your Fitbit.",
+      read: "The shaded band, 7.5 to 9 hours, is your target. Highlighted nights are under 7 hours. Under 6.5 hours, or two nights in a row under 7, counts as a swap signal.",
+      good: "About 8 hours on average. Sleep is when training turns into fitness and muscle, so it is the cheapest performance boost you have. Since you go to bed after midnight, an earlier bedtime is the main lever." },
+    sleepscore: { t: "Sleep score", what: "The coach sleep score from 0 to 100, made by the sync: duration counts 50, deep and REM sleep 25, sleep efficiency 15 and sleeping heart rate 10.",
+      read: "Highlighted nights are under 60. Look at the trend more than at a single night.",
+      good: "70 or more on most nights. If the score is low while the hours were fine, the cause is usually quality: late meals, screens, a warm room or a hard late session." }
+  };
+  function openInfo(key) {
+    const X = INFO[key]; if (!X) return;
+    $("info-title").textContent = X.t;
+    const body = clear($("info-body"));
+    const ins = lastInsights[key];
+    if (ins && ins.tag !== "none") body.append(el("div", { class: "focus info-now" }, tagPill(ins.tag), el("span", { text: ins.text })));
+    for (const [h, txt] of [["What it is", X.what], ["How to read it", X.read], ["What's good for you", X.good]]) body.append(el("h3", { text: h }), el("p", { text: txt }));
+    if (ins && ins.numbers) body.append(el("h3", { text: "Your numbers" }), el("p", { text: ins.numbers }));
+    openSheet("info");
   }
 
   // ------------------------------------------------------------ render: gym
@@ -990,6 +1218,7 @@
     scrollPos[currentTab] = window.scrollY;
     currentTab = name;
     for (const b of $("tabs").querySelectorAll("button")) { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
+    moveTabInd();
     for (const t of document.querySelectorAll(".tab")) {
       const on = t.id === "tab-" + name;
       t.classList.toggle("hidden", !on);
@@ -997,6 +1226,14 @@
     }
     renderAll();
     window.scrollTo(0, scrollPos[name] || 0);
+  }
+  // sliding pill behind the active tab
+  function moveTabInd(instant) {
+    const b = $("tabs").querySelector("button.on"), ind = $("tab-ind"); if (!b || !ind) return;
+    if (instant) ind.classList.add("still");
+    ind.style.width = b.offsetWidth + "px";
+    ind.style.transform = `translateX(${b.offsetLeft - 5}px)`;
+    if (instant) { void ind.offsetWidth; ind.classList.remove("still"); }
   }
   function renderAll() {
     renderHeader();
@@ -1016,7 +1253,7 @@
     for (const b of $("theme-seg").querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === t);
   }
   function openSheet(id) { $("scrim").classList.remove("hidden"); $(id).classList.remove("hidden"); }
-  function closeSheets() { $("scrim").classList.add("hidden"); for (const id of ["quick", "settings"]) $(id).classList.add("hidden"); }
+  function closeSheets() { $("scrim").classList.add("hidden"); for (const id of ["quick", "settings", "info"]) $(id).classList.add("hidden"); }
 
   /** iPhone (especially the home-screen app) keeps old files cached. Check for a new version and reload. */
   async function checkUpdate() {
@@ -1056,6 +1293,8 @@
   });
   $("open-settings").addEventListener("click", () => { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; applyTheme(); openSheet("settings"); });
   $("close-settings").addEventListener("click", closeSheets);
+  $("close-info").addEventListener("click", closeSheets);
+  document.addEventListener("click", (e) => { const b = e.target.closest(".info-btn"); if (b) openInfo(b.dataset.info); });
   $("scrim").addEventListener("click", closeSheets);
   $("theme-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.theme", b.dataset.v); applyTheme(); if (currentTab === "trends") renderTrends(); });
   window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
@@ -1080,7 +1319,9 @@
   $("av-save").addEventListener("click", saveAvail);
   $("week-prev").addEventListener("click", () => { S.weekOffset--; selDay = null; renderWeek(); });
   $("week-next").addEventListener("click", () => { S.weekOffset++; selDay = null; renderWeek(); });
-  let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (currentTab === "trends") renderTrends(); }, 200); });
+  let rz; window.addEventListener("resize", () => { moveTabInd(true); clearTimeout(rz); rz = setTimeout(() => { if (currentTab === "trends") renderTrends(); }, 200); });
+  requestAnimationFrame(() => moveTabInd(true));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveTabInd(true));
   // Reload when the app comes back to the foreground on a new day or after 30 min.
   let lastLoad = Date.now(), lastDay = today();
   document.addEventListener("visibilitychange", async () => {
