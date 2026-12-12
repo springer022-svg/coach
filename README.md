@@ -1,6 +1,7 @@
 # Coach
 
-Max's training overview. Static page (GitHub Pages), no data and no keys in this repo.
+Max's training overview. Static page, no data and no keys in this repo.
+Hosted on Cloudflare Pages behind Cloudflare Access (only Max's email can open it); `_headers` sets the security headers there.
 
 - The intervals.icu API key is typed into the page once and kept only in that browser (localStorage).
 - The page reads wellness, activities and FTP live from intervals.icu.
