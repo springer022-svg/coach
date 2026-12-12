@@ -81,7 +81,9 @@ window.PLAN = {
 
   // Recovery rules (from the plan). Normal RHR is taken from your own data.
   rules: {
-    rhrAbove: 5,          // bpm above your normal resting HR
+    rhrAbove: 5,          // bpm above your normal resting HR (signal on its own)
+    rhrWatch: 3,          // bpm above normal: signal when HRV is also low
+    hrvDropPct: 15,       // HRV this % (or more) under your normal, and outside your usual range
     sleepMinH: 6.5,       // last night under this
     twoNightsMinH: 7,     // or two nights in a row under this
     feelMax: 4,           // feel 4/10 or lower

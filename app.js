@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.12-5";
+  const BUILD = "2026.12.12-6";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -280,21 +280,32 @@
     const reasons = [], info = [];
     if (c.sick === "below") return { level: "stop", reasons: ["Fever, chest symptoms or illness below the neck: no training until symptom-free for 24 h."], info };
     const base = baselineRhr(d);
+    let signals = 0;
+    // HRV: below your usual range and clearly under your normal
+    const hn = hrvNorm(d), hrv = num(w.hrv);
+    const hrvLow = hn && hrv != null && hrv < hn.lo && hrv <= hn.med * (1 - R.hrvDropPct / 100);
+    const rhrUp = w.restingHR != null ? w.restingHR - base : null;
     if (w.restingHR != null) {
-      if (w.restingHR >= base + R.rhrAbove) reasons.push(`Resting HR ${w.restingHR} bpm is ${round(w.restingHR - base)} above your normal ${round(base)}.`);
+      if (rhrUp >= R.rhrAbove) { reasons.push(`Resting HR ${w.restingHR} bpm is ${round(rhrUp)} above your normal ${round(base)}.`); signals++; }
+      else if (rhrUp >= R.rhrWatch && hrvLow) { reasons.push(`Resting HR ${w.restingHR} bpm is ${round(rhrUp)} above your normal ${round(base)}, together with a low HRV.`); signals++; }
+      else if (rhrUp >= 2) info.push(`Resting HR ${w.restingHR} bpm is ${round(rhrUp)} above your normal ${round(base)}: watch it tomorrow (signal from +${R.rhrWatch} with low HRV, or +${R.rhrAbove}).`);
     } else info.push("No resting HR for today yet.");
+    // HRV and readiness count as one signal together (readiness is half HRV)
+    let rec = false;
+    if (hrvLow) { reasons.push(`HRV ${Math.round(hrv)} ms is ${Math.round((1 - hrv / hn.med) * 100)}% under your normal ${Math.round(hn.med)} ms.`); rec = true; }
+    if (w.readiness != null && w.readiness < R.readinessMin) { reasons.push(`Readiness ${Math.round(w.readiness)} is low (under ${R.readinessMin}).`); rec = true; }
+    if (rec) signals++;
     const sl = sleepH(d), sl1 = sleepH(addDays(d, -1));
     if (sl != null) {
-      if (sl < R.sleepMinH) reasons.push(`Only ${hm(sl * 60)} sleep (under ${R.sleepMinH} h).`);
-      else if (sl < R.twoNightsMinH && sl1 != null && sl1 < R.twoNightsMinH) reasons.push(`Two short nights in a row (${hm(sl1 * 60)} and ${hm(sl * 60)}).`);
+      if (sl < R.sleepMinH) { reasons.push(`Only ${hm(sl * 60)} sleep (under ${R.sleepMinH} h).`); signals++; }
+      else if (sl < R.twoNightsMinH && sl1 != null && sl1 < R.twoNightsMinH) { reasons.push(`Two short nights in a row (${hm(sl1 * 60)} and ${hm(sl * 60)}).`); signals++; }
     } else info.push("No sleep data for last night yet.");
-    if (w.readiness != null && w.readiness < R.readinessMin) reasons.push(`Readiness ${Math.round(w.readiness)} is low (under ${R.readinessMin}).`);
-    if (c.feel != null && c.feel <= R.feelMax) reasons.push(`You feel ${c.feel}/10.`);
-    if (c.sore) reasons.push("Legs sore on stairs.");
-    if (c.sick === "above") return { level: "rest", reasons: ["Sick above the neck."].concat(reasons), info };
-    if (reasons.length >= 2) return { level: "rest", reasons, info };
-    if (reasons.length === 1) return { level: "easy", reasons, info };
-    return { level: "go", reasons, info };
+    if (c.feel != null && c.feel <= R.feelMax) { reasons.push(`You feel ${c.feel}/10.`); signals++; }
+    if (c.sore) { reasons.push("Legs sore on stairs."); signals++; }
+    if (c.sick === "above") return { level: "rest", reasons: ["Sick above the neck."].concat(reasons), info, signals: signals + 1 };
+    if (signals >= 2) return { level: "rest", reasons, info, signals };
+    if (signals === 1) return { level: "easy", reasons, info, signals };
+    return { level: "go", reasons, info, signals };
   }
 
   /** Applies the swap rules to the planned session. */
@@ -415,7 +426,7 @@
     if (r.s.kind === "gym" || r.s.kind === "ride+gym") chip("Gym", "c-gym");
     if (r.s.adjusted) chip("Adjusted", "c-adj"); else if (r.s.fromCalendar) chip("From calendar");
     const mini = $("swap-mini");
-    if (r.a.reasons.length) { mini.classList.remove("hidden"); mini.textContent = (r.changed ? "Changed: " : "Watch out: ") + r.a.reasons.length + (r.a.reasons.length > 1 ? " recovery signals" : " recovery signal"); }
+    if (r.a.reasons.length) { mini.classList.remove("hidden"); mini.textContent = (r.changed ? "Changed: " : "Watch out: ") + r.a.signals + (r.a.signals > 1 ? " recovery signals" : " recovery signal"); }
     else mini.classList.add("hidden");
     const ul = clear($("session-lines"));
     if (r.s.adjusted) ul.append(el("li", { class: "adj", text: "Adjusted: " + r.s.adjusted }));
@@ -1540,6 +1551,7 @@
         const k = streakBack(series("hrv"), isLow);
         let tag = "ok", text = `HRV ${Math.round(L.v)} ms: within your normal ${Math.round(N.lo)}–${Math.round(N.hi)} ms.`;
         if (k >= 3) { tag = "recover"; text = `HRV below your normal ${k} days in a row. Recovery first: easy rides and an early night until it bounces back.`; }
+        else if (L.v < N.lo && L.v <= N.med * (1 - R.hrvDropPct / 100)) { tag = "recover"; text = `HRV ${Math.round(L.v)} ms is ${Math.round((1 - L.v / N.med) * 100)}% under your normal ${Math.round(N.med)} ms. That is a swap signal: hard sessions become Zone 2 today.`; }
         else if (L.v < N.lo) { tag = "watch"; text = `HRV ${Math.round(L.v)} ms is below your normal (${Math.round(N.lo)}–${Math.round(N.hi)}). One low day is fine; watch tomorrow.`; }
         else if (L.v > N.hi) { tag = "push"; text = `HRV ${Math.round(L.v)} ms is above your normal: your body is well recovered.`; }
         out.hrv = { tag, text, hl: (p) => isLow(p.v, p.d), hlLabel: "Below your normal", refs: [{ v: N.med, label: "normal" }],
@@ -1554,7 +1566,8 @@
         const base = baselineRhr(L.d), diff = L.v - base;
         let tag = "ok", text = `Resting HR ${Math.round(L.v)} bpm: at your normal (${Math.round(base)}).`;
         if (diff >= R.rhrAbove) { tag = "recover"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above your normal ${Math.round(base)}. Fatigue, stress or a cold coming: take it easy.`; }
-        else if (diff >= 3) { tag = "watch"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above normal. Not a swap yet; watch it tomorrow.`; }
+        else if (diff >= R.rhrWatch) { tag = "watch"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above normal. With a low HRV this counts as a swap signal; otherwise watch it tomorrow.`; }
+        else if (diff >= 2) { tag = "watch"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above your normal ${Math.round(base)}. Small rise: on its own just normal day-to-day noise, but watch it.`; }
         else if (diff <= -2) text = `Resting HR ${Math.round(L.v)} bpm, below your normal ${Math.round(base)}. Well recovered.`;
         out.rhr = { tag, text, hl: (p) => p.v >= baselineRhr(p.d) + R.rhrAbove, hlLabel: `${R.rhrAbove}+ above normal`, refs: [{ v: base, label: "normal" }],
           numbers: `Last ${Math.round(L.v)} bpm. Your normal (28-day middle): ${Math.round(base)} bpm. Swap signal from ${Math.round(base + R.rhrAbove)} bpm.` };
@@ -1741,7 +1754,8 @@
     const rb = clear($("rules"));
     rb.append(el("p", { class: "small", text: "The page checks these every morning before a hard day (Tue, Thu, Sat, tests) and swaps the session for you." }));
     rb.append(table(["Signal", "Threshold", "Action"], [
-      ["Resting HR", `${R.rhrAbove}+ bpm above your normal (28-day median)`, "Hard ride → 45–60 min Zone 2"],
+      ["Resting HR", `${R.rhrAbove}+ bpm above your normal (28-day median), or ${R.rhrWatch}+ with low HRV`, "Hard ride → 45–60 min Zone 2"],
+      ["HRV", `${R.hrvDropPct}%+ under your normal and below your usual range (counts together with readiness)`, "Hard ride → Zone 2"],
       ["Sleep", `Under ${R.sleepMinH} h, or two nights under ${R.twoNightsMinH} h`, "Zone 2, or cut intervals by a third"],
       ["Readiness", `Own score under ${R.readinessMin}`, "Hard ride → Zone 2"],
       ["How you feel", `${R.feelMax}/10 or lower, or legs sore on stairs`, "Zone 2 or rest"],
