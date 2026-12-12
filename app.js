@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.12-4";
+  const BUILD = "2026.12.12-5";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -1871,6 +1871,53 @@
     }
     openSheet("strava-sheet");
   }
+  // health sync on open: start the health-sync GitHub workflow, wait for it, then reload.
+  // The token only goes to api.github.com and only for this one repository.
+  const GHK = "coach.ghToken", GHR = "https://api.github.com/repos/springer022-svg/health-sync";
+  let syncBusy = false, syncLineT = null;
+  function syncLine(t, keep) { clearTimeout(syncLineT); $("sync-line").textContent = t; if (t && !keep) syncLineT = setTimeout(() => { $("sync-line").textContent = ""; }, 10000); }
+  async function gh(path, opt) {
+    const r = await fetch(GHR + path, Object.assign({ cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit" }, opt || {}, {
+      headers: { Authorization: "Bearer " + localStorage.getItem(GHK), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" }
+    }));
+    if (r.status === 401 || r.status === 403 || r.status === 404) { const e = new Error("gh " + r.status); e.auth = true; throw e; }
+    if (!r.ok) throw new Error("gh " + r.status);
+    return r.status === 204 ? null : r.json();
+  }
+  const hhmm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+  async function latestRun() { const j = await gh("/actions/workflows/447421487/runs?per_page=1"); return (j && j.workflow_runs && j.workflow_runs[0]) || null; }
+  async function syncOnOpen() {
+    if (syncBusy || !localStorage.getItem(GHK) || !localStorage.getItem(LS.key)) return;
+    syncBusy = true;
+    let last = null;
+    try {
+      last = await latestRun();
+      const age = last ? Date.now() - new Date(last.created_at).getTime() : Infinity;
+      let since;
+      if (age < 5 * 60000) {
+        if (last.status === "completed") return;
+        since = new Date(last.created_at).getTime() - 1000; // a run is already going: follow it
+      } else {
+        since = Date.now() - 15000;
+        await gh("/actions/workflows/447421487/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
+      }
+      syncLine("Syncing health data…", true);
+      let run = null;
+      for (let i = 0; i < 24; i++) {
+        await wait(i ? 10000 : 5000);
+        const r = await latestRun();
+        if (r && new Date(r.created_at).getTime() >= since) { run = r; if (r.status === "completed") break; }
+      }
+      if (!run || run.status !== "completed") throw new Error("sync timeout");
+      if (await load(true)) { renderAll(); announceNew(); }
+      syncLine(run.conclusion === "success" ? "Updated " + hhmm(run.updated_at) : "Sync had a problem. Last sync " + hhmm(run.updated_at));
+    } catch (e) {
+      if (e.auth) syncLine("GitHub token not accepted. Check it in Settings (⋯).");
+      else syncLine(last ? "Could not sync now. Last sync " + hhmm(last.updated_at) : "Could not sync now.");
+    } finally { syncBusy = false; }
+  }
+
   async function start() {
     applyTheme();
     checkUpdate();
@@ -1879,6 +1926,7 @@
     hideLogin();
     readCache(); renderAll();
     if (await load()) { renderAll(); announceNew(true); }
+    syncOnOpen();
   }
 
   // events
@@ -1889,11 +1937,13 @@
     localStorage.setItem(LS.key, k); $("key-input").value = "";
     hideLogin();
     if (await load()) renderAll();
+    syncOnOpen();
   });
   $("refresh").addEventListener("click", async () => {
     if (!localStorage.getItem(LS.key)) return;
     $("refresh").classList.add("spin");
     try { if (await load()) renderAll(); } finally { $("refresh").classList.remove("spin"); }
+    syncOnOpen();
   });
   $("open-settings").addEventListener("click", () => { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; applyTheme(); openSheet("settings"); });
   $("close-settings").addEventListener("click", closeSheets);
@@ -1916,6 +1966,14 @@
   $("open-guide").addEventListener("click", openGuide);
   $("s-guide").addEventListener("click", () => { closeSheets(); openGuide(); });
   $("strava-id").value = localStorage.getItem("coach.stravaId") || "";
+  $("gh-token").value = localStorage.getItem(GHK) ? "••••••••" : "";
+  $("gh-save").addEventListener("click", () => {
+    const t = $("gh-token").value.trim();
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) { $("gh-token").focus(); return; }
+    localStorage.setItem(GHK, t); $("gh-token").value = "••••••••"; $("gh-save").textContent = "Saved ✓";
+    closeSheets(); syncOnOpen();
+  });
+  $("gh-forget").addEventListener("click", () => { localStorage.removeItem(GHK); $("gh-token").value = ""; syncLine(""); });
   $("strava-connect").addEventListener("click", () => {
     const id = $("strava-id").value.trim();
     if (!/^\d+$/.test(id)) { $("strava-id").focus(); return; }
@@ -1970,6 +2028,7 @@
     if (document.visibilityState !== "visible") return;
     checkUpdate();
     quietRefresh(2 * 60000);
+    syncOnOpen();
   });
   window.addEventListener("pageshow", (e) => { if (e.persisted) quietRefresh(2 * 60000); });
   setInterval(() => { if (document.visibilityState === "visible") quietRefresh(3 * 60000 - 5000); }, 30000);
