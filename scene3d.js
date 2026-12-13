@@ -105,7 +105,7 @@ function sweep(pts, prof, o) {
   o = o || {};
   const curve = pts.isCurve ? pts : new T.CatmullRomCurve3(pts, false, "centripetal");
   const segs = o.segs || 40, rad = o.rad || 24, n = o.n || 2, up = o.up || V(0, 0, 1);
-  const pos = [], idx = [], rings = [];
+  const pos = [], idx = [], rings = [], uv = [];
   const N = new T.Vector3(), B = new T.Vector3();
   for (let i = 0; i <= segs; i++) {
     const t = i / segs, p = curve.getPointAt(t), tg = curve.getTangentAt(t);
@@ -115,7 +115,7 @@ function sweep(pts, prof, o) {
     for (let j = 0; j < rad; j++) {
       const th = (j / rad) * TAU, c = sgnPow(Math.cos(th), 2 / n), s = sgnPow(Math.sin(th), 2 / n);
       ring.push(pos.length / 3);
-      pos.push(p.x + N.x * a * c + B.x * b * s, p.y + N.y * a * c + B.y * b * s, p.z + N.z * a * c + B.z * b * s);
+      pos.push(p.x + N.x * a * c + B.x * b * s, p.y + N.y * a * c + B.y * b * s, p.z + N.z * a * c + B.z * b * s); uv.push(t, j / rad);
     }
     rings.push({ ring, p });
   }
@@ -124,13 +124,14 @@ function sweep(pts, prof, o) {
     idx.push(a, c, b, b, c, d);
   }
   if (o.caps !== false) for (const [k, flip] of [[0, true], [segs, false]]) {
-    const { ring, p } = rings[k], c0 = pos.length / 3; pos.push(p.x, p.y, p.z);
+    const { ring, p } = rings[k], c0 = pos.length / 3; pos.push(p.x, p.y, p.z); uv.push(0, 0);
     const base = pos.length / 3;
-    for (const r of ring) pos.push(pos[r * 3], pos[r * 3 + 1], pos[r * 3 + 2]);
+    for (const r of ring) { pos.push(pos[r * 3], pos[r * 3 + 1], pos[r * 3 + 2]); uv.push(0, 0); }
     for (let j = 0; j < rad; j++) { const a = base + j, b = base + ((j + 1) % rad); flip ? idx.push(c0, b, a) : idx.push(c0, a, b); }
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
@@ -160,6 +161,93 @@ function blobAt(p, sx, sy, sz, mat) { const m = new T.Mesh(new T.SphereGeometry(
 function cyl(r, len, mat, seg) { const m = new T.Mesh(new T.CylinderGeometry(r, r, len, seg || 32), mat); m.rotation.x = Math.PI / 2; return m; } // along Z
 function lathe(profile, mat, seg) { const g = new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), seg || 96); const m = new T.Mesh(g, mat); m.rotation.x = Math.PI / 2; return m; } // axis Z
 
+
+// ---- decals: the real names from Max's own bike, drawn as text on canvas textures
+const FONT = '"Helvetica Neue", Arial, sans-serif';
+function canvasTex(w, h, draw) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function decalMat(tex) { return new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.5, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
+// text along a swept tube, both sides, letters spread over the segment; hFrac = letter height / tube depth
+function tubeDecal(pts, prof, t0, t1, text, o) {
+  const curve = new T.CatmullRomCurve3(pts, false, "centripetal");
+  const len = curve.getLength() * (t1 - t0), seg = [];
+  for (let i = 0; i <= 24; i++) seg.push(curve.getPointAt(lerp(t0, t1, i / 24)));
+  const W = 2048, H = 512;
+  const depth = prof((t0 + t1) / 2)[0] * 2, capM = depth * (o.h || 0.62);
+  const tex = canvasTex(W, H, (g) => {
+    const pxPerM = W / len, capPx = capM * pxPerM, bandPx = (H * (o.band || 0.2));
+    g.fillStyle = o.color || "#16172b";
+    g.font = `${o.weight || 800} ${Math.round(capPx * 1.35)}px ${FONT}`; g.textBaseline = "middle"; g.textAlign = "center";
+    const sy = bandPx / capPx;
+    const drawSide = (cy, flipX, flipY) => {
+      g.save(); g.translate(W / 2, cy); g.scale(flipX ? -1 : 1, (flipY ? -1 : 1) * sy);
+      const chars = [...text], sp = o.spacing || 0.18, cw = chars.map((ch) => g.measureText(ch).width);
+      const total = cw.reduce((a, b) => a + b, 0) + sp * capPx * (chars.length - 1);
+      let x = -total / 2; chars.forEach((ch, i) => { g.fillText(ch, x + cw[i] / 2, 0); x += cw[i] + sp * capPx; });
+      g.restore();
+    };
+    drawSide(H * 0.75, true, true); // drive side (+z)
+    drawSide(H * 0.25, false, false); // non-drive side (-z)
+  });
+  const geo = sweep(seg, (t) => { const [a, b] = prof(lerp(t0, t1, t)); return [a * 1.012, b * 1.012]; }, { segs: 24, rad: 48, n: o.n || 2, caps: false });
+  return new T.Mesh(geo, decalMat(tex));
+}
+// text along the rim side, at the bottom and the top of the wheel
+function rimDecal(text, r0, r1, z, mirror) {
+  const S = 1024, rm = r1 + 0.002, pxm = S / 2 / rm;
+  const tex = canvasTex(S, S, (g) => {
+    g.fillStyle = "#f4f4f6"; g.textBaseline = "middle"; g.textAlign = "center";
+    const capPx = (r1 - r0) * pxm * 0.72; g.font = `800 ${Math.round(capPx * 1.4)}px ${FONT}`;
+    const rr = ((r0 + r1) / 2) * pxm;
+    for (const mid of [-Math.PI / 2, Math.PI / 2]) {
+      const chars = [...text], step = (capPx * 1.05) / rr;
+      chars.forEach((ch, k) => {
+        const a = mid === -Math.PI / 2 ? mid + (k - (chars.length - 1) / 2) * step : mid - (k - (chars.length - 1) / 2) * step;
+        g.save(); g.translate(S / 2 + Math.cos(a) * rr, S / 2 - Math.sin(a) * rr);
+        g.rotate(mid === -Math.PI / 2 ? -a - Math.PI / 2 : -a + Math.PI / 2); g.fillText(ch, 0, 0); g.restore();
+      });
+    }
+  });
+  const m = new T.Mesh(new T.RingGeometry(r0, r1, 128, 1), decalMat(tex));
+  const uv = m.geometry.attributes.uv, p = m.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (2 * rm) + 0.5, p.getY(i) / (2 * rm) + 0.5);
+  m.position.z = z; if (mirror) m.rotation.y = Math.PI; return m;
+}
+
+// ---- Max's bottle: pearly translucent white, white cap, "RIDE WITH FRIENDS" box label
+function bottle(face) {
+  const g = new T.Group(), H = 0.155, n = 40, prof = [[0, 0]];
+  for (let i = 0; i <= n; i++) {
+    const y = (i / n) * H;
+    let r = 0.0365 - 0.0025 * Math.exp(-Math.pow((y - 0.085) / 0.022, 2));
+    if (y < 0.006) r = 0.031 + (0.0055 * y) / 0.006;
+    if (y > 0.135) r = lerp(0.0365, 0.029, (y - 0.135) / 0.02);
+    prof.push([r, y]);
+  }
+  const tex = canvasTex(2048, 1024, (c, W, Hc) => {
+    const sx = W / (TAU * 0.0365), sy = Hc / H;
+    const X = (u) => W / 2 + u * sx, Y = (y) => Hc - y * sy;
+    c.fillStyle = "#121214"; c.strokeStyle = "#121214";
+    for (const yl of [0.101, 0.06]) { c.fillRect(X(-0.07), Y(yl) - 0.0013 * sy / 2, 0.14 * sx, 0.0013 * sy); }
+    const text = (str, u, y, capM, font, stretch) => { c.save(); c.translate(X(u), Y(y)); c.scale((stretch || 1) * (sx / sy), 1); c.font = font.replace("#", Math.round(capM * sy * 1.38) + "px"); c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText(str, 0, 0); c.restore(); };
+    text("RIDE WITH", 0, 0.0835, 0.0135, `italic 900 # ${FONT}`, 0.92);
+    text("FRIENDS", 0, 0.0655, 0.0135, `italic 900 # ${FONT}`, 0.92);
+    text("CAF\u00c9 DU CYCLISTE", 0, 0.045, 0.0068, `800 # ${FONT}`, 0.62);
+  });
+  const pearl = new T.MeshPhysicalMaterial({ color: 0xf3f0e8, roughness: 0.32, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.25, sheen: 0.6, sheenColor: new T.Color(0xffffff), transparent: true, opacity: 0.94 });
+  const body = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)), 96), pearl);
+  const lab = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r * 1.004, y)), 96), decalMat(tex));
+  lab.rotation.y = face || 0; g.add(body, lab);
+  const capM = new T.MeshPhysicalMaterial({ color: 0xf1eee6, roughness: 0.45, clearcoat: 0.3, sheen: 0.5, sheenColor: new T.Color(0xffffff) });
+  const cap = [[0, H - 0.002], [0.0305, H - 0.002], [0.031, H + 0.004], [0.0315, H + 0.016], [0.026, H + 0.03], [0.012, H + 0.036], [0.0085, H + 0.037], [0.0085, H + 0.05], [0.006, H + 0.052], [0, H + 0.052]];
+  g.add(new T.Mesh(new T.LatheGeometry(cap.map(([r, y]) => new T.Vector2(r, y)), 64), capM));
+  const ring = new T.Mesh(new T.TorusGeometry(0.0305, 0.0016, 8, 64), pearl); ring.rotation.x = Math.PI / 2; ring.position.y = H - 0.004; g.add(ring);
+  return g;
+}
+
 export function mountBike(host, opt) {
   opt = opt || {};
   const indoor = !!opt.indoor;
@@ -186,8 +274,13 @@ export function mountBike(host, opt) {
   const add = (m) => (bike.add(m), m);
 
   // ---- frame
-  add(new T.Mesh(sweep([BB.clone().add(V(0.01, 0.01)), BB.clone().lerp(HB, 0.5).add(V(0, 0.004)), HB.clone().add(V(-0.005, 0.012))], taper(0.029, 0.034, 0.036, 0.03), { n: 2.7 }), paint));
-  add(new T.Mesh(sweep([SC.clone().add(V(-0.01, 0.0)), SC.clone().lerp(HT, 0.5).add(V(0, 0.006)), HT.clone().add(V(0.004, -0.012))], taper(0.019, 0.022, 0.021, 0.024), { n: 2.4 }), paint));
+  const dtPts = [BB.clone().add(V(0.01, 0.01)), BB.clone().lerp(HB, 0.5).add(V(0, 0.004)), HB.clone().add(V(-0.005, 0.012))], dtProf = taper(0.029, 0.034, 0.036, 0.03);
+  add(new T.Mesh(sweep(dtPts, dtProf, { n: 2.7 }), paint));
+  const logos = opt.logos !== false;
+  if (logos) add(tubeDecal(dtPts, dtProf, 0.2, 0.9, "CANYON", { n: 2.7, h: 0.5, band: 0.16, spacing: 0.32 }));
+  const ttPts = [SC.clone().add(V(-0.01, 0.0)), SC.clone().lerp(HT, 0.5).add(V(0, 0.006)), HT.clone().add(V(0.004, -0.012))], ttProf = taper(0.019, 0.022, 0.021, 0.024);
+  add(new T.Mesh(sweep(ttPts, ttProf, { n: 2.4 }), paint));
+  if (opt.logos !== false) add(tubeDecal(ttPts, ttProf, 0.08, 0.3, "GRIZL", { n: 2.4, h: 0.42, band: 0.11, spacing: 0.22, weight: 700 }));
   add(new T.Mesh(sweep([BB.clone().add(V(0, -0.01)), BB.clone().lerp(SC, 0.5), SC.clone().add(V(-0.004, 0.02))], taper(0.03, 0.019, 0.026, 0.017, 0.7), { n: 2.2 }), paint));
   const htDir = new T.Vector3().subVectors(HT, HB).normalize();
   add(new T.Mesh(sweep([HB.clone().addScaledVector(htDir, -0.025), HT.clone().addScaledVector(htDir, 0.012)], taper(0.031, 0.024, 0.031, 0.024), { segs: 8, n: 2.1 }), paint));
@@ -244,10 +337,11 @@ export function mountBike(host, opt) {
   }
   // ---- bottle cages
   function cage(p, d, n) {
-    const g = new T.Group(), m = new T.Matrix4().makeBasis(n, d, V(0, 0, 1));
+    const g = new T.Group(), zA = new T.Vector3().crossVectors(n, d).normalize(), m = new T.Matrix4().makeBasis(n, d, zA);
     for (const z of [-1, 1]) g.add(new T.Mesh(sweep([V(0.004, -0.0, 0.012 * z), V(0.02, 0.02, 0.03 * z), V(0.056, 0.06, 0.034 * z), V(0.06, 0.11, 0.03 * z), V(0.03, 0.15, 0.016 * z), V(0.012, 0.155, 0.004 * z)], () => [0.0052, 0.0045], { rad: 10 }), carbon));
     g.add(new T.Mesh(sweep([V(0.005, 0.0, -0.014), V(0.03, -0.006, 0), V(0.005, 0.0, 0.014)], () => [0.004, 0.004], { rad: 10, up: V(0, 1, 0) }), carbon));
     g.add(new T.Mesh(sweep([V(0.004, 0.02), V(0.004, 0.13)], () => [0.003, 0.012], { segs: 4, n: 3 }), carbon));
+    if (opt.bottles !== false) { const b = bottle(zA.z > 0 ? Math.PI : 0); b.position.set(0.04, -0.004, 0); g.add(b); }
     g.quaternion.setFromRotationMatrix(m); g.position.copy(p); return g;
   }
   const dDir = new T.Vector3().subVectors(HB, BB).normalize();
@@ -302,6 +396,7 @@ export function mountBike(host, opt) {
     const sp = new T.Shape(); sp.absarc(0, 0, 0.024, 0, TAU, false); const sh = new T.Path(); sh.absarc(0, 0, 0.011, 0, TAU, true); sp.holes.push(sh);
     const spider = new T.Mesh(ext(sp, 0.004), darkAlu); spider.position.z = -0.051; g.add(spider);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, arm = new T.Mesh(sweep([V(Math.cos(a) * 0.02, Math.sin(a) * 0.02, -0.051), V(Math.cos(a + 0.25) * 0.045, Math.sin(a + 0.25) * 0.045, -0.051), V(Math.cos(a + 0.45) * 0.066, Math.sin(a + 0.45) * 0.066, -0.051)], () => [0.0045, 0.0012], { segs: 10, rad: 8, n: 4 }), darkAlu); g.add(arm); }
+    if (logos) { g.add(rimDecal("DT SWISS", 0.2895, 0.301, 0.0127, false)); g.add(rimDecal("DT SWISS", 0.2895, 0.301, -0.0127, true)); }
     g.userData.spin = true;
     return g;
   }
@@ -383,6 +478,12 @@ export function mountBike(host, opt) {
     const hp = [[0, -0.032], [0.18, -0.032], [0.196, -0.026], [0.203, -0.012], [0.203, 0.012], [0.196, 0.026], [0.18, 0.032], [0, 0.032]];
     const house = lathe(hp.reverse(), shell, 96); house.position.set(-0.035, -0.04, hz); tr.add(house);
     const lid = cyl(0.172, 0.004, cover, 96); lid.position.set(-0.035, -0.04, hz + 0.033); tr.add(lid);
+    if (logos) {
+      const wt = canvasTex(1024, 1024, (g) => { g.fillStyle = "#f2f2f4"; g.font = `800 210px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("wahoo", 512, 330); });
+      const wl = new T.Mesh(new T.CircleGeometry(0.17, 64), decalMat(wt)); wl.position.set(-0.035, -0.04, hz + 0.0375); tr.add(wl);
+      const mt = canvasTex(1024, 256, (g) => { g.fillStyle = "#cfd0d4"; g.font = `800 150px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("KICKR", 512, 128); });
+      const ml = new T.Mesh(new T.PlaneGeometry(0.16, 0.04), decalMat(mt)); ml.rotation.x = -Math.PI / 2; ml.position.set(-0.86, floorY + 0.0145, 0.27); bike.add(ml);
+    }
     for (const r of [0.12, 0.06]) { const ring = new T.Mesh(new T.TorusGeometry(r, 0.0018, 8, 96), shell); ring.position.set(-0.035, -0.04, hz + 0.036); tr.add(ring); }
     const capC = cyl(0.03, 0.01, shell, 40); capC.position.set(-0.035, -0.04, hz + 0.038); tr.add(capC);
     // body behind the cassette and the main spine
