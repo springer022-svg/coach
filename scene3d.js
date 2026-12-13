@@ -1,7 +1,7 @@
 // 3D scenes for the Coach page: an unbranded gravel bike built from simple shapes in code
 // (optionally on a generic smart trainer), and a realistic athlete body made from the
 // MakeHuman base mesh (CC0 1.0) with highlighted muscle groups.
-import * as T from "./vendor/three.min.js";
+import * as T from "./vendor/three-r187-hd.min.js";
 
 const V = (x, y, z) => new T.Vector3(x, y, z || 0);
 
@@ -12,20 +12,27 @@ function stage(host, opt) {
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:pan-y";
   host.append(canvas);
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = T.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  if (opt.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; }
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(opt.fov || 30, 1, 0.1, 50);
   camera.position.copy(opt.cam);
   camera.lookAt(opt.look);
 
-  // soft studio light for the light page: white sky, light grey bounce, one key, one rim
-  scene.add(new T.HemisphereLight(0xffffff, 0xd9d7e2, 1.5));
-  const key = new T.DirectionalLight(0xffffff, 2.0); key.position.set(2.5, 3.5, 3); scene.add(key);
-  const fill = new T.DirectionalLight(0xf1f0ff, 0.7); fill.position.set(-3, 1.5, 2); scene.add(fill);
-  const rim = new T.DirectionalLight(0xffffff, 0.9); rim.position.set(-1.5, 2.5, -3); scene.add(rim);
+  // studio lighting: a soft room environment for reflections, one shadow-casting key light
+  const pm = new T.PMREMGenerator(renderer);
+  const envRT = pm.fromScene(new T.RoomEnvironment(), 0.04);
+  scene.environment = envRT.texture; scene.environmentIntensity = 0.6; pm.dispose();
+  scene.add(new T.HemisphereLight(0xffffff, 0xdedce6, 0.35));
+  const key = new T.DirectionalLight(0xffffff, 2.3); key.position.set(1.6, 3.2, 2.2); scene.add(key);
+  if (opt.shadows) {
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.01;
+    const c = key.shadow.camera; c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 0.5; c.far = 8;
+  }
+  const rim = new T.DirectionalLight(0xffffff, 0.55); rim.position.set(-1.5, 2.2, -3); scene.add(rim);
 
   const root = new T.Group(); scene.add(root);
   let center = opt.yaw || 0, yaw = center, target = yaw, drag = null, t0 = performance.now(), running = false, visible = false, raf = 0;
@@ -59,8 +66,9 @@ function stage(host, opt) {
   window.addEventListener("pointermove", (e) => { if (drag) target = drag.yaw + (e.clientX - drag.x) * 0.01; });
   window.addEventListener("pointerup", () => { if (!drag) return; drag = null; center = target; t0 = performance.now(); });
 
-  function dispose() { stop(); io.disconnect(); renderer.dispose(); canvas.remove(); }
-  return { scene, root, camera, renderer, dispose, render: () => renderer.render(scene, camera) };
+  function dispose() { stop(); io.disconnect(); envRT.dispose(); renderer.dispose(); canvas.remove(); }
+  function fitShadow() { key.target.position.set(0, 0.4, 0); scene.add(key.target); }
+  return { scene, root, camera, renderer, dispose, fitShadow, render: () => renderer.render(scene, camera) };
 }
 
 function shadowTex() {
@@ -84,150 +92,331 @@ function tube(a, b, r, mat, r2) {
   return m;
 }
 
-// ------------------------------------------------------------------ bike
-// Matte periwinkle carbon gravel frame (sloping top tube, seat stays dropped below the
-// top tube), tan-wall tyres, black deep rims, 2x crank. Indoors it sits on a generic
-// direct-drive trainer with a round flywheel housing, A-frame legs, a front wheel
-// block and a floor mat. No brand names or logos anywhere.
+// ------------------------------------------------------------------ bike (detailed)
+// A detailed, unbranded gravel bike modelled from Max's photos: matte periwinkle carbon
+// frame with dropped seat stays, tan-wall tyres with tread, deep black rims, straight-pull
+// spokes, 2x crank with toothed rings, 12-speed cassette, chain, disc brakes, drop bars with
+// hoods. Indoors it sits on a generic direct-drive trainer on a mat. No logos or names.
+const TAU = Math.PI * 2;
+const sgnPow = (x, p) => Math.sign(x) * Math.pow(Math.abs(x), p);
+
+// sweep a (super)ellipse along a path; prof(t) -> [a in-plane half size, b half size along Z]
+function sweep(pts, prof, o) {
+  o = o || {};
+  const curve = pts.isCurve ? pts : new T.CatmullRomCurve3(pts, false, "centripetal");
+  const segs = o.segs || 40, rad = o.rad || 24, n = o.n || 2, up = o.up || V(0, 0, 1);
+  const pos = [], idx = [], rings = [];
+  const N = new T.Vector3(), B = new T.Vector3();
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs, p = curve.getPointAt(t), tg = curve.getTangentAt(t);
+    N.crossVectors(up, tg); if (N.lengthSq() < 1e-6) N.crossVectors(V(0, 1, 0), tg); N.normalize();
+    B.crossVectors(tg, N).normalize();
+    const [a, b] = prof(t), ring = [];
+    for (let j = 0; j < rad; j++) {
+      const th = (j / rad) * TAU, c = sgnPow(Math.cos(th), 2 / n), s = sgnPow(Math.sin(th), 2 / n);
+      ring.push(pos.length / 3);
+      pos.push(p.x + N.x * a * c + B.x * b * s, p.y + N.y * a * c + B.y * b * s, p.z + N.z * a * c + B.z * b * s);
+    }
+    rings.push({ ring, p });
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < rad; j++) {
+    const a = i * rad + j, b = i * rad + ((j + 1) % rad), c = a + rad, d = b + rad;
+    idx.push(a, c, b, b, c, d);
+  }
+  if (o.caps !== false) for (const [k, flip] of [[0, true], [segs, false]]) {
+    const { ring, p } = rings[k], c0 = pos.length / 3; pos.push(p.x, p.y, p.z);
+    const base = pos.length / 3;
+    for (const r of ring) pos.push(pos[r * 3], pos[r * 3 + 1], pos[r * 3 + 2]);
+    for (let j = 0; j < rad; j++) { const a = base + j, b = base + ((j + 1) % rad); flip ? idx.push(c0, b, a) : idx.push(c0, a, b); }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+const taper = (a0, a1, b0, b1, e) => (t) => { const k = e ? Math.pow(t, e) : t; return [lerp(a0, a1, k), lerp(b0, b1, k)]; };
+function ext(shape, depth, bevel, seg) {
+  const g = new T.ExtrudeGeometry(shape, { depth, bevelEnabled: !!bevel, bevelThickness: bevel || 0, bevelSize: bevel || 0, bevelSegments: seg || 2, curveSegments: 24 });
+  g.translate(0, 0, -depth / 2); g.computeVertexNormals(); return g;
+}
+function gearShape(teeth, rp, hole, tooth) {
+  const s = new T.Shape(), st = TAU / teeth, h = tooth || 0.0042;
+  for (let k = 0; k < teeth; k++) {
+    const a = k * st, pts = [[a, rp - h], [a + 0.28 * st, rp + h * 0.75], [a + 0.5 * st, rp + h], [a + 0.72 * st, rp + h * 0.75]];
+    pts.forEach(([ang, r], i) => (k === 0 && i === 0 ? s.moveTo : s.lineTo).call(s, Math.cos(ang) * r, Math.sin(ang) * r));
+  }
+  s.closePath();
+  if (hole) { const p = new T.Path(); p.absarc(0, 0, hole, 0, TAU, true); s.holes.push(p); }
+  return s;
+}
+function roundRect(w, h, r) {
+  const s = new T.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
+}
+function blobAt(p, sx, sy, sz, mat) { const m = new T.Mesh(new T.SphereGeometry(1, 32, 20), mat); m.position.copy(p); m.scale.set(sx, sy, sz); return m; }
+function cyl(r, len, mat, seg) { const m = new T.Mesh(new T.CylinderGeometry(r, r, len, seg || 32), mat); m.rotation.x = Math.PI / 2; return m; } // along Z
+function lathe(profile, mat, seg) { const g = new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), seg || 96); const m = new T.Mesh(g, mat); m.rotation.x = Math.PI / 2; return m; } // axis Z
+
 export function mountBike(host, opt) {
   opt = opt || {};
   const indoor = !!opt.indoor;
-  const S = stage(host, { cam: V(0.1, 0.98, 3.5), look: V(0, 0.44, 0), fov: 28, yaw: -0.55, sway: 0.4, tick });
-  const frameMat = new T.MeshPhysicalMaterial({ color: opt.color || 0x8e90e6, metalness: 0.05, roughness: 0.58, clearcoat: 0.25, clearcoatRoughness: 0.7, sheen: 0.4, sheenColor: new T.Color(0xc9c8ff) });
-  const black = new T.MeshStandardMaterial({ color: 0x17171b, roughness: 0.55, metalness: 0.2 });
-  const gloss = new T.MeshStandardMaterial({ color: 0x101013, roughness: 0.3, metalness: 0.4 });
-  const rubber = new T.MeshStandardMaterial({ color: 0x1c1c1f, roughness: 0.95 });
-  const tan = new T.MeshStandardMaterial({ color: 0xc89a5c, roughness: 0.8 });
-  const metal = new T.MeshStandardMaterial({ color: 0xbfc3cc, roughness: 0.3, metalness: 0.85 });
-  const dark = new T.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.4, metalness: 0.7 });
-  const spokeM = new T.MeshStandardMaterial({ color: 0x222228, roughness: 0.4, metalness: 0.6 });
+  const S = stage(host, { cam: V(0.1, 0.9, 3.25), look: V(0, 0.45, 0), fov: 28, yaw: opt.yaw != null ? opt.yaw : -0.42, sway: 0.38, tick, shadows: true });
+  // materials (physically based)
+  const paint = new T.MeshPhysicalMaterial({ color: 0x7e82d8, roughness: 0.5, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.42, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new T.Color(0xd8d6ff) });
+  const carbon = new T.MeshPhysicalMaterial({ color: 0x141417, roughness: 0.38, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+  const satin = new T.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.15 });
+  const tape = new T.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.85 });
+  const rubber = new T.MeshStandardMaterial({ color: 0x202022, roughness: 0.92 });
+  const tanM = new T.MeshStandardMaterial({ color: 0xa9783f, roughness: 0.82 });
+  const rimM = new T.MeshPhysicalMaterial({ color: 0x111114, roughness: 0.3, metalness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+  const steel = new T.MeshStandardMaterial({ color: 0xd4d7dc, roughness: 0.22, metalness: 1 });
+  const cogM = new T.MeshStandardMaterial({ color: 0x8f939a, roughness: 0.28, metalness: 1 });
+  const darkAlu = new T.MeshStandardMaterial({ color: 0x2e3035, roughness: 0.35, metalness: 0.85 });
+  const chainM = new T.MeshStandardMaterial({ color: 0x9a9ea6, roughness: 0.3, metalness: 1 });
+  const rotorM = new T.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.18, metalness: 1, side: T.DoubleSide });
+
   const bike = new T.Group(); S.root.add(bike);
+  // key points (metres) measured from the side photo: wheelbase 1.05 m, 700c x 45 mm tyres
+  const R = V(-0.524, 0.341), F = V(0.526, 0.341), BB = V(-0.114, 0.268);
+  const SC = V(-0.232, 0.732), HT = V(0.296, 0.818), HB = V(0.358, 0.676);
+  const SSJ = BB.clone().lerp(SC, 0.8);
+  const add = (m) => (bike.add(m), m);
 
-  const R = V(-0.52, 0.36), F = V(0.53, 0.36), BB = V(-0.09, 0.285), SC = V(-0.215, 0.74), HT = V(0.33, 0.81), HB = V(0.375, 0.65);
-  const along = (p, q, t) => p.clone().lerp(q, t);
-  // main frame: oversized down tube, slim sloping top tube
-  bike.add(tube(SC, HT, 0.025, frameMat, 0.022));
-  bike.add(tube(BB, HB, 0.04, frameMat, 0.033));
-  bike.add(tube(BB, SC, 0.028, frameMat, 0.024));
-  bike.add(tube(V(HB.x, HB.y - 0.02), V(HT.x, HT.y + 0.015), 0.036, frameMat, 0.032));
-  const junction = new T.Mesh(new T.SphereGeometry(0.03, 16, 12), frameMat); junction.position.copy(SC); bike.add(junction);
-  const SSJ = along(BB, SC, 0.83); // seat stays meet the seat tube below the top tube
+  // ---- frame
+  add(new T.Mesh(sweep([BB.clone().add(V(0.01, 0.01)), BB.clone().lerp(HB, 0.5).add(V(0, 0.004)), HB.clone().add(V(-0.005, 0.012))], taper(0.029, 0.034, 0.036, 0.03), { n: 2.7 }), paint));
+  add(new T.Mesh(sweep([SC.clone().add(V(-0.01, 0.0)), SC.clone().lerp(HT, 0.5).add(V(0, 0.006)), HT.clone().add(V(0.004, -0.012))], taper(0.019, 0.022, 0.021, 0.024), { n: 2.4 }), paint));
+  add(new T.Mesh(sweep([BB.clone().add(V(0, -0.01)), BB.clone().lerp(SC, 0.5), SC.clone().add(V(-0.004, 0.02))], taper(0.03, 0.019, 0.026, 0.017, 0.7), { n: 2.2 }), paint));
+  const htDir = new T.Vector3().subVectors(HT, HB).normalize();
+  add(new T.Mesh(sweep([HB.clone().addScaledVector(htDir, -0.025), HT.clone().addScaledVector(htDir, 0.012)], taper(0.031, 0.024, 0.031, 0.024), { segs: 8, n: 2.1 }), paint));
+  add(blobAt(BB, 0.05, 0.042, 0.043, paint));
+  add(cyl(0.024, 0.09, satin)).position.copy(BB);
   for (const z of [-1, 1]) {
-    bike.add(tube(V(BB.x, BB.y, 0.032 * z), V(R.x, R.y, 0.068 * z), 0.019, frameMat, 0.012));
-    bike.add(tube(V(SSJ.x, SSJ.y, 0.02 * z), V(R.x, R.y + 0.01, 0.068 * z), 0.012, frameMat, 0.009));
-    const fc = new T.CatmullRomCurve3([V(HB.x, HB.y, 0.045 * z), V(HB.x + 0.04, HB.y - 0.11, 0.055 * z), V(F.x - 0.02, F.y + 0.07, 0.058 * z), V(F.x, F.y, 0.058 * z)]);
-    bike.add(new T.Mesh(new T.TubeGeometry(fc, 20, 0.016, 10, false), frameMat));
+    add(new T.Mesh(sweep([V(BB.x - 0.03, BB.y - 0.006, 0.03 * z), V(lerp(BB.x, R.x, 0.45), lerp(BB.y, R.y, 0.45) - 0.008, 0.058 * z), V(R.x + 0.022, R.y + 0.002, 0.066 * z)], taper(0.017, 0.010, 0.013, 0.009)), paint));
+    add(new T.Mesh(sweep([V(SSJ.x + 0.006, SSJ.y, 0.012 * z), V(lerp(SSJ.x, R.x, 0.35), lerp(SSJ.y, R.y, 0.35) + 0.004, 0.05 * z), V(R.x + 0.012, R.y + 0.024, 0.066 * z)], taper(0.012, 0.008, 0.011, 0.008)), paint));
+    add(blobAt(V(R.x + 0.012, R.y + 0.006, 0.066 * z), 0.02, 0.026, 0.008, paint));
+    // fork legs
+    add(new T.Mesh(sweep([V(HB.x - 0.004, HB.y - 0.018, 0.044 * z), V(HB.x + 0.03, HB.y - 0.12, 0.054 * z), V(F.x - 0.035, F.y + 0.09, 0.058 * z), V(F.x - 0.002, F.y + 0.006, 0.058 * z)], taper(0.021, 0.011, 0.016, 0.0095)), paint));
+    add(blobAt(V(F.x, F.y, 0.058 * z), 0.015, 0.017, 0.008, paint));
   }
-  bike.add(tube(V(BB.x, BB.y, -0.048), V(BB.x, BB.y, 0.048), 0.03, frameMat));
-  // black seat clamp, long exposed seatpost, saddle
-  const sdir = new T.Vector3().subVectors(SC, BB).normalize();
-  bike.add(tube(SC.clone().addScaledVector(sdir, -0.01), SC.clone().addScaledVector(sdir, 0.03), 0.03, gloss));
-  const SP = SC.clone().addScaledVector(sdir, 0.2);
-  bike.add(tube(SC, SP, 0.014, black));
-  const saddle = new T.Mesh(new T.CapsuleGeometry(0.034, 0.2, 6, 14), black);
-  saddle.rotation.z = Math.PI / 2; saddle.scale.set(1, 0.75, 1.35); saddle.position.set(SP.x + 0.015, SP.y + 0.02, 0); bike.add(saddle);
-  // stem, spacers and flared drop bars
-  const ST = V(HT.x + 0.1, HT.y + 0.04);
-  bike.add(tube(V(HT.x, HT.y + 0.045), V(HT.x, HT.y), 0.02, black));
-  bike.add(tube(V(HT.x, HT.y + 0.035), ST, 0.017, black));
-  bike.add(tube(V(ST.x, ST.y, -0.21), V(ST.x, ST.y, 0.21), 0.013, black));
-  for (const z of [-1, 1]) {
-    const c = new T.CatmullRomCurve3([V(ST.x, ST.y, 0.205 * z), V(ST.x + 0.06, ST.y + 0.005, 0.212 * z), V(ST.x + 0.095, ST.y - 0.045, 0.225 * z), V(ST.x + 0.075, ST.y - 0.115, 0.242 * z), V(ST.x + 0.01, ST.y - 0.13, 0.255 * z), V(ST.x - 0.045, ST.y - 0.125, 0.258 * z)]);
-    bike.add(new T.Mesh(new T.TubeGeometry(c, 30, 0.013, 8, false), black));
-    const hood = new T.Mesh(new T.CapsuleGeometry(0.017, 0.055, 4, 8), black);
-    hood.position.set(ST.x + 0.078, ST.y + 0.012, 0.214 * z); hood.rotation.z = -0.9; bike.add(hood);
-    const lever = tube(V(ST.x + 0.09, ST.y - 0.01, 0.216 * z), V(ST.x + 0.1, ST.y - 0.1, 0.222 * z), 0.007, black); bike.add(lever);
-  }
-  // bottle cages on down tube and seat tube
-  function cage(p, q) {
-    const g = new T.Group(); const dir = new T.Vector3().subVectors(q, p).normalize();
-    const c = new T.Mesh(new T.TorusGeometry(0.036, 0.0045, 6, 24, Math.PI * 1.25), black);
-    c.rotation.z = -Math.PI * 0.125; c.position.y = 0.05; g.add(c);
-    const c2 = c.clone(); c2.position.y = 0.11; g.add(c2);
-    g.add(tube(V(-0.036, 0.04), V(-0.036, 0.12), 0.004, black)); g.add(tube(V(0.036, 0.04), V(0.036, 0.12), 0.004, black));
-    g.position.copy(p); g.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
-    return g;
-  }
-  const dc = cage(along(BB, HB, 0.28), HB); dc.translateX(-0.04); bike.add(dc);
-  const sc = cage(along(BB, SC, 0.18), SC); sc.translateX(0.034); bike.add(sc);
+  const crown = add(new T.Mesh(sweep([V(HB.x - 0.004, HB.y - 0.03, -0.06), V(HB.x - 0.004, HB.y - 0.03, 0.06)], () => [0.024, 0.026], { segs: 6, up: V(0, 1, 0) }), paint));
+  crown.scale.set(1, 1, 1);
+  // thru axles, hanger
+  for (const P of [R, F]) { const ax = add(cyl(0.0075, P === R ? 0.16 : 0.13, steel)); ax.position.copy(P); const nut = add(cyl(0.011, 0.008, satin)); nut.position.set(P.x, P.y, P === R ? -0.08 : -0.066); }
 
-  // wheels: tan-wall tyres, black deep rims, disc rotors
-  function wheel() {
+  // ---- seatpost, clamp, saddle
+  const sDir = new T.Vector3().subVectors(SC, BB).normalize();
+  const clamp = add(new T.Mesh(sweep([SC.clone().addScaledVector(sDir, -0.004), SC.clone().addScaledVector(sDir, 0.024)], () => [0.022, 0.02], { segs: 2, n: 2.4 }), satin));
+  clamp.position.add(V(0, 0, 0));
+  const SP = SC.clone().addScaledVector(sDir, 0.215);
+  add(new T.Mesh(sweep([SC, SP], () => [0.0136, 0.0136], { segs: 6 }), carbon));
+  add(new T.Mesh(sweep([SP.clone().add(V(-0.022, -0.004)), SP.clone().add(V(0.022, 0.004))], () => [0.012, 0.02], { segs: 4, n: 3 }), satin));
+  {
+    const s = new T.Shape(), half = [[0.142, 0.0], [0.13, 0.016], [0.07, 0.022], [0.0, 0.034], [-0.06, 0.062], [-0.1, 0.07], [-0.128, 0.062], [-0.136, 0.03], [-0.138, 0]];
+    const v2 = (x, y) => new T.Vector2(x, y);
+    s.moveTo(0.142, 0); s.splineThru(half.slice(1).map(([x, y]) => v2(x, y))); s.splineThru(half.slice(0, -1).reverse().map(([x, y]) => v2(x, -y)));
+    const g = new T.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.009, bevelSize: 0.008, bevelSegments: 5, curveSegments: 40, steps: 1 });
+    g.rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, p.getY(i) + 0.9 * Math.pow(Math.max(0, -x - 0.06), 2) + 0.35 * Math.pow(Math.max(0, x - 0.08), 2) - 1.6 * z * z); }
+    g.computeVertexNormals();
+    const saddle = add(new T.Mesh(g, new T.MeshPhysicalMaterial({ color: 0x18181b, roughness: 0.55, sheen: 0.4, sheenColor: new T.Color(0x555560), clearcoat: 0.15 })));
+    saddle.position.set(SP.x + 0.005, SP.y + 0.024, 0);
+    for (const z of [-1, 1]) add(new T.Mesh(sweep([V(SP.x - 0.1, SP.y + 0.026, 0.035 * z), V(SP.x - 0.05, SP.y + 0.006, 0.026 * z), V(SP.x + 0.06, SP.y + 0.008, 0.02 * z), V(SP.x + 0.11, SP.y + 0.026, 0.012 * z)], () => [0.0035, 0.0035], { rad: 10 }), carbon));
+  }
+
+  // ---- cockpit: spacers, stem, bars, hoods, levers
+  const steerTop = HT.clone().addScaledVector(htDir, 0.042);
+  add(new T.Mesh(sweep([HT.clone().addScaledVector(htDir, 0.008), steerTop], () => [0.0175, 0.0175], { segs: 4 }), satin));
+  const ST = V(HT.x + 0.108, HT.y + 0.062);
+  add(new T.Mesh(sweep([steerTop.clone().addScaledVector(htDir, -0.012), steerTop.clone().add(V(0.05, 0.012)), ST], taper(0.021, 0.019, 0.02, 0.019), { n: 2.6 }), satin));
+  add(cyl(0.022, 0.05, satin)).position.copy(ST);
+  add(new T.Mesh(sweep([steerTop.clone().addScaledVector(htDir, -0.016), steerTop.clone().addScaledVector(htDir, 0.004)], () => [0.019, 0.019], { segs: 2 }), satin));
+  for (const z of [-1, 1]) {
+    const bar = [V(ST.x, ST.y, 0.0), V(ST.x + 0.002, ST.y + 0.001, 0.1 * z), V(ST.x + 0.03, ST.y + 0.003, 0.192 * z), V(ST.x + 0.075, ST.y - 0.006, 0.21 * z), V(ST.x + 0.1, ST.y - 0.05, 0.222 * z), V(ST.x + 0.086, ST.y - 0.11, 0.232 * z), V(ST.x + 0.03, ST.y - 0.128, 0.24 * z), V(ST.x - 0.035, ST.y - 0.118, 0.243 * z)];
+    add(new T.Mesh(sweep(bar, (t) => [t < 0.1 ? 0.0159 : 0.0125, t < 0.1 ? 0.0159 : 0.0125], { segs: 90, rad: 18 }), tape));
+    add(new T.Mesh(sweep([V(ST.x + 0.07, ST.y - 0.002, 0.209 * z), V(ST.x + 0.1, ST.y + 0.008, 0.212 * z), V(ST.x + 0.125, ST.y + 0.03, 0.214 * z)], (t) => [0.013 + 0.005 * Math.sin(Math.PI * t * 0.9), 0.0125 - 0.003 * t], { segs: 24 }), satin));
+    add(new T.Mesh(sweep([V(ST.x + 0.118, ST.y + 0.018, 0.215 * z), V(ST.x + 0.13, ST.y - 0.03, 0.218 * z), V(ST.x + 0.122, ST.y - 0.085, 0.224 * z), V(ST.x + 0.105, ST.y - 0.115, 0.228 * z)], taper(0.009, 0.006, 0.005, 0.004), { segs: 24, rad: 14 }), satin));
+    // brake hose / wire
+    add(new T.Mesh(sweep([V(ST.x + 0.07, ST.y - 0.01, 0.2 * z), V(ST.x + 0.02, ST.y - 0.06, 0.12 * z), V(HT.x + 0.02, HT.y - 0.03, 0.03 * z), V(HT.x - 0.01, HT.y - 0.05, 0.02 * z)], () => [0.0028, 0.0028], { rad: 8 }), satin));
+  }
+  // ---- bottle cages
+  function cage(p, d, n) {
+    const g = new T.Group(), m = new T.Matrix4().makeBasis(n, d, V(0, 0, 1));
+    for (const z of [-1, 1]) g.add(new T.Mesh(sweep([V(0.004, -0.0, 0.012 * z), V(0.02, 0.02, 0.03 * z), V(0.056, 0.06, 0.034 * z), V(0.06, 0.11, 0.03 * z), V(0.03, 0.15, 0.016 * z), V(0.012, 0.155, 0.004 * z)], () => [0.0052, 0.0045], { rad: 10 }), carbon));
+    g.add(new T.Mesh(sweep([V(0.005, 0.0, -0.014), V(0.03, -0.006, 0), V(0.005, 0.0, 0.014)], () => [0.004, 0.004], { rad: 10, up: V(0, 1, 0) }), carbon));
+    g.add(new T.Mesh(sweep([V(0.004, 0.02), V(0.004, 0.13)], () => [0.003, 0.012], { segs: 4, n: 3 }), carbon));
+    g.quaternion.setFromRotationMatrix(m); g.position.copy(p); return g;
+  }
+  const dDir = new T.Vector3().subVectors(HB, BB).normalize();
+  add(cage(BB.clone().lerp(HB, 0.26).addScaledVector(V(-dDir.y, dDir.x), 0.026), dDir, V(-dDir.y, dDir.x, 0)));
+  add(cage(BB.clone().lerp(SC, 0.2).addScaledVector(V(sDir.y, -sDir.x), 0.019), sDir, V(sDir.y, -sDir.x, 0)));
+
+  // ---- wheels
+  function wheel(rear) {
     const g = new T.Group();
-    g.add(new T.Mesh(new T.TorusGeometry(0.343, 0.024, 14, 80), rubber));
-    const wall = new T.Mesh(new T.TorusGeometry(0.326, 0.02, 12, 80), tan); wall.scale.z = 1.05; g.add(wall);
-    const rim = new T.Mesh(new T.TorusGeometry(0.3, 0.014, 10, 80), black); rim.scale.set(1, 1, 0.9); g.add(rim);
-    const hub = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.11, 16), black); hub.rotation.x = Math.PI / 2; g.add(hub);
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2, side = i % 2 ? 1 : -1;
-      g.add(tube(V(0, 0, 0.035 * side), V(Math.cos(a) * 0.288, Math.sin(a) * 0.288, 0.004 * side), 0.0016, spokeM));
+    const Rt = 0.341, bead = 0.302, w = 0.0225;
+    // tyre: tan sidewalls + black tread crown
+    const side = [], crownP = [];
+    const cR = Rt - w * 1.02;
+    for (let i = 0; i <= 18; i++) { const a = lerp(-Math.PI / 2, Math.PI / 10, i / 18); side.push([cR + w * Math.sin(a), w * Math.cos(a)]); }
+    for (let i = 0; i <= 18; i++) { const a = lerp(Math.PI / 10, Math.PI - Math.PI / 10, i / 18); crownP.push([cR + w * Math.sin(a) + 0.0012 * Math.sin(Math.PI * i / 18), w * Math.cos(a)]); }
+    const sideL = side.map(([r, y]) => [r, y]), sideR = side.map(([r, y]) => [r, -y]).reverse();
+    g.add(lathe(sideL.slice().reverse(), tanM, 128)); g.add(lathe(sideR.slice().reverse(), tanM, 128));
+    g.add(lathe(crownP.slice().reverse(), rubber, 160));
+    // tread knobs
+    const knobG = new T.BoxGeometry(0.0075, 0.0034, 0.0062); const nK = 110;
+    const knobs = new T.InstancedMesh(knobG, rubber, nK * 4); const M4 = new T.Matrix4(), Q = new T.Quaternion(), Sc = V(1, 1, 1);
+    let k = 0;
+    for (let i = 0; i < nK; i++) for (const [zz, rr, off, tilt] of [[0.0075, Rt + 0.0012, 0, 0], [-0.0075, Rt + 0.0012, 0.5, 0], [0.0175, Rt - 0.0055, 0.25, 0.7], [-0.0175, Rt - 0.0055, 0.75, -0.7]]) {
+      const a = ((i + off) / nK) * TAU;
+      Q.setFromEuler(new T.Euler(tilt, 0, a + Math.PI / 2));
+      M4.compose(V(Math.cos(a) * rr, Math.sin(a) * rr, zz), Q, Sc); knobs.setMatrixAt(k++, M4);
     }
-    const rotor = new T.Mesh(new T.RingGeometry(0.045, 0.08, 40), new T.MeshStandardMaterial({ color: 0xbfc3cc, roughness: 0.3, metalness: 0.85, side: T.DoubleSide }));
-    rotor.position.z = -0.058; g.add(rotor);
-    const caliperHolder = new T.Mesh(new T.CircleGeometry(0.03, 20), dark); caliperHolder.position.z = -0.06; g.add(caliperHolder);
+    g.add(knobs);
+    // deep rim (24 mm), hookless bead seat
+    g.add(lathe([[0.278, 0.0], [0.279, 0.0085], [0.288, 0.0118], [0.302, 0.0122], [0.305, 0.0124], [0.305, 0.0], [0.305, -0.0124], [0.302, -0.0122], [0.288, -0.0118], [0.279, -0.0085], [0.278, 0]].reverse(), rimM, 160));
+    // hub
+    g.add(lathe([[0.006, -0.068], [0.017, -0.066], [0.017, -0.05], [0.028, -0.034], [0.028, -0.029], [0.016, -0.026], [0.015, 0.026], [0.028, 0.029], [0.028, 0.034], [0.017, 0.05], [0.017, 0.066], [0.006, 0.068]].reverse(), satin, 48));
+    // straight-pull spokes, 2-cross, 24
+    const spG = new T.CylinderGeometry(0.00105, 0.00105, 1, 6); spG.translate(0, 0.5, 0);
+    const spokes = new T.InstancedMesh(spG, steel, 24); const nipG = new T.CylinderGeometry(0.0019, 0.0019, 0.012, 8); nipG.translate(0, 0.5 * 0.012, 0);
+    const nips = new T.InstancedMesh(nipG, satin, 24);
+    for (let i = 0; i < 24; i++) {
+      const sideZ = i % 2 ? 1 : -1, lead = (i >> 1) % 2 ? 1 : -1, hA = (i / 24) * TAU;
+      const hub = V(Math.cos(hA) * 0.026, Math.sin(hA) * 0.026, 0.031 * sideZ), rA = hA + lead * (TAU / 12) * 1.1;
+      const rimP = V(Math.cos(rA) * 0.279, Math.sin(rA) * 0.279, 0.0035 * sideZ);
+      const d = new T.Vector3().subVectors(rimP, hub), len = d.length();
+      Q.setFromUnitVectors(V(0, 1, 0), d.clone().normalize());
+      M4.compose(hub, Q, V(1, len, 1)); spokes.setMatrixAt(i, M4);
+      M4.compose(rimP.clone().addScaledVector(d.normalize(), -0.006), Q, Sc); nips.setMatrixAt(i, M4);
+    }
+    g.add(spokes, nips);
+    // 160 mm rotor on the non-drive side
+    const rs = new T.Shape(); rs.absarc(0, 0, 0.08, 0, TAU, false);
+    const inner = new T.Path(); inner.absarc(0, 0, 0.0635, 0, TAU, true); rs.holes.push(inner);
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, h = new T.Path(); h.absarc(Math.cos(a) * 0.0718, Math.sin(a) * 0.0718, 0.0021, 0, TAU, true); rs.holes.push(h); }
+    const rotor = new T.Mesh(ext(rs, 0.0018), rotorM); rotor.position.z = -0.051; g.add(rotor);
+    const sp = new T.Shape(); sp.absarc(0, 0, 0.024, 0, TAU, false); const sh = new T.Path(); sh.absarc(0, 0, 0.011, 0, TAU, true); sp.holes.push(sh);
+    const spider = new T.Mesh(ext(sp, 0.004), darkAlu); spider.position.z = -0.051; g.add(spider);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, arm = new T.Mesh(sweep([V(Math.cos(a) * 0.02, Math.sin(a) * 0.02, -0.051), V(Math.cos(a + 0.25) * 0.045, Math.sin(a + 0.25) * 0.045, -0.051), V(Math.cos(a + 0.45) * 0.066, Math.sin(a + 0.45) * 0.066, -0.051)], () => [0.0045, 0.0012], { segs: 10, rad: 8, n: 4 }), darkAlu); g.add(arm); }
+    g.userData.spin = true;
     return g;
   }
-  const front = wheel(); front.position.copy(F); bike.add(front);
+  const front = wheel(false); front.position.copy(F); bike.add(front);
   let rear = null;
-  if (!indoor) { rear = wheel(); rear.position.copy(R); bike.add(rear); }
-  // cassette, rear derailleur, 2x crank
-  const cas = new T.Group(); cas.position.set(R.x, R.y, 0.045);
-  for (let i = 0; i < 12; i++) { const c = new T.Mesh(new T.CylinderGeometry(0.024 + i * 0.0045, 0.024 + i * 0.0045, 0.0022, 28), metal); c.rotation.x = Math.PI / 2; c.position.z = 0.026 - i * 0.0038; cas.add(c); }
-  bike.add(cas);
-  const rd = new T.Group(); rd.position.set(R.x + 0.005, R.y - 0.09, 0.075);
-  rd.add(tube(V(0, 0.07), V(0.01, -0.02), 0.012, black));
-  const pulley1 = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.008, 16), black); pulley1.rotation.x = Math.PI / 2; pulley1.position.set(0.01, -0.02, 0); rd.add(pulley1);
-  const pulley2 = pulley1.clone(); pulley2.position.set(0.035, -0.08, 0); rd.add(pulley2);
-  rd.add(tube(V(0.01, -0.02), V(0.035, -0.08), 0.01, black));
-  bike.add(rd);
-  const crank = new T.Group(); crank.position.set(BB.x, BB.y, 0);
-  const big = new T.Mesh(new T.TorusGeometry(0.105, 0.008, 8, 56), gloss); big.position.z = 0.074; crank.add(big);
-  const small = new T.Mesh(new T.TorusGeometry(0.076, 0.007, 8, 48), gloss); small.position.z = 0.066; crank.add(small);
-  const spider = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.012, 4), black); spider.rotation.x = Math.PI / 2; spider.position.z = 0.07; crank.add(spider);
-  for (const [z, sgn] of [[0.085, 1], [-0.085, -1]]) {
-    const arm = new T.Mesh(new T.BoxGeometry(0.024, 0.172, 0.016), black); arm.position.set(0, -0.086 * sgn, z); crank.add(arm);
-    const ped = new T.Mesh(new T.BoxGeometry(0.07, 0.014, 0.075), black); ped.position.set(0, -0.172 * sgn, z + 0.045 * Math.sign(z)); crank.add(ped);
+  if (!indoor) { rear = wheel(true); rear.position.copy(R); bike.add(rear); }
+  // calipers
+  for (const [P, ang] of [[F, 2.1], [R, 0.35]]) {
+    const c = add(new T.Mesh(ext(roundRect(0.058, 0.026, 0.01), 0.024, 0.003), satin));
+    c.position.set(P.x + Math.cos(ang) * 0.072, P.y + Math.sin(ang) * 0.072, -0.05); c.rotation.z = ang + Math.PI / 2;
   }
-  bike.add(crank);
-  const chainM = new T.MeshStandardMaterial({ color: 0x8a8d96, metalness: 0.8, roughness: 0.35 });
-  bike.add(tube(V(BB.x, BB.y + 0.105, 0.072), V(R.x, R.y + 0.045, 0.045), 0.004, chainM));
-  bike.add(tube(V(BB.x, BB.y - 0.105, 0.072), V(R.x + 0.04, R.y - 0.17, 0.07), 0.004, chainM));
 
-  let floorY = 0.0;
-  if (indoor) {
-    // generic direct-drive trainer: round flywheel housing, A-frame legs, wheel block, mat
-    floorY = -0.03;
-    const shell = new T.MeshStandardMaterial({ color: 0x1a1a1e, roughness: 0.5, metalness: 0.25 });
-    const cover = new T.MeshStandardMaterial({ color: 0x2c2d33, roughness: 0.3, metalness: 0.5 });
-    const tr = new T.Group(); tr.position.copy(R); bike.add(tr);
-    const body = new T.Mesh(new T.CylinderGeometry(0.075, 0.075, 0.12, 28), shell); body.rotation.x = Math.PI / 2; body.position.set(0, -0.02, 0); tr.add(body);
-    const fly = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, 0.05, 56), shell); fly.rotation.x = Math.PI / 2; fly.position.set(-0.04, -0.04, 0.105); tr.add(fly);
-    const lid = new T.Mesh(new T.CylinderGeometry(0.19, 0.19, 0.012, 56), cover); lid.rotation.x = Math.PI / 2; lid.position.set(-0.04, -0.04, 0.135); tr.add(lid);
-    const rim2 = new T.Mesh(new T.TorusGeometry(0.195, 0.008, 8, 64), shell); rim2.position.set(-0.04, -0.04, 0.132); tr.add(rim2);
-    const back = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.07, 36), shell); back.rotation.x = Math.PI / 2; back.position.set(-0.1, -0.13, -0.04); tr.add(back);
-    const groundY = -R.y + floorY + 0.012;
-    // legs: one forward, one back, each ending in a crossbar foot with round caps
-    for (const [x0, x1] of [[0.02, 0.27], [-0.05, -0.3]]) {
-      for (const z of [-0.04, 0.04]) tr.add(tube(V(x0, -0.08, z), V(x1, groundY + 0.028, z), 0.018, shell));
-      tr.add(tube(V(x1, groundY + 0.022, -0.27), V(x1, groundY + 0.022, 0.27), 0.022, shell));
-      for (const z of [-0.27, 0.27]) { const cap = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.03, 20), cover); cap.rotation.x = Math.PI / 2; cap.position.set(x1, groundY + 0.026, z); tr.add(cap); }
-    }
-    tr.add(tube(V(0, -0.02, -0.06), V(0, -0.02, 0.06), 0.012, metal)); // through axle
-    // front wheel block
-    const blk = new T.Mesh(new T.BoxGeometry(0.26, 0.05, 0.12), shell); blk.position.set(F.x, floorY + 0.025 + 0.012, 0); bike.add(blk);
-    // floor mat
-    const mat = new T.Mesh(new T.BoxGeometry(1.95, 0.012, 0.72), new T.MeshStandardMaterial({ color: 0x232327, roughness: 0.95 }));
-    mat.position.set(-0.02, floorY + 0.006, 0); bike.add(mat);
+  // ---- drivetrain: cassette, derailleur, chainset, chain, pedals
+  const COGS = [45, 39, 34, 30, 26, 23, 20, 17, 15, 13, 11, 10], pr = (n) => 0.0127 / (2 * Math.sin(Math.PI / n));
+  const cas = new T.Group(); cas.position.set(R.x, R.y, 0);
+  COGS.forEach((n, i) => { const m = new T.Mesh(ext(gearShape(n, pr(n), 0.0175, 0.0034), 0.0018, 0.0003, 1), cogM); m.position.z = 0.02 + i * 0.0039; cas.add(m); });
+  cas.add(cyl(0.019, 0.05, darkAlu)).position.z = 0.04;
+  bike.add(cas);
+  const chainZ = 0.02 + 7 * 0.0039; // on the 17 t cog
+  const crank = new T.Group(); crank.position.copy(BB);
+  const bigR = pr(46), smR = pr(30);
+  const big = new T.Mesh(ext(gearShape(46, bigR, bigR - 0.011), 0.0035, 0.0004, 1), darkAlu); big.position.z = chainZ; crank.add(big);
+  const sm = new T.Mesh(ext(gearShape(30, smR, smR - 0.009), 0.0032, 0.0004, 1), darkAlu); sm.position.z = chainZ - 0.0085; crank.add(sm);
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; crank.add(new T.Mesh(sweep([V(0, 0, chainZ + 0.004), V(Math.cos(a) * 0.05, Math.sin(a) * 0.05, chainZ + 0.004), V(Math.cos(a + 0.12) * (bigR - 0.008), Math.sin(a + 0.12) * (bigR - 0.008), chainZ + 0.002)], taper(0.009, 0.007, 0.004, 0.003), { segs: 12, rad: 10, n: 3 }), satin)); }
+  const armShape = () => { const s = new T.Shape(), L = 0.172; const pts = []; for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI; pts.push([Math.cos(a) * 0.021, Math.sin(a) * 0.021]); } for (let i = 0; i <= 16; i++) { const a = Math.PI + (i / 16) * Math.PI; pts.push([Math.cos(a) * 0.0125, -L + Math.sin(a) * 0.0125]); } s.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(([x, y]) => s.lineTo(x, y)); s.closePath(); return s; };
+  for (const z of [1, -1]) {
+    const arm = new T.Mesh(ext(armShape(), 0.012, 0.004, 3), carbon); arm.position.z = 0.075 * z; if (z < 0) arm.rotation.z = Math.PI; crank.add(arm);
+    const pedal = new T.Group(); pedal.position.set(0, z > 0 ? -0.172 : 0.172, 0.075 * z + 0.05 * z); crank.add(pedal);
+    const body = new T.Mesh(ext(roundRect(0.075, 0.016, 0.006), 0.07, 0.004), satin); pedal.add(body);
+    const spindle = cyl(0.0055, 0.06, steel); spindle.position.z = -0.03 * z; pedal.add(spindle);
   }
-  S.root.add(blob(2.3, 0.9, floorY + 0.0005));
+  crank.add(cyl(0.012, 0.16, steel));
+  bike.add(crank);
+  // rear derailleur
+  const jockey = V(R.x + 0.012, R.y - 0.072), tension = V(R.x + 0.006, R.y - 0.168);
+  const rd = new T.Group(); bike.add(rd);
+  rd.add(new T.Mesh(sweep([V(R.x + 0.004, R.y - 0.008, chainZ + 0.03), V(R.x - 0.026, R.y - 0.045, chainZ + 0.034), V(jockey.x - 0.01, jockey.y + 0.012, chainZ + 0.022)], taper(0.013, 0.011, 0.011, 0.009), { n: 2.8 }), satin));
+  for (const P of [jockey, tension]) { const p = new T.Mesh(ext(gearShape(12, pr(12), 0.004, 0.0028), 0.006), satin); p.position.set(P.x, P.y, chainZ); rd.add(p); }
+  const cageS = new T.Shape(); { const a = jockey, b = tension; cageS.absarc(a.x, a.y, 0.017, 0, Math.PI, false); cageS.lineTo(b.x - 0.022, b.y); cageS.absarc(b.x, b.y, 0.022, Math.PI, TAU, false); cageS.closePath(); }
+  const cagePlate = new T.Mesh(ext(cageS, 0.003, 0.001), carbon); cagePlate.position.z = chainZ + 0.008; rd.add(cagePlate);
+  // front derailleur
+  add(new T.Mesh(sweep([BB.clone().lerp(SC, 0.24).add(V(0.02, 0.0, chainZ - 0.012)), BB.clone().lerp(SC, 0.24).add(V(0.06, -0.012, chainZ + 0.01))], () => [0.012, 0.009], { segs: 6, n: 3 }), satin));
+  // chain path: ring top -> cog top, around the cog, S through the derailleur, back to the ring
+  const path = [];
+  const arc = (c, r, a0, a1, n) => { for (let i = 0; i <= n; i++) { const a = lerp(a0, a1, i / n); path.push(V(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, chainZ)); } };
+  const cogR = pr(17), pulR = pr(12);
+  arc(R, cogR, Math.PI / 2, Math.PI * 1.42, 14);
+  arc(jockey, pulR, Math.PI * 0.6, -Math.PI * 0.45, 12);
+  arc(tension, pulR, Math.PI * 0.62, Math.PI * 1.55, 12);
+  arc(BB, bigR, -Math.PI * 0.52, Math.PI * 0.5, 40);
+  path.push(path[0].clone());
+  const lens = [0]; for (let i = 1; i < path.length; i++) lens.push(lens[i - 1] + path[i].distanceTo(path[i - 1]));
+  const total = lens[lens.length - 1], pitch = 0.0127, nL = Math.floor(total / pitch);
+  const plateG = new T.BoxGeometry(pitch * 1.18, 0.0068, 0.0009), rollG = new T.CylinderGeometry(0.0034, 0.0034, 0.0068, 10); rollG.rotateX(Math.PI / 2);
+  const plates = new T.InstancedMesh(plateG, chainM, nL * 2), rollers = new T.InstancedMesh(rollG, chainM, nL);
+  const M4 = new T.Matrix4(), Q = new T.Quaternion();
+  let seg = 0;
+  for (let i = 0; i < nL; i++) {
+    const s = (i + 0.5) * (total / nL); while (seg < lens.length - 2 && lens[seg + 1] < s) seg++;
+    const a = path[seg], b = path[seg + 1], t = (s - lens[seg]) / (lens[seg + 1] - lens[seg] || 1);
+    const p = a.clone().lerp(b, t), d = new T.Vector3().subVectors(b, a).normalize();
+    Q.setFromAxisAngle(V(0, 0, 1), Math.atan2(d.y, d.x));
+    const outer = i % 2 ? 0.0046 : 0.0036;
+    M4.compose(V(p.x, p.y, chainZ + outer), Q, V(1, 1, 1)); plates.setMatrixAt(i * 2, M4);
+    M4.compose(V(p.x, p.y, chainZ - outer), Q, V(1, 1, 1)); plates.setMatrixAt(i * 2 + 1, M4);
+    M4.compose(p.clone().addScaledVector(d, -pitch * 0.5 * (total / nL) / pitch), Q, V(1, 1, 1)); rollers.setMatrixAt(i, M4);
+  }
+  bike.add(plates, rollers);
+
+  // ---- indoor trainer (generic direct drive) + mat + wheel block
+  let floorY = 0;
+  if (indoor) {
+    floorY = -0.03;
+    const shell = new T.MeshPhysicalMaterial({ color: 0x1b1b1e, roughness: 0.42, metalness: 0.1, clearcoat: 0.5, clearcoatRoughness: 0.35 });
+    const cover = new T.MeshPhysicalMaterial({ color: 0x25262b, roughness: 0.3, metalness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+    const tr = new T.Group(); tr.position.copy(R); bike.add(tr);
+    // flywheel housing (rounded edge) with a satin cover and two thin rings
+    const hz = 0.1;
+    const hp = [[0, -0.032], [0.18, -0.032], [0.196, -0.026], [0.203, -0.012], [0.203, 0.012], [0.196, 0.026], [0.18, 0.032], [0, 0.032]];
+    const house = lathe(hp.reverse(), shell, 96); house.position.set(-0.035, -0.04, hz); tr.add(house);
+    const lid = cyl(0.172, 0.004, cover, 96); lid.position.set(-0.035, -0.04, hz + 0.033); tr.add(lid);
+    for (const r of [0.12, 0.06]) { const ring = new T.Mesh(new T.TorusGeometry(r, 0.0018, 8, 96), shell); ring.position.set(-0.035, -0.04, hz + 0.036); tr.add(ring); }
+    const capC = cyl(0.03, 0.01, shell, 40); capC.position.set(-0.035, -0.04, hz + 0.038); tr.add(capC);
+    // body behind the cassette and the main spine
+    const body = cyl(0.05, 0.11, shell, 40); body.position.set(-0.01, -0.03, 0.012); tr.add(body);
+    tr.add(new T.Mesh(sweep([V(-0.01, -0.03, -0.045), V(-0.03, -0.14, -0.045), V(-0.02, -0.2, -0.04)], () => [0.035, 0.03], { n: 2.6 }), shell));
+    const groundY = -R.y + floorY + 0.012;
+    // legs: forward and back, feet are crossbars with rubber end caps
+    for (const [x1, zz] of [[0.3, 1], [-0.31, -1]]) {
+      tr.add(new T.Mesh(sweep([V(-0.02, -0.17, 0), V(x1 * 0.55, (groundY + 0.03) * 0.75, 0), V(x1, groundY + 0.03, 0)], taper(0.022, 0.018, 0.02, 0.017), { n: 2.4 }), shell));
+      tr.add(new T.Mesh(sweep([V(x1, groundY + 0.024, -0.29), V(x1, groundY + 0.024, 0.29)], () => [0.022, 0.022], { segs: 4, up: V(0, 1, 0) }), shell));
+      for (const z of [-0.3, 0.3]) { const cap = cyl(0.03, 0.034, rubber, 32); cap.position.set(x1, groundY + 0.026, z); tr.add(cap); }
+    }
+    tr.add(cyl(0.008, 0.17, steel));
+    // front wheel block with a curved cradle
+    const bs = new T.Shape(); bs.moveTo(-0.13, 0); bs.lineTo(0.13, 0); bs.lineTo(0.12, 0.05); bs.quadraticCurveTo(0.06, 0.054, 0.03, 0.03); bs.quadraticCurveTo(0, 0.016, -0.03, 0.03); bs.quadraticCurveTo(-0.06, 0.054, -0.12, 0.05); bs.closePath();
+    const blk = add(new T.Mesh(ext(bs, 0.11, 0.005, 3), shell)); blk.position.set(F.x, floorY + 0.012, 0);
+    // mat
+    const mg = ext(roundRect(1.95, 0.74, 0.03), 0.008, 0.002, 2); mg.rotateX(-Math.PI / 2);
+    const mat = add(new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0x2a2a2d, roughness: 0.96 }))); mat.position.set(-0.03, floorY + 0.006, 0); mat.receiveShadow = true;
+  }
+  // soft contact shadow + real shadow catcher
+  S.root.add(blob(2.2, 0.8, floorY + 0.0005));
+  const catcher = new T.Mesh(new T.PlaneGeometry(6, 6), new T.ShadowMaterial({ opacity: 0.16 }));
+  catcher.rotation.x = -Math.PI / 2; catcher.position.y = floorY + (indoor ? 0.0145 : 0.001); catcher.receiveShadow = true; S.root.add(catcher);
+  bike.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  S.fitShadow(floorY);
 
   function tick(t, reduce) {
     if (reduce) return;
-    const sp = indoor ? 1.6 : 0.9;
+    const sp = indoor ? 1.5 : 0.8;
     crank.rotation.z = -t * sp;
-    if (!indoor) front.rotation.z = -t * sp * 2.6;
-    if (rear) rear.rotation.z = -t * sp * 2.6;
-    cas.rotation.z = -t * sp * 2.6;
+    if (!indoor) front.rotation.z = -t * sp * 2.7;
+    if (rear) rear.rotation.z = -t * sp * 2.7;
+    cas.rotation.z = -t * sp * 2.7;
   }
   return S;
 }
