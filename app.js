@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.13-1";
+  const BUILD = "2026.12.14-1";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -351,12 +351,16 @@
     if (!quiet) status("Loading from intervals.icu…");
     const oldest = addDays(t, -120);
     try {
-      const [well, acts, ath, evs] = await Promise.all([
+      const [well, acts, ath, evs, pc] = await Promise.all([
         api(`/wellness?oldest=${oldest}&newest=${t}`),
-        api(`/activities?oldest=${addDays(t, -120)}&newest=${t}`),
+        api(`/activities?oldest=${addDays(t, -400)}&newest=${t}`),
         api(""),
-        api(`/events?oldest=${addDays(t, -90)}&newest=${addDays(t, 200)}`)
+        api(`/events?oldest=${addDays(t, -90)}&newest=${addDays(t, 200)}`),
+        api(`/power-curves?type=Ride&curves=1y,84d`).catch(() => null)
       ]);
+      S.athlete = ath ? { sportSettings: ath.sportSettings, icu_weight: ath.icu_weight, icu_resting_hr: ath.icu_resting_hr } : null;
+      S.curves = {};
+      for (const c of (pc && pc.list) || []) S.curves[c.id] = { secs: c.secs, watts: c.watts || c.values, activity_id: c.activity_id, powerModels: c.powerModels };
       S.events = evs || [];
       buildAvail();
       S.wellness = {};
@@ -367,7 +371,7 @@
       const runS = ((ath && ath.sportSettings) || []).find((x) => (x.types || []).includes("Run"));
       if (runS && runS.hr_zones && runS.hr_zones[1]) S.hrZ2 = runS.hr_zones[1];
       S.loaded = true;
-      try { localStorage.setItem(LS.cache, JSON.stringify({ at: Date.now(), wellness: S.wellness, activities: S.activities.slice(0, 80), ftp: S.ftpIntervals, events: S.events, hrZ2: S.hrZ2 })); } catch (e) { /* storage full: fine */ }
+      try { localStorage.setItem(LS.cache, JSON.stringify({ at: Date.now(), wellness: S.wellness, activities: S.activities.map(slimAct), ftp: S.ftpIntervals, events: S.events, hrZ2: S.hrZ2, athlete: S.athlete, curves: S.curves })); } catch (e) { /* storage full: fine */ }
       status("");
     } catch (e) {
       if (e.auth) { localStorage.removeItem(LS.key); showLogin("intervals.icu did not accept the key. Please paste it again."); return false; }
@@ -376,6 +380,9 @@
     }
     return true;
   }
+  // only the fields the page uses go into the offline copy
+  const KEEP = ["id", "start_date_local", "type", "name", "description", "moving_time", "elapsed_time", "distance", "trainer", "average_heartrate", "max_heartrate", "total_elevation_gain", "calories", "average_cadence", "icu_weighted_avg_watts", "icu_average_watts", "icu_training_load", "icu_intensity", "icu_rolling_ftp", "icu_ftp", "average_speed", "gear", "device_name", "kg_lifted", "icu_efficiency_factor", "external_id", "source"];
+  function slimAct(a) { const o = {}; for (const k of KEEP) if (a[k] != null) o[k] = k === "description" ? String(a[k]).slice(0, 4000) : a[k]; return o; }
   // intervals.icu can hold "NaN" for a cleared value: treat anything that isn't a real number as empty.
   function cleanWellness(w) {
     const out = {};
@@ -390,7 +397,7 @@
   function readCache() {
     try {
       const c = JSON.parse(localStorage.getItem(LS.cache) || "null");
-      if (c) { S.wellness = {}; for (const k in (c.wellness || {})) S.wellness[k] = cleanWellness(c.wellness[k]); S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.events = c.events || []; S.hrZ2 = c.hrZ2 || 159; buildAvail(); S.loaded = true; }
+      if (c) { S.wellness = {}; for (const k in (c.wellness || {})) S.wellness[k] = cleanWellness(c.wellness[k]); S.activities = c.activities || []; S.ftpIntervals = c.ftp || null; S.events = c.events || []; S.hrZ2 = c.hrZ2 || 159; S.athlete = c.athlete || null; S.curves = c.curves || {}; buildAvail(); S.loaded = true; }
       return c;
     } catch (e) { return null; }
   }
@@ -1096,7 +1103,7 @@
     $("tc-go").textContent = t.start ? "❚❚" : "▶"; $("tc-go").setAttribute("aria-label", t.start ? "Pause" : "Start");
     $("tc-state").textContent = t.start ? "running" : ms ? "paused" : "";
     clearInterval(timerTick);
-    if (t.start) timerTick = setInterval(() => { if (currentTab === "gym") renderTimer(); }, 1000);
+    if (t.start) timerTick = setInterval(() => { if (visible("tab-gym")) renderTimer(); }, 1000);
   }
   function timerToggle() { const t = timerState(); if (t.start) { t.acc += Date.now() - t.start; t.start = null; } else t.start = Date.now(); localStorage.setItem(TK, JSON.stringify(t)); renderTimer(); }
   function timerStop() {
@@ -1133,7 +1140,7 @@
     for (const b of $("rest-presets").children) b.classList.toggle("on", Number(b.dataset.s) === r.len);
     const pill = $("rest-pill");
     pill.textContent = running ? "Rest " + mmss(left) : "";
-    pill.classList.toggle("hidden", !running || currentTab !== "gym" || restCardVisible);
+    pill.classList.toggle("hidden", !running || !visible("tab-gym") || restCardVisible);
     clearInterval(restTick);
     if (running) restTick = setInterval(renderRest, 250);
   }
@@ -1629,7 +1636,7 @@
 
   let lastInsights = {};
   function renderTrends() {
-    if ($("tab-trends").classList.contains("hidden")) return;
+    if (!visible("tab-trends")) return;
     const I = lastInsights = insights();
     renderFocus(I);
     for (const k in I) renderFocusLine(k, I[k]);
@@ -1794,63 +1801,48 @@
   function showLogin(msg) {
     $("login").classList.remove("hidden");
     $("login-error").textContent = msg || "";
-    for (const t of document.querySelectorAll(".tab")) t.classList.add("hidden");
-    $("dock").classList.add("hidden");
+    document.body.classList.add("login-only");
     renderHeader();
-    $("page-title").textContent = "Coach"; $("phase").textContent = "Your training, sleep and recovery";
     status("");
   }
-  function hideLogin() { $("login").classList.add("hidden"); $("dock").classList.remove("hidden"); switchTab(currentTab, true); }
+  function hideLogin() { $("login").classList.add("hidden"); document.body.classList.remove("login-only"); switchTab(currentTab, true); }
 
-  const TITLES = { today: null, week: "Week", trends: "Trends", gym: "Gym", cycling: "Cycling" };
-  function greeting() { const h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
-  function renderHeader() {
-    $("top-date").textContent = fmtDate(today(), { day: "numeric", month: "short" });
-    $("page-title").textContent = TITLES[currentTab] || greeting();
-  }
-  let currentTab = "today";
+  function greeting() { const h = new Date().getHours(); return h < 11 ? "Guten Morgen" : h < 18 ? "Hallo" : "Guten Abend"; }
+  function renderHeader() { /* the header is drawn by os.js */ }
+  // Tab groups for the iPhone tab bar. On a Mac (from 1024 px) every section is shown on one page.
+  const GROUP = { today: "home", week: "plan", trends: "insights", cycling: "rad", gym: "gym" };
+  let currentTab = "home";
   const scrollPos = {};
+  const wide = () => window.matchMedia("(min-width: 1024px)").matches;
   function switchTab(name, force) {
+    name = GROUP[name] || name;
     if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     scrollPos[currentTab] = window.scrollY;
     currentTab = name;
     document.body.dataset.tab = name;
-    renderRest();
     for (const b of $("tabs").querySelectorAll("button")) { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
-    moveTabInd();
-    for (const t of document.querySelectorAll(".tab")) {
-      const on = t.id === "tab-" + name;
-      t.classList.toggle("hidden", !on);
-      if (on) { t.classList.remove("enter"); void t.offsetWidth; t.classList.add("enter"); }
+    for (const sec of document.querySelectorAll("section.sec")) {
+      const on = wide() || sec.dataset.group === name;
+      sec.classList.toggle("off", !on);
+      if (on && !wide()) { sec.classList.remove("enter"); void sec.offsetWidth; sec.classList.add("enter"); }
     }
     renderAll();
-    window.scrollTo(0, scrollPos[name] || 0);
+    renderRest();
+    if (!wide()) window.scrollTo(0, scrollPos[name] || 0);
   }
-  // sliding pill behind the active tab
-  function moveTabInd(instant) {
-    const b = $("tabs").querySelector("button.on"), ind = $("tab-ind"); if (!b || !ind) return;
-    if (instant) ind.classList.add("still");
-    ind.style.width = b.offsetWidth + "px";
-    ind.style.transform = `translateX(${b.offsetLeft - 5}px)`;
-    if (instant) { void ind.offsetWidth; ind.classList.remove("still"); }
-  }
+  const visible = (id) => { const n = $(id); return n && !n.closest("section.sec.off"); };
   function renderAll() {
     renderHeader();
     if (!S.loaded) return;
     renderToday();
-    if (currentTab === "week") renderWeek();
-    if (currentTab === "trends") renderTrends();
-    if (currentTab === "gym") renderGym();
-    if (currentTab === "cycling") renderCycling();
+    if (visible("tab-week")) renderWeek();
+    if (visible("tab-trends")) renderTrends();
+    if (visible("tab-gym")) renderGym();
+    if (visible("tab-cycling")) renderCycling();
+    if (window.OS) window.OS.render({ S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, targetFtp: P.planFtp });
   }
 
-  function applyTheme() {
-    const t = localStorage.getItem("coach.theme") || "auto";
-    document.documentElement.setAttribute("data-theme", t);
-    const dark = t === "dark" || (t === "auto" && !window.matchMedia("(prefers-color-scheme: light)").matches);
-    $("theme-color").setAttribute("content", dark ? "#000000" : "#ffffff");
-    for (const b of $("theme-seg").querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === t);
-  }
+  function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
   function openSheet(id) { $("scrim").classList.remove("hidden"); $(id).classList.remove("hidden"); }
   function closeSheets() { $("scrim").classList.add("hidden"); for (const sh of document.querySelectorAll(".sheet")) sh.classList.add("hidden"); }
 
@@ -1867,7 +1859,7 @@
       const v = (await r.json()).v;
       if (!v || v === BUILD) return;
       if (asked === v) return; // already tried this version on a fresh URL: don't loop
-      await Promise.all(["./", "index.html", "app.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
+      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
       freshLoad(v);
     } catch (e) { /* offline: keep running */ }
   }
@@ -1881,7 +1873,7 @@
     if (err || !/activity:read/.test(scope)) {
       $("strava-title").textContent = "Strava not connected";
       $("strava-msg").textContent = err ? "Strava sign-in was cancelled. Try again from Settings → Connect Strava." : "Please allow access to your activities on the Strava screen (keep the activity box ticked) and try again.";
-      for (const id of ["strava-code", "strava-copy", "strava-steps", "strava-gh"]) { const n = $(id); (n.closest("label") || n).classList.add("hidden"); }
+      for (const id of ["strava-code", "strava-copy", "strava-steps"]) { const n = $(id); (n.closest("label") || n).classList.add("hidden"); }
     } else {
       $("strava-msg").textContent = "Strava said yes. Copy this code and give it to the sync job once. It works only once and only for a few minutes, so do it now.";
       $("strava-code").value = code;
@@ -1969,9 +1961,8 @@
   $("close-info").addEventListener("click", closeSheets);
   document.addEventListener("click", (e) => { const b = e.target.closest(".info-btn"); if (b) openInfo(b.dataset.info); });
   $("scrim").addEventListener("click", closeSheets);
-  $("theme-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.theme", b.dataset.v); applyTheme(); if (currentTab === "trends") renderTrends(); });
-  window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
-  $("plus").addEventListener("click", () => openSheet("quick"));
+  $("plus").addEventListener("click", () => { closeSheets(); openSheet("quick"); });
+  $("bell").addEventListener("click", () => { $("bell-dot").classList.add("hidden"); openSheet("bell-sheet"); });
   $("q-close").addEventListener("click", closeSheets);
   $("q-checkin").addEventListener("click", () => { closeSheets(); openCheckin(); });
   document.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeSheets(); });
@@ -2030,9 +2021,7 @@
   $("av-save").addEventListener("click", saveAvail);
   $("week-prev").addEventListener("click", () => { S.weekOffset--; selDay = null; renderWeek(); });
   $("week-next").addEventListener("click", () => { S.weekOffset++; selDay = null; renderWeek(); });
-  let rz; window.addEventListener("resize", () => { moveTabInd(true); clearTimeout(rz); rz = setTimeout(() => { if (currentTab === "trends") renderTrends(); }, 200); });
-  requestAnimationFrame(() => moveTabInd(true));
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveTabInd(true));
+  let rz, wasWide = wide(); window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (wide() !== wasWide) { wasWide = wide(); switchTab(currentTab, true); } else if (visible("tab-trends")) renderTrends(); }, 200); });
   // Auto-refresh: a ride from Zwift lands in intervals.icu within a minute or two of saving it.
   // The page reloads data when you open it or come back to it (after 2 min), and every 3 min while it is open.
   let lastLoad = Date.now(), busy = false;
