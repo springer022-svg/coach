@@ -45,7 +45,7 @@ window.PLAN = {
   ],
 
   gym: {
-    A: { name: "Gym A · Push", day: "Monday", items: [
+    A: { name: "Gym A · Push", day: "Montag", items: [
       ["Incline chest press (machine)", "6–10", 77.5],
       ["Military press (barbell)", "6–10", 52.5],
       ["Chest press (machine)", "8–12", 75],
@@ -53,7 +53,7 @@ window.PLAN = {
       ["Overhead cable triceps extension", "8–12", 27],
       ["Cable triceps pushdown", "10–15", 12.5, 2]
     ] },
-    B: { name: "Gym B · Pull", day: "Wednesday", items: [
+    B: { name: "Gym B · Pull", day: "Mittwoch", items: [
       ["Lat pulldown", "6–10", 89],
       ["Seated cable row", "8–12", 68],
       ["Face pull", "10–15", 37.5],
@@ -61,7 +61,7 @@ window.PLAN = {
       ["EZ-bar curl", "6–10", 40],
       ["Incline hammer curl", "8–12", 18, 2]
     ] },
-    C: { name: "Gym C · Upper strength + core", day: "Sunday", items: [
+    C: { name: "Gym C · Upper strength + core", day: "Sonntag", items: [
       ["Bench press (barbell)", "4–6", 80],
       ["Weighted pull-up", "5–8", "+10"],
       ["Machine back row", "8–10", 87],
@@ -74,9 +74,9 @@ window.PLAN = {
   },
 
   nutrition: {
-    rest: { label: "Rest or gym-only day", kcal: "2,700–2,900", protein: 160, carbs: "250–320", fat: "70–80" },
-    ride: { label: "Interval or Zone 2 ride day", kcal: "3,300–3,600", protein: 160, carbs: "450–520", fat: "70–80" },
-    long: { label: "Long ride day (2.5 h+)", kcal: "4,300–5,000", protein: 160, carbs: "700–850", fat: "80–90" }
+    rest: { label: "Ruhe- oder Gym-Tag", kcal: "2,700–2,900", protein: 160, carbs: "250–320", fat: "70–80" },
+    ride: { label: "Intervall- oder Zone-2-Tag", kcal: "3,300–3,600", protein: 160, carbs: "450–520", fat: "70–80" },
+    long: { label: "Langer Radtag (2,5 h+)", kcal: "4,300–5,000", protein: 160, carbs: "700–850", fat: "80–90" }
   },
 
   // Recovery rules (from the plan). Normal RHR is taken from your own data.

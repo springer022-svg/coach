@@ -1059,7 +1059,7 @@
     const kv = [["Quelle", "intervals.icu, live im Browser"], ["Zeitraum", dS(first) + " " + first.slice(0, 4) + " bis " + dS(D.T) + " " + D.T.slice(0, 4)],
       ["Maximalpuls", D.maxHr ? D.maxHr + " · " + D.maxHrSrc : "–"], ["Ruhepuls", D.rest + " · " + D.restSrc], ["Schwellenpuls", D.lthr + " · " + D.lthrSrc],
       ["Gewicht", nf(D.weight, 1) + " kg"], ["Belastung", "Stunden × Pulsanteil² × 100; eine Stunde an der Schwelle = 100 Punkte"],
-      ["Ohne Puls", D.estimated + " Einheiten geschätzt (Kraft 0,55, Rad 0,65)"], ["Testwetter", "drinnen auf der Rolle, kein Wetter"], ["Strecke", "Zwift-Rampe, keine Höhenmeter"]];
+      ["Ohne Puls", D.estimated + (D.estimated === 1 ? " Einheit" : " Einheiten") + " geschätzt (Kraft 0,55, Rad 0,65)"], ["Testwetter", "drinnen auf der Rolle, kein Wetter"], ["Strecke", "Zwift-Rampe, keine Höhenmeter"]];
     box.append(el("dl", { class: "kv2" }, ...kv.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])));
   }
   let logSport = "Alle", logSort = { k: "day", dir: -1 }, logAll = false;

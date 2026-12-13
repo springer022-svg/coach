@@ -527,7 +527,7 @@ input[type=range] { width: 100%; accent-color: var(--u); margin: 6px 0 10px; }
   .tabbar5 button { flex: 1; border: 0; background: transparent; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: var(--ink-3); transition: background .25s, color .25s; }
   .tabbar5 button svg { width: 22px; height: 22px; }
   .tabbar5 button.on { color: var(--ut); background: var(--us); }
-  .glass-pill { bottom: calc(86px + env(safe-area-inset-bottom)); right: 12px; height: 26px; font-size: 11px; padding: 0 10px; }
+  .glass-pill { display: none; }
   .g-hello { font-size: 44px; margin-top: 16px; }
   .hero-3d { height: 340px; } .hero-bike { min-height: 340px; } .hero-3d.tall { height: 460px; }
   .rest-pill { bottom: calc(92px + env(safe-area-inset-bottom)); }
@@ -823,3 +823,13 @@ i.sw.c-hr { background: var(--ink-3); } i.sw.c-cad { background: var(--neu); } i
 a.linkbtn { display: grid; place-items: center; text-decoration: none; color: var(--ink); }
 .sync-line { margin: 0 0 8px; }
 @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, 1fr); } .stats.bests { grid-template-columns: repeat(3, 1fr); } .minis { gap: 14px; } #ride-list { grid-template-columns: 1fr; } }
+
+/* fixes: header with title + note directly, prediction value, zone table */
+.card-h:has(> h3 + p) { flex-wrap: wrap; flex-direction: column; gap: 2px; }
+.pred-v .num { white-space: nowrap; }
+#zones table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#zones td, #zones th { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+#zones td:last-child, #zones th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+
+.mb b { white-space: nowrap; }
+#zones td:nth-child(3) { white-space: nowrap; }
