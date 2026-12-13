@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.12-6";
+  const BUILD = "2026.12.13-1";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -179,7 +179,10 @@
   }
   /** Planned workouts in the intervals.icu calendar replace the generated session for that day. */
   function fromCalendar(d) {
-    const evs = (S.events || []).filter((e) => e.category === "WORKOUT" && (e.start_date_local || "").slice(0, 10) === d);
+    // workouts, plus a NOTE that names an FTP / ramp test (the test is often written as a note)
+    const isTestNote = (e) => e.category === "NOTE" && /ramp|ftp[ -]?test/i.test(e.name || "");
+    const evs = (S.events || []).filter((e) => (e.category === "WORKOUT" || isTestNote(e)) && (e.start_date_local || "").slice(0, 10) === d)
+      .map((e) => isTestNote(e) ? Object.assign({}, e, { type: e.type || "VirtualRide", moving_time: e.moving_time || 30 * 60 }) : e);
     if (!evs.length) return null;
     let ride = false, run = false, gym = null, test = false, hard = false, mins = 0, sets = 3;
     const lines = [];
