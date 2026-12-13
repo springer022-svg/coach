@@ -1,316 +1,442 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="auto">
+<!-- Training OS · Gebaut aus einem Prompt von felsr.com · Sport KI -->
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://intervals.icu https://api.github.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
+<meta name="author" content="felsr.com">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coach">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
-<meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#000000" id="theme-color">
+<meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#F2F1F6" id="theme-color">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="preload" href="fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=2026.12.12-6">
-<title>Coach</title>
+<link rel="stylesheet" href="style.css?v=2026.12.14-1">
+<title>Training OS · Coach</title>
 </head>
-<body data-tab="today">
-<header class="top" id="top">
-  <div class="top-row">
-    <div class="datechip">
-      <span class="datechip-k" id="top-k">Today</span>
-      <span class="datechip-v" id="top-date">&nbsp;</span>
+<body data-tab="home">
+<div class="app" id="app">
+  <!-- Sidebar (from 1024 px) -->
+  <aside class="side" id="side" aria-label="Navigation">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="6.5" cy="15.5" r="3.6"/><circle cx="17.5" cy="15.5" r="3.6"/><path d="M6.5 15.5 10 9h5l2.5 6.5M10 9l2.4 6.5H11M13.4 6.5h2.4"/></svg>
+        <i class="lime"></i>
+      </span>
+      <div class="brand-t"><b>Training OS</b><small>intervals.icu · 12 Monate</small></div>
+      <span class="ver">3</span>
     </div>
-    <div class="top-actions">
-      <button class="round" id="refresh" type="button" aria-label="Reload data">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button class="round" id="open-settings" type="button" aria-label="Settings">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
-      </button>
+    <button type="button" class="search" id="search-btn" aria-label="Suchen (⌘K)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <span>Suchen</span><kbd>⌘K</kbd>
+    </button>
+    <nav class="navcard" id="nav"></nav>
+    <div class="srccard">
+      <p class="src-h"><i class="pulse"></i>intervals.icu · live</p>
+      <p class="src-n" id="src-n">–</p>
+      <p class="src-m">analysiert von <b>Claude Opus 5.5</b></p>
     </div>
-  </div>
-  <h1 id="page-title">Coach</h1>
-  <p class="sub" id="phase">&nbsp;</p>
-</header>
+    <div class="me"><span class="ini" aria-hidden="true">M</span><div><b>Max</b><small id="me-sub">FTP –</small></div></div>
+  </aside>
 
-<main id="main">
-  <!-- Login -->
-  <section id="login" class="card hidden">
-    <h2>Connect intervals.icu</h2>
-    <p>Paste your intervals.icu API key. It is saved only in this browser on this device and is sent only to intervals.icu.</p>
-    <p class="muted small">Where to find it: intervals.icu → Settings → Developer Settings → API Key → View.</p>
-    <label class="field">API key
-      <input id="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste key here">
-    </label>
-    <button class="primary" id="key-save" type="button">Save and load my data</button>
-    <p class="error" id="login-error"></p>
-  </section>
-
-  <p class="status" id="status"></p>
-  <p class="status sync-line" id="sync-line" aria-live="polite"></p>
-
-  <!-- Today -->
-  <section id="tab-today" class="tab">
-    <div class="rings" id="rings"></div>
-
-    <div class="card verdict tap" id="verdict" role="button" tabindex="0" aria-label="Session details">
-      <div class="verdict-head">
-        <span class="badge" id="verdict-badge">…</span>
-        <span class="muted small" id="today-date"></span>
+  <div class="col">
+    <header class="bar" id="bar">
+      <div class="bar-l">
+        <button type="button" class="ibtn m-only" id="search-m" aria-label="Suchen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        </button>
+        <div class="bar-t"><h1 id="bar-title">Übersicht</h1><span id="bar-date">&nbsp;</span></div>
       </div>
-      <h2 id="session-title">Loading…</h2>
-      <div class="chips" id="session-chips"></div>
-      <p class="swap-mini hidden" id="swap-mini"></p>
-      <span class="more" aria-hidden="true">Details</span>
-    </div>
-
-    <button type="button" class="card last-act hidden" id="last-act"></button>
-
-    <h3 class="section">Health monitor</h3>
-    <div class="monitor" id="monitor"></div>
-
-    <h3 class="section">Fitness</h3>
-    <div class="tiles" id="tiles"></div>
-
-    <div class="minis">
-      <button type="button" class="card mini" id="mini-checkin"></button>
-      <button type="button" class="card mini" id="mini-sleep"></button>
-    </div>
-    <button type="button" class="card mini wide" id="mini-fuel"></button>
-  </section>
-
-  <!-- Week -->
-  <section id="tab-week" class="tab hidden">
-    <div class="week-nav">
-      <button type="button" class="round sm" id="week-prev" aria-label="Previous week">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="week-label" id="week-label"></div>
-      <button type="button" class="round sm" id="week-next" aria-label="Next week">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-    </div>
-    <div class="strip" id="strip" role="tablist" aria-label="Days"></div>
-    <div id="day-detail"></div>
-    <div class="card week-sum" id="week-sum"></div>
-
-    <h3 class="section" id="avail-h">Time off and limits</h3>
-    <div class="card" id="avail">
-      <p class="muted small first">Can't ride for a while? Add it here. The page swaps the rides for runs or gym cardio on those days and moves the next weeks back if a week is lost. It's saved as a Holiday entry in your intervals.icu calendar.</p>
-      <div id="avail-list"></div>
-      <details id="avail-add">
-        <summary>Add time off or a limit</summary>
-        <label class="field">First day <input type="date" id="av-from"></label>
-        <label class="field">Last day <input type="date" id="av-to"></label>
-        <p class="muted small">What can you do on those days?</p>
-        <div class="seg col" id="av-mode">
-          <button type="button" data-v="nobike" class="on">No bike · gym and runs OK</button>
-          <button type="button" data-v="gymonly">Gym only</button>
-          <button type="button" data-v="none">No training at all</button>
+      <div class="bar-r">
+        <div class="segc d-only" id="range-seg" role="radiogroup" aria-label="Zeitraum">
+          <i class="knob" aria-hidden="true"></i>
+          <button type="button" data-v="90" role="radio">3M</button><button type="button" data-v="180" role="radio">6M</button><button type="button" data-v="365" role="radio" class="on">12M</button>
         </div>
-        <button class="primary" id="av-save" type="button">Save</button>
-        <p class="error" id="av-err"></p>
-      </details>
-    </div>
-
-    <h3 class="section">Recent activities</h3>
-    <div class="card"><div id="recent"></div></div>
-  </section>
-
-  <!-- Trends -->
-  <section id="tab-trends" class="tab hidden">
-    <div class="card" id="focus-card">
-      <div class="ch-head"><h2>Focus now</h2><button type="button" class="info-btn" data-info="focus" aria-label="How does focus now work?">i</button></div>
-      <div id="focus-list"></div>
-    </div>
-    <div class="seg range" id="range">
-      <button type="button" data-v="14">2 weeks</button>
-      <button type="button" data-v="42" class="on">6 weeks</button>
-      <button type="button" data-v="90">3 months</button>
-    </div>
-    <div class="card chart-card" id="cc-fitness">
-      <div class="ch-head"><h2>Fitness and fatigue</h2><button type="button" class="info-btn" data-info="fitness" aria-label="What is fitness and fatigue?">i</button></div>
-      <div class="chart" id="ch-fitness"></div>
-      <div class="focus" id="fx-fitness"></div>
-    </div>
-    <div class="card chart-card" id="cc-form">
-      <div class="ch-head"><h2>Form</h2><button type="button" class="info-btn" data-info="form" aria-label="What is form?">i</button></div>
-      <div class="chart" id="ch-form"></div>
-      <div class="focus" id="fx-form"></div>
-    </div>
-    <div class="card chart-card" id="cc-readiness">
-      <div class="ch-head"><h2>Readiness</h2><button type="button" class="info-btn" data-info="readiness" aria-label="What is readiness?">i</button></div>
-      <div class="chart" id="ch-readiness"></div>
-      <div class="focus" id="fx-readiness"></div>
-    </div>
-    <div class="card chart-card" id="cc-hrv">
-      <div class="ch-head"><h2>HRV <small>ms</small></h2><button type="button" class="info-btn" data-info="hrv" aria-label="What is hrv?">i</button></div>
-      <div class="chart" id="ch-hrv"></div>
-      <div class="focus" id="fx-hrv"></div>
-    </div>
-    <div class="card chart-card" id="cc-rhr">
-      <div class="ch-head"><h2>Resting heart rate <small>bpm</small></h2><button type="button" class="info-btn" data-info="rhr" aria-label="What is resting heart rate?">i</button></div>
-      <div class="chart" id="ch-rhr"></div>
-      <div class="focus" id="fx-rhr"></div>
-    </div>
-    <div class="card chart-card" id="cc-sleep">
-      <div class="ch-head"><h2>Sleep <small>hours</small></h2><button type="button" class="info-btn" data-info="sleep" aria-label="What is sleep?">i</button></div>
-      <div class="chart" id="ch-sleep"></div>
-      <div class="focus" id="fx-sleep"></div>
-    </div>
-    <div class="card chart-card" id="cc-sleepscore">
-      <div class="ch-head"><h2>Sleep score</h2><button type="button" class="info-btn" data-info="sleepscore" aria-label="What is sleep score?">i</button></div>
-      <div class="chart" id="ch-sleepscore"></div>
-      <div class="focus" id="fx-sleepscore"></div>
-    </div>
-  </section>
-
-  <!-- Gym -->
-  <section id="tab-gym" class="tab hidden">
-    <div class="hero hero-gym">
-      <div class="hero-txt">
-        <p class="hero-k" id="gym-when">Today</p>
-        <h2 class="hero-title" id="gym-title">Gym</h2>
-        <div class="chips" id="gym-targets"></div>
+        <button type="button" class="ibtn" id="bell" aria-label="Mitteilungen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>
+          <i class="red-dot hidden" id="bell-dot"></i>
+        </button>
+        <button type="button" class="ibtn" id="open-settings" aria-label="Einstellungen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>
+        </button>
+        <button type="button" class="share-btn" id="share-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M8 7.5l4-4 4 4M6 11.5v7a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-7"/></svg><span>Teilen</span>
+        </button>
       </div>
-      <div class="hero-3d tall" id="athlete3d"></div>
-    </div>
-    <div class="card timer-card" id="gym-timer">
-      <div class="tc-top"><span class="mini-k" id="tc-name">Session</span><span class="mini-k" id="tc-state"></span></div>
-      <div class="tc-row"><span class="tc-time" id="tc-time">00:00:00</span>
-        <span class="tc-btns"><button type="button" class="tc-btn go" id="tc-go" aria-label="Start">▶</button><button type="button" class="tc-btn stop" id="tc-stop" aria-label="Stop and reset">■</button></span></div>
-      <div class="tc-stats" id="tc-stats"></div>
-    </div>
-    <div class="card rest-card" id="rest-card">
-      <div class="tc-top"><span class="mini-k">Rest between sets</span><span class="mini-k" id="rest-state"></span></div>
-      <div class="tc-row"><span class="tc-time" id="rest-time">1:30</span>
-        <span class="tc-btns"><button type="button" class="tc-btn plus" id="rest-plus" aria-label="Add 15 seconds">+15</button><button type="button" class="tc-btn go" id="rest-go" aria-label="Start rest">▶</button></span></div>
-      <div class="rest-presets" id="rest-presets">
-        <button type="button" data-s="60">1:00</button><button type="button" data-s="90">1:30</button><button type="button" data-s="120">2:00</button><button type="button" data-s="180">3:00</button>
-      </div>
-      <div class="rest-bar"><i id="rest-bar"></i></div>
-    </div>
-    <div class="card"><div class="ch-head"><h2>Activity</h2><span class="mini-k">gym volume per week</span></div><div class="chart" id="gym-chart"></div></div>
-    <div class="card"><div class="ch-head"><h2>Muscles trained</h2><span class="mini-k">last 4 weeks</span></div><div id="gym-muscles"></div></div>
-    <div class="card"><div class="ch-head"><h2>How to progress</h2><button type="button" class="info-btn" data-info="gym" aria-label="How to progress">i</button></div><p class="muted small">Top of the rep range on all sets → add weight next time.</p></div>
-    <h3 class="section">Recent sessions</h3>
-    <div class="card list-card" id="gym-recent"></div>
-    <h3 class="section">Your program</h3>
-    <div id="gym-list"></div>
-  </section>
+    </header>
 
-  <!-- Guide -->
-  <section id="tab-cycling" class="tab hidden">
-    <div class="hero hero-bike">
-      <div class="km-box" id="bike-km"><span>On the bike</span><b class="v-blue">–</b><small></small></div>
-      <div class="hero-3d" id="bike3d"></div>
-      <div class="seg hero-seg" id="bike-mode">
-        <button type="button" data-v="indoor">Indoor</button>
-        <button type="button" data-v="outdoor">Outdoor</button>
-      </div>
-    </div>
-    <div class="tiles" id="cyc-tiles"></div>
-    <h3 class="section">Rides</h3>
-    <div id="ride-list"></div>
-    <div class="card"><div class="ch-head"><h2>Bike zones</h2></div><p class="muted small" id="ftp-note"></p><div id="zones"></div></div>
-    <button type="button" class="sheet-btn" id="open-guide">Plan guide: rules, roadmap, nutrition</button>
-  </section>
-</main>
+    <button type="button" class="island" id="island" aria-label="Insights">
+      <span class="orb sm" aria-hidden="true"></span>
+      <span class="isl-s" id="isl-s">Insights</span>
+      <span class="isl-l"><small>Claude Opus 5.5 · neuer Befund</small><b id="isl-b"></b></span>
+      <span class="isl-go">Ansehen</span>
+      <i class="lime" aria-hidden="true"></i>
+    </button>
 
-<!-- Bottom navigation -->
-<button type="button" class="rest-pill hidden" id="rest-pill" aria-label="Rest timer"></button>
-<nav class="dock" id="dock" aria-label="Sections">
-  <div class="tabbar" id="tabs" role="tablist">
-    <span class="tab-ind" id="tab-ind" aria-hidden="true"></span>
-    <button type="button" data-tab="today" class="on" aria-label="Today">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill="currentColor"/></svg>
-      <span>Today</span>
-    </button>
-    <button type="button" data-tab="week" aria-label="Week">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="7" y="13" width="3" height="3" rx=".8" fill="currentColor"/></svg>
-      <span>Week</span>
-    </button>
-    <button type="button" data-tab="trends" aria-label="Trends">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5.5-6 4 4L21 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Trends</span>
-    </button>
-    <button type="button" data-tab="gym" aria-label="Gym">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-      <span>Gym</span>
-    </button>
-    <button type="button" data-tab="cycling" aria-label="Cycling">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 16l4-7h5l3 7M10 9l3 7h-1M13 6h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Cycling</span>
-    </button>
+    <main id="main" class="content">
+      <section id="login" class="card login hidden">
+        <h2>intervals.icu verbinden</h2>
+        <p>Füge deinen intervals.icu API-Schlüssel ein. Er bleibt nur in diesem Browser auf diesem Gerät und geht nur an intervals.icu.</p>
+        <p class="muted small">Wo du ihn findest: intervals.icu → Settings → Developer Settings → API Key → View.</p>
+        <label class="field">API-Schlüssel
+          <input id="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Schlüssel hier einfügen">
+        </label>
+        <button class="primary" id="key-save" type="button">Speichern und Daten laden</button>
+        <p class="error" id="login-error"></p>
+      </section>
+      <p class="status" id="status"></p>
+
+      <div class="segc m-range m-only" id="range-seg-m" role="radiogroup" aria-label="Zeitraum">
+        <i class="knob" aria-hidden="true"></i>
+        <button type="button" data-v="90" role="radio">3M</button><button type="button" data-v="180" role="radio">6M</button><button type="button" data-v="365" role="radio" class="on">12M</button>
+      </div>
+
+      <!-- 1 Übersicht -->
+      <section class="sec" id="s-overview" data-group="home" data-title="Übersicht">
+        <div class="grid">
+          <div class="greet span-4" id="greet"></div>
+          <div class="card yearcard span-5" id="yearcard"></div>
+          <div class="span-3 stack2">
+            <div class="card small-card" id="formcard"></div>
+            <div class="card small-card" id="testcard"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Heute -->
+      <section class="sec" id="s-today" data-group="home" data-title="Heute">
+        <div class="sec-h"><h2>Heute</h2><p id="phase">&nbsp;</p></div>
+        <div class="grid" id="tab-today">
+          <div class="span-7 vstack">
+            <div class="card verdict tap" id="verdict" role="button" tabindex="0" aria-label="Details zur Einheit">
+              <div class="verdict-head">
+                <span class="badge" id="verdict-badge">…</span>
+                <span class="muted small" id="today-date"></span>
+              </div>
+              <h2 id="session-title">Lädt…</h2>
+              <div class="chips" id="session-chips"></div>
+              <p class="swap-mini hidden" id="swap-mini"></p>
+              <span class="more" aria-hidden="true">Details</span>
+            </div>
+            <button type="button" class="card last-act hidden" id="last-act"></button>
+            <div class="minis">
+              <button type="button" class="card mini" id="mini-checkin"></button>
+              <button type="button" class="card mini" id="mini-sleep"></button>
+            </div>
+            <button type="button" class="card mini wide" id="mini-fuel"></button>
+          </div>
+          <div class="span-5 vstack">
+            <div class="card"><div class="card-h"><h3>Erholung heute</h3><p>Morgenwerte gegen deinen Normalbereich</p></div><div class="rings" id="rings"></div><div class="monitor" id="monitor"></div></div>
+            <div class="tiles hidden" id="tiles"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2 Insights -->
+      <section class="sec" id="s-insights" data-group="insights" data-title="Insights">
+        <div class="sec-h"><h2>Insights</h2><p>Was in deinen Daten am deutlichsten steht</p></div>
+        <div class="grid">
+          <div class="card reveal-card span-12" id="befund"></div>
+          <div class="span-12 ins-grid" id="ins-grid"></div>
+        </div>
+      </section>
+
+      <!-- 3 Form und Belastung -->
+      <section class="sec" id="s-form" data-group="insights" data-title="Form und Belastung">
+        <div class="sec-h"><h2>Form und Belastung</h2><p>Fitness 42 Tage, Ermüdung 7 Tage, aus Puls und Dauer</p></div>
+        <div class="grid">
+          <div class="card span-8" id="fitcard"></div>
+          <div class="card span-4" id="acwrcard"></div>
+        </div>
+      </section>
+
+      <!-- Erholung -->
+      <section class="sec" id="s-recovery" data-group="insights" data-title="Erholung">
+        <div class="sec-h"><h2>Erholung</h2><p>Schlaf, HRV und Ruhepuls aus Google Health</p></div>
+        <div class="grid" id="tab-trends">
+          <div class="card span-12" id="focus-card">
+            <div class="ch-head"><h3>Fokus jetzt</h3><button type="button" class="info-btn" data-info="focus" aria-label="Wie funktioniert Fokus jetzt?">i</button></div>
+            <div id="focus-list"></div>
+            <div class="seg range" id="range">
+              <button type="button" data-v="14">2 Wochen</button>
+              <button type="button" data-v="42" class="on">6 Wochen</button>
+              <button type="button" data-v="90">3 Monate</button>
+            </div>
+          </div>
+          <div class="hidden"><div id="ch-fitness"></div><div id="fx-fitness"></div><div id="ch-form"></div><div id="fx-form"></div></div>
+          <div class="card chart-card span-6" id="cc-readiness">
+            <div class="ch-head"><h3>Readiness</h3><button type="button" class="info-btn" data-info="readiness" aria-label="Was ist Readiness?">i</button></div>
+            <div class="chart" id="ch-readiness"></div><div class="focus" id="fx-readiness"></div>
+          </div>
+          <div class="card chart-card span-6" id="cc-hrv">
+            <div class="ch-head"><h3>HRV <small>ms</small></h3><button type="button" class="info-btn" data-info="hrv" aria-label="Was ist HRV?">i</button></div>
+            <div class="chart" id="ch-hrv"></div><div class="focus" id="fx-hrv"></div>
+          </div>
+          <div class="card chart-card span-6" id="cc-rhr">
+            <div class="ch-head"><h3>Ruhepuls <small>bpm</small></h3><button type="button" class="info-btn" data-info="rhr" aria-label="Was ist der Ruhepuls?">i</button></div>
+            <div class="chart" id="ch-rhr"></div><div class="focus" id="fx-rhr"></div>
+          </div>
+          <div class="card chart-card span-6" id="cc-sleep">
+            <div class="ch-head"><h3>Schlaf <small>Stunden</small></h3><button type="button" class="info-btn" data-info="sleep" aria-label="Was zählt beim Schlaf?">i</button></div>
+            <div class="chart" id="ch-sleep"></div><div class="focus" id="fx-sleep"></div>
+          </div>
+          <div class="card chart-card span-12" id="cc-sleepscore">
+            <div class="ch-head"><h3>Schlafwert</h3><button type="button" class="info-btn" data-info="sleepscore" aria-label="Was ist der Schlafwert?">i</button></div>
+            <div class="chart" id="ch-sleepscore"></div><div class="focus" id="fx-sleepscore"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 Leistung -->
+      <section class="sec" id="s-leistung" data-group="rad" data-title="Leistung">
+        <div class="sec-h"><h2>Leistung</h2><p id="leistung-sub">Watt, W/kg und dein nächster Test</p></div>
+        <div class="grid">
+          <div class="card span-12 raceday" id="raceday"></div>
+          <div class="card span-5" id="predcard"></div>
+          <div class="card span-7" id="spdcard"></div>
+        </div>
+      </section>
+
+      <!-- Dein Rad (3D) -->
+      <section class="sec" id="s-bike" data-group="rad" data-title="Dein Rad">
+        <div class="sec-h"><h2>Dein Rad</h2><p>Drehen mit dem Finger · auf der Rolle oder draußen</p></div>
+        <div class="grid" id="tab-cycling">
+          <div class="card span-8 hero hero-bike">
+            <div class="km-box" id="bike-km"><span>Auf dem Rad</span><b>–</b><small></small></div>
+            <div class="hero-3d" id="bike3d"></div>
+            <div class="segc hero-seg" id="bike-mode" role="radiogroup" aria-label="Rad-Ansicht">
+              <i class="knob" aria-hidden="true"></i>
+              <button type="button" data-v="indoor">Auf der Rolle</button>
+              <button type="button" data-v="outdoor">Draußen</button>
+            </div>
+          </div>
+          <div class="span-4 vstack">
+            <div class="tiles" id="cyc-tiles"></div>
+            <div class="card"><div class="card-h"><h3>Rad-Zonen</h3><p id="ftp-note"></p></div><div id="zones"></div></div>
+            <button type="button" class="sheet-btn" id="open-guide">Plan-Leitfaden: Regeln, Fahrplan, Ernährung</button>
+          </div>
+          <div class="card span-12 list-card"><div class="card-h"><h3>Fahrten</h3><p>Tippen für Details, Leistung und Puls</p></div><div id="ride-list"></div></div>
+        </div>
+      </section>
+
+      <!-- 5 Umfang und Konstanz -->
+      <section class="sec" id="s-umfang" data-group="rad" data-title="Umfang und Konstanz">
+        <div class="sec-h"><h2>Umfang und Konstanz</h2><p>Stunden auf dem Rad je Woche</p></div>
+        <div class="grid">
+          <div class="card span-8" id="weekcard"></div>
+          <div class="card span-4" id="ringcard"></div>
+          <div class="card span-12" id="calcard"></div>
+        </div>
+      </section>
+
+      <!-- 6 Intensität und Gewohnheit -->
+      <section class="sec" id="s-intens" data-group="insights" data-title="Intensität und Gewohnheit">
+        <div class="sec-h"><h2>Intensität und Gewohnheit</h2><p>Wie hart und wann du fährst</p></div>
+        <div class="grid">
+          <div class="card span-5" id="intcard"></div>
+          <div class="card span-7" id="habitcard"></div>
+        </div>
+      </section>
+
+      <!-- 7 Rekorde -->
+      <section class="sec" id="s-rekorde" data-group="rad" data-title="Rekorde">
+        <div class="sec-h"><h2>Rekorde</h2><p>Deine Bestwerte der letzten zwölf Monate</p></div>
+        <div class="grid">
+          <div class="card span-8" id="reccard"></div>
+          <div class="card span-4" id="numcard"></div>
+        </div>
+      </section>
+
+      <!-- 8 Plan und Coach -->
+      <section class="sec" id="s-plan" data-group="plan" data-title="Plan und Coach">
+        <div class="sec-h"><h2>Plan und Coach</h2><p>Deine Woche, und was ich daran ändern würde</p></div>
+        <div class="grid">
+          <div class="card span-7" id="plancard"></div>
+          <div class="card span-5" id="askcard"></div>
+        </div>
+        <div class="grid mt" id="tab-week">
+          <div class="card span-7">
+            <div class="week-nav">
+              <button type="button" class="ibtn" id="week-prev" aria-label="Vorige Woche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <div class="week-label" id="week-label"></div>
+              <button type="button" class="ibtn" id="week-next" aria-label="Nächste Woche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+            <div class="strip" id="strip" role="tablist" aria-label="Tage"></div>
+            <div id="day-detail"></div>
+            <div class="week-sum" id="week-sum"></div>
+          </div>
+          <div class="span-5 vstack">
+            <div class="card" id="avail">
+              <div class="card-h" id="avail-h"><h3>Auszeit und Grenzen</h3><p>Wird als Holiday-Eintrag in intervals.icu gespeichert</p></div>
+              <p class="muted small first">Kannst du eine Weile nicht fahren? Trag es hier ein. Die Seite tauscht die Fahrten an diesen Tagen gegen Laufen oder Gym und schiebt die nächsten Wochen nach hinten, wenn eine Woche ausfällt.</p>
+              <div id="avail-list"></div>
+              <details id="avail-add">
+                <summary>Auszeit oder Grenze hinzufügen</summary>
+                <label class="field">Erster Tag <input type="date" id="av-from"></label>
+                <label class="field">Letzter Tag <input type="date" id="av-to"></label>
+                <p class="muted small">Was geht an diesen Tagen?</p>
+                <div class="seg col" id="av-mode">
+                  <button type="button" data-v="nobike" class="on">Kein Rad · Gym und Laufen OK</button>
+                  <button type="button" data-v="gymonly">Nur Gym</button>
+                  <button type="button" data-v="none">Gar kein Training</button>
+                </div>
+                <button class="primary" id="av-save" type="button">Speichern</button>
+                <p class="error" id="av-err"></p>
+              </details>
+            </div>
+            <div class="card list-card"><div class="card-h"><h3>Letzte Einheiten</h3></div><div id="recent"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gym -->
+      <section class="sec" id="s-gym" data-group="gym" data-title="Gym">
+        <div class="sec-h"><h2>Gym</h2><p>Oberkörper · Bevel-Sätze über Strava</p></div>
+        <div class="grid" id="tab-gym">
+          <div class="card span-7 hero hero-gym">
+            <div class="hero-txt">
+              <p class="hero-k" id="gym-when">Heute</p>
+              <h3 class="hero-title" id="gym-title">Gym</h3>
+              <div class="chips" id="gym-targets"></div>
+            </div>
+            <div class="hero-3d tall" id="athlete3d"></div>
+          </div>
+          <div class="span-5 vstack">
+            <div class="card timer-card" id="gym-timer">
+              <div class="tc-top"><span class="mini-k" id="tc-name">Einheit</span><span class="mini-k" id="tc-state"></span></div>
+              <div class="tc-row"><span class="tc-time" id="tc-time">00:00:00</span>
+                <span class="tc-btns"><button type="button" class="tc-btn go" id="tc-go" aria-label="Start">▶</button><button type="button" class="tc-btn stop" id="tc-stop" aria-label="Stopp und zurücksetzen">■</button></span></div>
+              <div class="tc-stats" id="tc-stats"></div>
+            </div>
+            <div class="card rest-card" id="rest-card">
+              <div class="tc-top"><span class="mini-k">Pause zwischen Sätzen</span><span class="mini-k" id="rest-state"></span></div>
+              <div class="tc-row"><span class="tc-time" id="rest-time">1:30</span>
+                <span class="tc-btns"><button type="button" class="tc-btn plus" id="rest-plus" aria-label="15 Sekunden mehr">+15</button><button type="button" class="tc-btn go" id="rest-go" aria-label="Pause starten">▶</button></span></div>
+              <div class="rest-presets" id="rest-presets">
+                <button type="button" data-s="60">1:00</button><button type="button" data-s="90">1:30</button><button type="button" data-s="120">2:00</button><button type="button" data-s="180">3:00</button>
+              </div>
+              <div class="rest-bar"><i id="rest-bar"></i></div>
+            </div>
+            <div class="card"><div class="card-h"><h3>Volumen</h3><p>Tonnen je Woche</p></div><div class="chart" id="gym-chart"></div></div>
+          </div>
+          <div class="card span-5"><div class="card-h"><h3>Trainierte Muskeln</h3><p>letzte 4 Wochen</p></div><div id="gym-muscles"></div>
+            <div class="ch-head mt"><p class="muted small">Alle Sätze am oberen Ende der Wiederholungen → nächstes Mal mehr Gewicht.</p><button type="button" class="info-btn" data-info="gym" aria-label="So steigerst du dich">i</button></div></div>
+          <div class="card span-7 list-card"><div class="card-h"><h3>Letzte Einheiten</h3></div><div id="gym-recent"></div></div>
+          <div class="span-12"><div class="card-h pad"><h3>Dein Programm</h3><p>Gewicht antippen zum Ändern · Griff ziehen zum Umsortieren</p></div><div id="gym-list" class="gym-list"></div></div>
+        </div>
+      </section>
+
+      <!-- 9 Material und Daten -->
+      <section class="sec" id="s-material" data-group="rad" data-title="Material und Daten">
+        <div class="sec-h"><h2>Material und Daten</h2><p>Rad, Sportarten, Annahmen und jede Einheit</p></div>
+        <div class="grid">
+          <div class="card span-4" id="gearcard"></div>
+          <div class="card span-4" id="sportcard"></div>
+          <div class="card span-4" id="datacard"></div>
+          <div class="card span-12" id="logcard"></div>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <p>Training OS 3 · analysiert von Claude Opus 5.5 · <span id="foot-date"></span></p>
+        <p class="muted">Deine Trainingsdaten kommen direkt von intervals.icu in diesen Browser und werden nirgendwo sonst gespeichert. Der Schlüssel bleibt auf diesem Gerät.</p>
+        <p class="foot-r">Gebaut aus einem Prompt von felsr.com · Sport KI</p>
+        <p class="muted small">Version <span id="app-version"></span></p>
+      </footer>
+    </main>
   </div>
-  <button type="button" class="plus" id="plus" aria-label="Quick actions">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-  </button>
+</div>
+
+<!-- Tab bar (below 1024 px) -->
+<nav class="tabbar5" id="tabs" role="tablist" aria-label="Bereiche">
+  <button type="button" data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Übersicht</span></button>
+  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M12 3.5c.5 3.8 2.7 6 6.5 6.5-3.8.5-6 2.7-6.5 6.5-.5-3.8-2.7-6-6.5-6.5 3.8-.5 6-2.7 6.5-6.5z"/><path d="M18.5 15.5v4M16.5 17.5h4"/></svg><span>Insights</span></button>
+  <button type="button" data-tab="rad"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="15.5" r="3.6"/><circle cx="17.5" cy="15.5" r="3.6"/><path d="M6.5 15.5 10 9h5l2.5 6.5M10 9l2.4 6.5H11M13.4 6.5h2.4"/></svg><span>Rad</span></button>
+  <button type="button" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Plan</span></button>
+  <button type="button" data-tab="gym"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10"/></svg><span>Gym</span></button>
 </nav>
+<button type="button" class="rest-pill hidden" id="rest-pill" aria-label="Pausen-Timer"></button>
+<a class="glass-pill" href="https://felsr.com" target="_blank" rel="noopener noreferrer"><i></i>felsr.com · Sport KI</a>
+
+<!-- Command palette -->
+<div class="pal-scrim hidden" id="pal-scrim"></div>
+<div class="palette hidden" id="palette" role="dialog" aria-label="Befehle">
+  <div class="pal-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="pal-q" type="text" placeholder="Springen, Aktionen, Insights…" autocomplete="off" spellcheck="false" aria-label="Suchen"><kbd>esc</kbd></div>
+  <div class="pal-list" id="pal-list" role="listbox"></div>
+</div>
+
+<!-- Share card -->
+<div class="share-scrim hidden" id="share">
+  <div class="sharecard" id="sharecard"></div>
+  <p class="share-hint">Zum Teilen einen Screenshot machen · tippen zum Schließen</p>
+</div>
 
 <!-- Sheets -->
 <div class="scrim hidden" id="scrim"></div>
-<div class="sheet hidden" id="quick" role="dialog" aria-label="Quick actions">
+<div class="sheet hidden" id="quick" role="dialog" aria-label="Schnellaktionen">
   <div class="grab"></div>
-  <button type="button" class="sheet-btn" id="q-checkin">Morning check-in</button>
-  <button type="button" class="sheet-btn" id="q-timeoff">Add time off or a limit</button>
-  <button type="button" class="sheet-btn ghost" id="q-close">Cancel</button>
+  <button type="button" class="sheet-btn" id="q-checkin">Morgen-Check-in</button>
+  <button type="button" class="sheet-btn" id="q-timeoff">Auszeit oder Grenze eintragen</button>
+  <button type="button" class="sheet-btn ghost" id="q-close">Abbrechen</button>
 </div>
-<div class="sheet hidden" id="settings" role="dialog" aria-label="Settings">
+<div class="sheet hidden" id="bell-sheet" role="dialog" aria-label="Mitteilungen">
   <div class="grab"></div>
-  <h2>Settings</h2>
-  <p class="muted small">Appearance</p>
-  <div class="seg" id="theme-seg">
-    <button type="button" data-v="auto">Auto</button>
-    <button type="button" data-v="dark">Dark</button>
-    <button type="button" data-v="light">Light</button>
-  </div>
-  <label class="field">FTP used for watts (leave empty to use the FTP set in intervals.icu)
-    <input id="ftp-input" type="number" inputmode="numeric" min="100" max="500" placeholder="From intervals.icu">
+  <h2>Mitteilungen</h2>
+  <p class="status sync-line" id="sync-line" aria-live="polite"></p>
+  <div id="bell-list"></div>
+  <button type="button" class="sheet-btn" id="refresh">Daten neu laden</button>
+  <button type="button" class="sheet-btn" id="plus">Check-in oder Auszeit</button>
+  <button class="sheet-btn ghost" data-close type="button">Schließen</button>
+</div>
+<div class="sheet hidden" id="settings" role="dialog" aria-label="Einstellungen">
+  <div class="grab"></div>
+  <h2>Einstellungen</h2>
+  <label class="field">FTP für die Watt-Angaben (leer lassen = FTP aus intervals.icu)
+    <input id="ftp-input" type="number" inputmode="numeric" min="100" max="500" placeholder="Aus intervals.icu">
   </label>
-  <button class="primary" id="ftp-save" type="button">Save FTP</button>
-  <p class="muted small">Your API key is stored only in this browser. Remove it if you lend this device to someone.</p>
-  <button class="danger" id="key-forget" type="button">Remove API key from this device</button>
-  <button class="sheet-btn" id="s-guide" type="button">Plan guide</button>
-  <p class="muted small">Strava (brings new Bevel gym sessions into intervals.icu)</p>
+  <button class="primary" id="ftp-save" type="button">FTP speichern</button>
+  <p class="muted small">Dein API-Schlüssel liegt nur in diesem Browser. Entferne ihn, wenn du das Gerät verleihst.</p>
+  <button class="danger" id="key-forget" type="button">API-Schlüssel von diesem Gerät entfernen</button>
+  <button class="sheet-btn" id="s-guide" type="button">Plan-Leitfaden</button>
+  <p class="muted small">Strava (holt neue Bevel-Gym-Einheiten nach intervals.icu)</p>
   <label class="field">Strava Client ID
-    <input id="strava-id" type="text" inputmode="numeric" autocomplete="off" placeholder="From strava.com/settings/api">
+    <input id="strava-id" type="text" inputmode="numeric" autocomplete="off" placeholder="Von strava.com/settings/api">
   </label>
-  <button class="sheet-btn" id="strava-connect" type="button">Connect Strava</button>
-  <p class="muted small">Health sync on open (GitHub token, only allowed to start the health-sync workflow)</p>
-  <label class="field">GitHub token
+  <button class="sheet-btn" id="strava-connect" type="button">Strava verbinden</button>
+  <p class="muted small">Health-Sync beim Öffnen (GitHub-Token, darf nur den health-sync-Workflow starten)</p>
+  <label class="field">GitHub-Token
     <input id="gh-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
   </label>
-  <button class="sheet-btn" id="gh-save" type="button">Save token</button>
-  <button class="danger" id="gh-forget" type="button">Remove token from this device</button>
-  <p class="muted small">App version <span id="app-version"></span>. If the page looks outdated, tap below to load the newest version.</p>
-  <button class="sheet-btn" id="force-update" type="button">Load newest version</button>
-  <button class="sheet-btn ghost" id="close-settings" type="button">Close</button>
+  <button class="sheet-btn" id="gh-save" type="button">Token speichern</button>
+  <button class="danger" id="gh-forget" type="button">Token von diesem Gerät entfernen</button>
+  <p class="muted small">Sieht die Seite veraltet aus? Dann hier die neueste Version laden.</p>
+  <button class="sheet-btn" id="force-update" type="button">Neueste Version laden</button>
+  <button class="sheet-btn ghost" id="close-settings" type="button">Schließen</button>
 </div>
 
-<div class="sheet hidden" id="checkin-sheet" role="dialog" aria-label="Morning check-in">
+<div class="sheet hidden" id="checkin-sheet" role="dialog" aria-label="Morgen-Check-in">
   <div class="grab"></div>
-  <h2>Morning check-in</h2>
+  <h2>Morgen-Check-in</h2>
   <div id="checkin">
-    <p class="muted small first">How do you feel today, out of 10?</p>
+    <p class="muted small first">Wie fühlst du dich heute, von 1 bis 10?</p>
     <div class="feel" id="feel"></div>
-    <button type="button" class="toggle" id="sore">Legs sore on stairs</button>
-    <p class="muted small">Sick?</p>
+    <button type="button" class="toggle" id="sore">Beine schwer auf der Treppe</button>
+    <p class="muted small">Krank?</p>
     <div class="seg" id="sick">
-      <button type="button" data-v="no" class="on">No</button>
-      <button type="button" data-v="above">Above the neck</button>
-      <button type="button" data-v="below">Fever / chest</button>
+      <button type="button" data-v="no" class="on">Nein</button>
+      <button type="button" data-v="above">Über dem Hals</button>
+      <button type="button" data-v="below">Fieber / Brust</button>
     </div>
     <p class="muted small" id="checkin-saved"></p>
   </div>
-  <button class="sheet-btn ghost" data-close type="button">Done</button>
+  <button class="sheet-btn ghost" data-close type="button">Fertig</button>
 </div>
 
 <div class="sheet hidden" id="session-sheet" role="dialog" aria-labelledby="ss-title">
@@ -318,18 +444,18 @@
   <h2 id="ss-title"></h2>
   <ul class="lines" id="session-lines"></ul>
   <div id="swap-box" class="swap hidden">
-    <p class="swap-title">Why it changed</p>
+    <p class="swap-title">Warum geändert</p>
     <ul class="lines" id="swap-reasons"></ul>
     <p class="muted small" id="original-session"></p>
   </div>
-  <button class="sheet-btn ghost" data-close type="button">Close</button>
+  <button class="sheet-btn ghost" data-close type="button">Schließen</button>
 </div>
 
 <div class="sheet hidden" id="detail" role="dialog" aria-labelledby="detail-title">
   <div class="grab"></div>
   <h2 id="detail-title"></h2>
   <div id="detail-body"></div>
-  <button class="sheet-btn ghost" data-close type="button">Close</button>
+  <button class="sheet-btn ghost" data-close type="button">Schließen</button>
 </div>
 
 <div class="sheet tall hidden" id="ride" role="dialog" aria-labelledby="ride-title">
@@ -337,35 +463,33 @@
   <p class="muted small" id="ride-sub"></p>
   <h2 id="ride-title"></h2>
   <div id="ride-body"></div>
-  <button class="sheet-btn ghost" data-close type="button">Close</button>
+  <button class="sheet-btn ghost" data-close type="button">Schließen</button>
 </div>
 
-<div class="sheet tall hidden" id="guide" role="dialog" aria-label="Plan guide">
+<div class="sheet tall hidden" id="guide" role="dialog" aria-label="Plan-Leitfaden">
   <div class="grab"></div>
-  <h2>Plan guide</h2>
-  <h3 class="gh">When a hard day becomes easy</h3><div id="rules"></div>
-  <h3 class="gh">Roadmap</h3><div id="roadmap"></div>
-  <h3 class="gh">Standard week</h3><div id="std-week"></div>
-  <h3 class="gh">Nutrition</h3><div id="nutrition"></div>
-  <h3 class="gh">Sleep and recovery</h3><div id="sleep-rules"></div>
-  <button class="sheet-btn ghost" data-close type="button">Close</button>
+  <h2>Plan-Leitfaden</h2>
+  <h3 class="gh">Wann ein harter Tag leicht wird</h3><div id="rules"></div>
+  <h3 class="gh">Fahrplan</h3><div id="roadmap"></div>
+  <h3 class="gh">Standardwoche</h3><div id="std-week"></div>
+  <h3 class="gh">Ernährung</h3><div id="nutrition"></div>
+  <h3 class="gh">Schlaf und Erholung</h3><div id="sleep-rules"></div>
+  <button class="sheet-btn ghost" data-close type="button">Schließen</button>
 </div>
 
 <div class="sheet hidden" id="strava-sheet" role="dialog" aria-labelledby="strava-title">
   <div class="grab"></div>
-  <h2 id="strava-title">Strava: one step left</h2>
+  <h2 id="strava-title">Strava: noch ein Schritt</h2>
   <p id="strava-msg"></p>
   <label class="field">Code
     <input id="strava-code" type="text" readonly>
   </label>
-  <button class="primary" id="strava-copy" type="button">Copy code</button>
+  <button class="primary" id="strava-copy" type="button">Code kopieren</button>
   <ol class="lines" id="strava-steps">
-    <li>Tap the button below to open GitHub.</li>
-    <li>Tap <b>Run workflow</b>, paste the code into <b>Strava code</b>, tap <b>Run workflow</b>.</li>
-    <li>Done. From then on every new gym session from Bevel shows up within 30 min.</li>
+    <li>Schick den Code im Chat an Claude. Claude startet damit den Sync.</li>
+    <li>Fertig. Danach erscheint jede neue Gym-Einheit aus Bevel automatisch.</li>
   </ol>
-  <a class="sheet-btn linkbtn" id="strava-gh" href="https://github.com/springer022-svg/health-sync/actions/workflows/sync.yml" target="_blank" rel="noopener">Open GitHub</a>
-  <button class="sheet-btn ghost" data-close type="button">Close</button>
+  <button class="sheet-btn ghost" data-close type="button">Schließen</button>
 </div>
 
 <div class="toast hidden" id="toast" role="status"></div>
@@ -374,14 +498,17 @@
   <div class="grab"></div>
   <h2 id="info-title"></h2>
   <div id="info-body"></div>
-  <button class="sheet-btn ghost" id="close-info" type="button">Close</button>
+  <button class="sheet-btn ghost" id="close-info" type="button">Schließen</button>
 </div>
 
 <svg class="defs" aria-hidden="true" focusable="false"><defs>
-  <linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5aa2ff"/><stop offset="1" stop-color="#1f6bff"/></linearGradient>
+  <linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B36F0"/><stop offset="1" stop-color="#3E12E3"/></linearGradient>
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.12-6"></script>
-<script src="app.js?v=2026.12.12-6"></script>
+<div id="ostip" class="ostip hidden" role="status"></div>
+<script src="plan.js?v=2026.12.14-1"></script>
+<script src="os-calc.js?v=2026.12.14-1"></script>
+<script src="os.js?v=2026.12.14-1"></script>
+<script src="app.js?v=2026.12.14-1"></script>
 </body>
 </html>
