@@ -479,12 +479,13 @@ export function mountBike(host, opt) {
   bike.add(plates, rollers);
 
   // ---- indoor trainer (generic direct drive) + mat + wheel block
-  let floorY = 0;
+  let floorY = 0, blkRef = null;
+  const kit = []; // trainer, block and mat stay when the 3D model file replaces the code-built bike
   if (indoor) {
     floorY = -0.03;
     const shell = new T.MeshPhysicalMaterial({ color: 0x1b1b1e, roughness: 0.42, metalness: 0.1, clearcoat: 0.5, clearcoatRoughness: 0.35 });
     const cover = new T.MeshPhysicalMaterial({ color: 0x25262b, roughness: 0.3, metalness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.2 });
-    const tr = new T.Group(); tr.position.copy(R); bike.add(tr);
+    const tr = new T.Group(); tr.position.copy(R); bike.add(tr); kit.push(tr);
     // flywheel housing (rounded edge) with a satin cover and two thin rings
     const hz = 0.1;
     const hp = [[0, -0.032], [0.18, -0.032], [0.196, -0.026], [0.203, -0.012], [0.203, 0.012], [0.196, 0.026], [0.18, 0.032], [0, 0.032]];
@@ -494,7 +495,7 @@ export function mountBike(host, opt) {
       const wt = canvasTex(1024, 1024, (g) => { g.fillStyle = "#f2f2f4"; g.font = `bold 250px "Arial Rounded MT Bold", "Helvetica Neue", Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.save(); g.translate(512, 395); g.scale(1.02, 1); g.fillText("wahoo", 0, 0); g.restore(); });
       const wl = new T.Mesh(new T.CircleGeometry(0.17, 64), decalMat(wt)); wl.position.set(-0.035, -0.04, hz + 0.0375); tr.add(wl);
       const mt = canvasTex(1024, 256, (g) => { g.fillStyle = "#cfd0d4"; g.font = `800 150px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("KICKR", 512, 128); });
-      const ml = new T.Mesh(new T.PlaneGeometry(0.16, 0.04), decalMat(mt)); ml.rotation.x = -Math.PI / 2; ml.position.set(-0.86, floorY + 0.0145, 0.27); bike.add(ml);
+      const ml = new T.Mesh(new T.PlaneGeometry(0.16, 0.04), decalMat(mt)); ml.rotation.x = -Math.PI / 2; ml.position.set(-0.86, floorY + 0.0145, 0.27); bike.add(ml); kit.push(ml);
     }
     for (const r of [0.12, 0.06]) { const ring = new T.Mesh(new T.TorusGeometry(r, 0.0018, 8, 96), shell); ring.position.set(-0.035, -0.04, hz + 0.036); tr.add(ring); }
     const capC = cyl(0.03, 0.01, shell, 40); capC.position.set(-0.035, -0.04, hz + 0.038); tr.add(capC);
@@ -511,10 +512,10 @@ export function mountBike(host, opt) {
     tr.add(cyl(0.008, 0.17, steel));
     // front wheel block with a curved cradle
     const bs = new T.Shape(); bs.moveTo(-0.13, 0); bs.lineTo(0.13, 0); bs.lineTo(0.12, 0.05); bs.quadraticCurveTo(0.06, 0.054, 0.03, 0.03); bs.quadraticCurveTo(0, 0.016, -0.03, 0.03); bs.quadraticCurveTo(-0.06, 0.054, -0.12, 0.05); bs.closePath();
-    const blk = add(new T.Mesh(ext(bs, 0.11, 0.005, 3), shell)); blk.position.set(F.x, floorY + 0.012, 0);
+    const blk = add(new T.Mesh(ext(bs, 0.11, 0.005, 3), shell)); blk.position.set(F.x, floorY + 0.012, 0); kit.push(blk); blkRef = blk;
     // mat
     const mg = ext(roundRect(1.95, 0.74, 0.03), 0.008, 0.002, 2); mg.rotateX(-Math.PI / 2);
-    const mat = add(new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0x2a2a2d, roughness: 0.96 }))); mat.position.set(-0.03, floorY + 0.006, 0); mat.receiveShadow = true;
+    const mat = add(new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0x2a2a2d, roughness: 0.96 }))); mat.position.set(-0.03, floorY + 0.006, 0); mat.receiveShadow = true; kit.push(mat);
   }
   // soft contact shadow + real shadow catcher
   S.root.add(blob(2.2, 0.8, floorY + 0.0005));
@@ -522,6 +523,38 @@ export function mountBike(host, opt) {
   catcher.rotation.x = -Math.PI / 2; catcher.position.y = floorY + (indoor ? 0.0145 : 0.001); catcher.receiveShadow = true; S.root.add(catcher);
   bike.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   S.fitShadow(floorY);
+
+  // ---- Max's own 3D model file (recoloured to match his photos). The code-built bike stays as the fallback.
+  if (opt.model) {
+    const url = opt.model;
+    const MS = 1.73, MR = [-0.28658, 0.2001], MF = [0.30766, 0.2002]; // model scale (metres) and its axle centres
+    const W2 = (x, y) => V(R.x + (x - MR[0]) * MS, R.y + (y - MR[1]) * MS);
+    new T.GLTFLoader().load(url, (g) => {
+      const m = g.scene;
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; const mt = o.material; if (mt.normalScale) mt.normalScale.multiplyScalar(0.6); } });
+      const rearW = m.getObjectByName("rear");
+      if (indoor && rearW) rearW.parent.remove(rearW); // direct-drive trainer: no rear wheel
+      m.scale.setScalar(MS); m.position.set(R.x - MR[0] * MS, R.y - MR[1] * MS, 0);
+      for (const c of [...bike.children]) if (!kit.includes(c)) { bike.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+      bike.add(m);
+      const Fm = W2(MF[0], MF[1]);
+      if (blkRef) blkRef.position.x = Fm.x;
+      // bottle cages on the model's down tube and seat tube
+      const dA = W2(-0.0412, 0.1643), dB = W2(0.1655, 0.4195), sA = W2(-0.0537, 0.1717), sB = W2(-0.1256, 0.4312);
+      const dD = new T.Vector3().subVectors(dB, dA).normalize(), sD = new T.Vector3().subVectors(sB, sA).normalize();
+      const dN = V(-dD.y, dD.x), sN = V(sD.y, -sD.x);
+      bike.add(cage(dA.clone().lerp(dB, 0.3).addScaledVector(dN, 0.033), dD, dN));
+      bike.add(cage(sA.clone().lerp(sB, 0.2).addScaledVector(sN, 0.027), sD, sN));
+      // DT SWISS on the rims
+      if (opt.logos !== false) for (const [c, on] of [[Fm, true], [R, !indoor]]) {
+        if (!on) continue;
+        const a = rimDecal(0.2728, 0.2933, 0.0216, false), b = rimDecal(0.2728, 0.2933, -0.0216, true);
+        a.position.x = b.position.x = c.x; a.position.y = b.position.y = c.y; bike.add(a, b);
+      }
+      bike.traverse((o) => { if (o.isMesh && !o.userData.decal) o.castShadow = true; });
+      S.model = m;
+    }, undefined, (e) => console.warn("bike model", e));
+  }
 
   function tick(t, reduce) {
     if (reduce) return;
