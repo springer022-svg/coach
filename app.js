@@ -4,11 +4,11 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.14-5";
+  const BUILD = "2026.12.15-1";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
-    check: (d) => "coach.checkin." + d, cache: "coach.cache"
+    check: (d) => "coach.checkin." + d, cache: "coach.cache", swap: (d) => "coach.swap." + d
   };
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
@@ -257,12 +257,45 @@
     return s;
   }
 
-  /** The planned session for a date (before any recovery swap). */
-  function planned(d) {
+  /** The planned session for a date from the plan and calendar, before your own changes. */
+  function plannedRaw(d) {
     let s = base(d);
     const a = availOn(d);
     if (a) s = applyAvail(d, s, a); else s = reentry(d, s);
     return s;
+  }
+  /** The planned session for a date, including a change you made yourself ("Tag ändern"). */
+  function planned(d) { return applySwap(d, plannedRaw(d)); }
+
+  // ------------------------------------------------------------ your own day changes
+  const SWAPS = [
+    ["rest", "Ruhetag", () => ({ kind: "rest", hard: false, title: "Ruhetag", lines: ["Full rest day. Optional 15 min mobility."] })],
+    ["indoor60", "Rolle: 60 min Zone 2", () => ({ kind: "ride", hard: false, mins: 60, title: "Rolle 60 min Zone 2", lines: [`Zone 2 only: ${z2()}. Cadence 85–95 rpm.`, "No intervals."] })],
+    ["indoor90", "Rolle: 90 min Zone 2", () => ({ kind: "ride", hard: false, mins: 90, title: "Rolle 90 min Zone 2", lines: [`Zone 2 only: ${z2()}. Cadence 85–95 rpm.`, "Optional: 4×30 s fast spin (110+ rpm)."] })],
+    ["gymA", "Gym A · Push", () => gymSession("A", 3)],
+    ["gymB", "Gym B · Pull", () => gymSession("B", 3)],
+    ["gymC", "Gym C · Oberkörper + Core", () => gymSession("C", 3)],
+    ["run", "Locker laufen 40 min", () => ({ kind: "run", hard: false, mins: 40, title: "Locker laufen 40 min", lines: [`Keep heart rate under ${S.hrZ2} bpm (easy).`, "Flat route."] })]
+  ];
+  function swapOf(d) { try { return JSON.parse(localStorage.getItem(LS.swap(d)) || "null"); } catch (e) { return null; } }
+  function swapSession(d, code) {
+    if (code.startsWith("day:")) return plannedRaw(code.slice(4));
+    const o = SWAPS.find((x) => x[0] === code); return o ? o[2]() : null;
+  }
+  function applySwap(d, s) {
+    const o = swapOf(d); if (!o) return s;
+    const n = swapSession(d, o.to); if (!n) return s;
+    const r = JSON.parse(JSON.stringify(n));
+    r.adjusted = o.to.startsWith("day:") ? `Von dir getauscht mit ${fmtDate(o.to.slice(4))} (geplant war: ${s.title})` : `Von dir geändert (geplant war: ${s.title})`;
+    r.swapped = true; r.origTitle = s.title; r.fromCalendar = false;
+    return r;
+  }
+  function setSwap(d, code) {
+    const prev = swapOf(d);
+    if (prev && prev.to.startsWith("day:")) localStorage.removeItem(LS.swap(prev.to.slice(4)));
+    if (!code) { localStorage.removeItem(LS.swap(d)); return; }
+    localStorage.setItem(LS.swap(d), JSON.stringify({ to: code, at: Date.now() }));
+    if (code.startsWith("day:")) { const o = code.slice(4), po = swapOf(o); if (po && po.to.startsWith("day:") && po.to.slice(4) !== d) localStorage.removeItem(LS.swap(po.to.slice(4))); localStorage.setItem(LS.swap(o), JSON.stringify({ to: "day:" + d, at: Date.now() })); }
   }
 
   // ------------------------------------------------------------ recovery rules
@@ -303,6 +336,7 @@
       if (sl < R.sleepMinH) { reasons.push(`Only ${hm(sl * 60)} sleep (under ${R.sleepMinH} h).`); signals++; }
       else if (sl < R.twoNightsMinH && sl1 != null && sl1 < R.twoNightsMinH) { reasons.push(`Two short nights in a row (${hm(sl1 * 60)} and ${hm(sl * 60)}).`); signals++; }
     } else info.push("No sleep data for last night yet.");
+    if (c.sleepFeel != null && c.sleepFeel <= 2 && !reasons.some((x) => /sleep|short nights/i.test(x))) { reasons.push(`Du hast deinen Schlaf mit ${c.sleepFeel}/5 bewertet.`); signals++; }
     if (c.feel != null && c.feel <= R.feelMax) { reasons.push(`You feel ${c.feel}/10.`); signals++; }
     if (c.sore) { reasons.push("Legs sore on stairs."); signals++; }
     if (c.sick === "above") return { level: "rest", reasons: ["Sick above the neck."].concat(reasons), info, signals: signals + 1 };
@@ -331,7 +365,11 @@
       }
       changed = true;
     }
-    return { plan, s, a, changed };
+    const c = checkin(d) || {};
+    let kept = false;
+    const sug = s;
+    if (changed && c.choice === "keep" && a.level !== "stop") { s = plan; changed = false; kept = true; }
+    return { plan, s, a, changed, kept, sug, suggested: changed || kept };
   }
 
   // ------------------------------------------------------------ API
@@ -422,7 +460,8 @@
     const r = decide(d);
     let [label, cls] = BADGE[r.a.level];
     if (r.a.level === "easy" && !r.changed) label = r.plan.kind === "rest" ? "Ruhetag" : "OK: heute ist eh locker";
-    if ((r.a.level === "go") && r.plan.kind === "rest") label = "Ruhetag";
+    if (r.kept) { label = "Plan behalten (deine Wahl)"; cls = "warn"; }
+    else if ((r.a.level === "go") && r.plan.kind === "rest") label = "Ruhetag";
     else if (r.a.level === "go" && r.plan.hard && r.a.info.length) label = "Los (noch keine Erholungsdaten)";
     const b = $("verdict-badge"); b.textContent = label; b.className = "badge " + cls;
     $("session-title").textContent = r.s.title;
@@ -706,7 +745,7 @@
     return bar;
   }
   function openDetail(title, fill) { $("detail-title").textContent = title; fill(clear($("detail-body"))); openSheet("detail"); }
-  function openCheckin() { renderCheckin(today()); openSheet("checkin-sheet"); }
+  function openCheckin() { closeSheets(); openMorning(moDone(today()) ? 5 : null); }
   function openSleep() { openDetail("Last night", (b) => renderSleep(today(), b)); }
   function openFuel() { openDetail("Fuel today", (b) => renderFuel(todaySession || planned(today()), b)); }
   function openGuide() { renderGuide(); openSheet("guide"); }
@@ -1283,6 +1322,7 @@
       card.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${bits.join(" · ")}` })));
     }
     if (!acts.length && d < today() && hasBike(s)) card.append(el("p", { class: "muted small", text: "Keine Fahrt in intervals.icu." }));
+    if (d >= today()) { const cb = el("button", { type: "button", class: "sheet-btn day-swap", text: s.swapped ? "Tag ändern · deine Änderung" : "Tag ändern" }); cb.addEventListener("click", () => openSwap(d)); card.append(cb); }
     box.append(card);
   }
 
@@ -1798,6 +1838,311 @@
       el("li", { text: "No caffeine after 15:00 on days you train late." })));
   }
 
+  // ------------------------------------------------------------ guided morning routine (has to be done before the page opens)
+  const ROUTINE = [
+    { id: "weigh", t: "Wiegen", s: "Gewicht eintragen", ic: "⚖️" },
+    { id: "breath", t: "Atmen", s: "2 min ruhig atmen", ic: "🌬️" },
+    { id: "stretch", t: "Dehnen", s: "6 Übungen, 4 min", ic: "🧘" },
+    { id: "teeth", t: "Zähne putzen", s: "2 min", ic: "🪥" },
+    { id: "journal", t: "Journal", s: "Schlaf, Gefühl, gestern", ic: "📓" },
+    { id: "effect", t: "Dein Schlaf", s: "Was er heute bedeutet", ic: "🌙" },
+    { id: "plan", t: "Heute", s: "Einheit annehmen oder ändern", ic: "✅" }
+  ];
+  const STRETCHES = [
+    ["Katze-Kuh", "Im Vierfüßlerstand den Rücken langsam rund und hohl machen.", 40],
+    ["Hüftbeuger links", "Tiefer Ausfallschritt, rechtes Knie am Boden, Hüfte nach vorn schieben.", 40],
+    ["Hüftbeuger rechts", "Seite wechseln.", 40],
+    ["Brust am Türrahmen", "Unterarm an den Rahmen, Oberkörper sanft nach vorn drehen. Je Seite 25 s.", 50],
+    ["Rückseite Oberschenkel", "Im Stehen mit geradem Rücken nach vorn beugen, Knie leicht gebeugt.", 40],
+    ["Kindhaltung", "Auf den Fersen sitzen, Arme weit nach vorn, ruhig in den Rücken atmen.", 40]
+  ];
+  // Journal like Bevel: last evening and night, three states (nein / – / ja)
+  const HABITS = [
+    ["device", "📱", "Handy im Bett"], ["lateMeal", "🍽️", "Späte Mahlzeit (unter 2 h vor dem Schlafen)"],
+    ["alcohol", "🍷", "Alkohol"], ["lateCaffeine", "☕", "Koffein nach 15 Uhr"], ["sugar", "🍬", "Zugesetzter Zucker"],
+    ["lateTraining", "🏋️", "Spätes hartes Training"], ["stress", "😣", "Stressiger Tag"], ["daylight", "☀️", "20+ min Tageslicht"]
+  ];
+  const SLEEPFEEL = ["Sehr schlecht", "Schlecht", "Okay", "Gut", "Sehr gut"];
+  let MO = { step: 0, open: false, must: false, timer: null };
+  const moDone = (d) => !!((checkin(d) || {}).morning || {}).done;
+  function moSave(patch) { const d = today(); const c = Object.assign({ sick: "no" }, checkin(d) || {}, patch); localStorage.setItem(LS.check(d), JSON.stringify(c)); return c; }
+  function moStop() { if (MO.timer) { clearInterval(MO.timer); MO.timer = null; } }
+  function openMorning(startAt) {
+    const d = today(), c = checkin(d) || {};
+    MO.must = !moDone(d);
+    MO.step = startAt != null ? startAt : (MO.must ? Math.max(0, Math.min((c.morning && c.morning.step) || 0, ROUTINE.length)) : 5);
+    MO.open = true;
+    $("morning").classList.remove("hidden"); document.body.classList.add("mo-lock");
+    moRender();
+  }
+  function closeMorning() { moStop(); MO.open = false; $("morning").classList.add("hidden"); document.body.classList.remove("mo-lock"); renderAll(); }
+  function moGo(step) { moStop(); MO.step = step; const c = checkin(today()) || {}; moSave({ morning: Object.assign({}, c.morning, { step }) }); moRender(); $("morning").scrollTop = 0; }
+  function moMark(id, v) { const c = checkin(today()) || {}; moSave({ routine: Object.assign({}, c.routine, { [id]: v }) }); }
+  function moBtn(text, cls, fn, dis) { const b = el("button", { type: "button", class: cls || "primary", text }); if (dis) b.disabled = true; b.addEventListener("click", fn); return b; }
+  function moHead(title, sub) { return el("div", { class: "mo-h" }, el("h2", { text: title }), sub ? el("p", { class: "muted", text: sub }) : null); }
+
+  function moProgress() {
+    const box = clear($("mo-prog"));
+    ROUTINE.forEach((r, i) => box.append(el("span", { class: "mo-dot" + (i + 1 < MO.step ? " done" : i + 1 === MO.step ? " now" : ""), title: r.t })));
+    const close = el("button", { type: "button", class: "mo-x" + (MO.must ? " hidden" : ""), "aria-label": "Schließen", text: "✕" });
+    close.addEventListener("click", closeMorning);
+    box.append(close);
+  }
+
+  /** Countdown with a ring. onEnd runs once when it reaches zero. */
+  function countdown(secs, label, onEnd, onTick) {
+    const wrap = el("div", { class: "mo-timer" });
+    const t = el("div", { class: "mo-time", text: mmss(Math.ceil(secs)) });
+    const l = el("div", { class: "mo-tl muted", text: label || "" });
+    wrap.append(t, l);
+    let end = null, left = secs;
+    const go = () => {
+      if (MO.timer) return;
+      end = Date.now() + left * 1000;
+      MO.timer = setInterval(() => {
+        left = Math.max(0, (end - Date.now()) / 1000);
+        t.textContent = mmss(Math.ceil(left));
+        if (onTick) onTick(secs - left);
+        if (left <= 0) { moStop(); if (onEnd) onEnd(); }
+      }, 200);
+    };
+    return { node: wrap, go };
+  }
+
+  function moRender() {
+    moProgress();
+    const body = clear($("mo-body")), d = today(), c = checkin(d) || {};
+    const step = MO.step;
+    if (step === 0) {
+      const name = "Max";
+      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "☀️" }), el("h1", { text: `${greeting()}, ${name}` }),
+        el("p", { class: "muted", text: "Erst die Morgenroutine, dann die Seite. So bleibt alles aktuell und dein Plan passt zu deiner Nacht." })));
+      const ul = el("ol", { class: "mo-list" });
+      ROUTINE.forEach((r) => ul.append(el("li", null, el("span", { class: "mo-ic", text: r.ic }), el("div", null, el("b", { text: r.t }), el("small", { text: r.s })))));
+      body.append(ul, el("p", { class: "muted small", text: "Dauert etwa 10 Minuten." }), moBtn("Los geht's", "primary", () => moGo(1)));
+      return;
+    }
+    const r = ROUTINE[step - 1];
+    if (r.id === "weigh") {
+      const last = (lastWith(d, "weight") || {}).v || (S.athlete && S.athlete.icu_weight) || "";
+      body.append(moHead("Wiegen", "Nach dem Aufstehen, vor dem Frühstück. Gewicht eintragen."));
+      const inp = el("input", { type: "text", inputmode: "decimal", id: "mo-kg", placeholder: last ? String(last) : "79,0", autocomplete: "off" });
+      if (c.weight) inp.value = String(c.weight).replace(".", ",");
+      const err = el("p", { class: "error" });
+      body.append(el("label", { class: "field mo-kg" }, document.createTextNode("Gewicht in kg"), inp), err,
+        last ? el("p", { class: "muted small", text: `Zuletzt: ${String(last).replace(".", ",")} kg` }) : null);
+      body.append(moBtn("Speichern und weiter", "primary", () => {
+        const v = parseFloat(inp.value.replace(",", "."));
+        if (!(v >= 40 && v <= 160)) { err.textContent = "Bitte ein Gewicht zwischen 40 und 160 kg eintragen."; return; }
+        const kg = Math.round(v * 10) / 10;
+        moSave({ weight: kg }); moMark("weigh", true);
+        S.wellness[d] = Object.assign({}, S.wellness[d], { weight: kg });
+        api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weight: kg }) }).catch(() => {});
+        moGo(step + 1);
+      }));
+      return;
+    }
+    if (r.id === "breath") {
+      body.append(moHead("Ruhig atmen", "4 s ein, 2 s halten, 6 s aus. 2 Minuten. Folge dem Kreis."));
+      const orb = el("div", { class: "mo-breath" }, el("div", { class: "mo-orb" }), el("div", { class: "mo-ph", text: "Bereit" }));
+      const done = moBtn("Fertig", "primary", () => { moMark("breath", true); moGo(step + 1); }, true);
+      const cd = countdown(120, "", () => { orb.classList.remove("run"); orb.lastChild.textContent = "Geschafft"; done.disabled = false; },
+        (t) => { const p = t % 12; orb.lastChild.textContent = p < 4 ? "Einatmen" : p < 6 ? "Halten" : "Ausatmen"; });
+      const startB = moBtn("Start", "sheet-btn", () => { orb.classList.add("run"); cd.go(); startB.remove(); });
+      body.append(orb, cd.node, startB, done, moBtn("Heute auslassen", "sheet-btn ghost", () => { moMark("breath", "skip"); moGo(step + 1); }));
+      return;
+    }
+    if (r.id === "stretch") {
+      let i = 0;
+      body.append(moHead("Dehnen", "6 Übungen. Der Timer springt automatisch weiter."));
+      const card = el("div", { class: "mo-card" });
+      const done = moBtn("Fertig", "primary", () => { moMark("stretch", true); moGo(step + 1); }, true);
+      const list = el("ol", { class: "mo-list sm" });
+      STRETCHES.forEach((x) => list.append(el("li", null, el("div", null, el("b", { text: x[0] }), el("small", { text: x[2] + " s" })))));
+      const show = (auto) => {
+        moStop(); clear(card);
+        [...list.children].forEach((li, k) => { li.className = k < i ? "done" : k === i ? "now" : ""; });
+        if (i >= STRETCHES.length) { card.append(el("p", { class: "mo-big", text: "Geschafft 💪" })); done.disabled = false; return; }
+        const x = STRETCHES[i];
+        const cd = countdown(x[2], `${i + 1} von ${STRETCHES.length}`, () => { i++; show(true); });
+        card.append(el("p", { class: "mo-big", text: x[0] }), el("p", { class: "muted", text: x[1] }), cd.node);
+        if (auto) cd.go(); else card.append(moBtn("Start", "sheet-btn", (e) => { e.target.remove(); cd.go(); }));
+      };
+      show(false);
+      body.append(card, list, done, moBtn("Heute auslassen", "sheet-btn ghost", () => { moMark("stretch", "skip"); moGo(step + 1); }));
+      return;
+    }
+    if (r.id === "teeth") {
+      body.append(moHead("Zähne putzen", "2 Minuten. Starte den Timer, wenn du anfängst."));
+      const done = moBtn("Erledigt", "primary", () => { moMark("teeth", true); moGo(step + 1); });
+      const cd = countdown(120, "", () => { done.textContent = "Erledigt ✓"; });
+      const startB = moBtn("Timer starten", "sheet-btn", () => { cd.go(); startB.remove(); });
+      body.append(el("div", { class: "mo-card" }, el("p", { class: "mo-big", text: "🪥" }), cd.node), startB, done);
+      return;
+    }
+    if (r.id === "journal") {
+      body.append(moHead("Journal", "Wie war die Nacht, und was war gestern Abend?"));
+      let cur = Object.assign({ sick: "no" }, c);
+      const err = el("p", { class: "error" });
+      const pick = (label, n, key, names) => {
+        const row = el("div", { class: "feel" + (n === 5 ? " five" : "") });
+        for (let i = 1; i <= n; i++) {
+          const b = el("button", { type: "button", class: cur[key] === i ? "on" : "", text: names ? names[i - 1] : String(i) });
+          b.addEventListener("click", () => { cur[key] = i; moSave({ [key]: i }); [...row.children].forEach((x, k) => x.classList.toggle("on", k + 1 === i)); });
+          row.append(b);
+        }
+        return el("div", { class: "mo-q" }, el("p", { class: "mo-ql", text: label }), row);
+      };
+      body.append(pick("Wie hast du geschlafen?", 5, "sleepFeel", SLEEPFEEL), pick("Wie fühlst du dich, von 1 bis 10?", 10, "feel"));
+      const sore = el("button", { type: "button", class: "toggle" + (cur.sore ? " on" : ""), text: "Beine schwer auf der Treppe" });
+      sore.addEventListener("click", () => { cur.sore = !cur.sore; moSave({ sore: cur.sore }); sore.classList.toggle("on", cur.sore); });
+      const sick = el("div", { class: "seg" });
+      [["no", "Gesund"], ["above", "Über dem Hals"], ["below", "Fieber / Brust"]].forEach(([v, t]) => {
+        const b = el("button", { type: "button", class: (cur.sick || "no") === v ? "on" : "", text: t });
+        b.addEventListener("click", () => { cur.sick = v; moSave({ sick: v }); [...sick.children].forEach((x) => x.classList.toggle("on", x === b)); });
+        sick.append(b);
+      });
+      body.append(el("div", { class: "mo-q" }, sore), el("div", { class: "mo-q" }, el("p", { class: "mo-ql", text: "Krank?" }), sick));
+      // habits from last evening
+      const J = Object.assign({}, cur.journal);
+      const hBox = el("div", { class: "mo-habits" });
+      const drawHabits = () => {
+        clear(hBox);
+        for (const [k, ic, t] of HABITS) {
+          const tri = el("div", { class: "tri", role: "group", "aria-label": t });
+          [["no", "✕", "Nein"], ["na", "–", "Weiß nicht"], ["yes", "✓", "Ja"]].forEach(([v, sym, lab]) => {
+            const b = el("button", { type: "button", class: (J[k] || "na") === v ? "on " + v : v, text: sym, "aria-label": lab });
+            b.addEventListener("click", () => { J[k] = v; moSave({ journal: J }); drawHabits(); });
+            tri.append(b);
+          });
+          hBox.append(el("div", { class: "hab" }, el("span", { class: "mo-ic", text: ic }), el("span", { class: "hab-t", text: t }), tri));
+        }
+        const water = el("div", { class: "hab" }, el("span", { class: "mo-ic", text: "💧" }), el("span", { class: "hab-t", text: "Wasser gestern" }));
+        const st = el("div", { class: "step" });
+        const val = el("b", { text: J.water != null ? String(J.water).replace(".", ",") + " l" : "– l" });
+        const chg = (dx) => { J.water = Math.max(0, Math.min(8, Math.round(((J.water != null ? J.water : 2) + dx) * 2) / 2)); moSave({ journal: J }); val.textContent = String(J.water).replace(".", ",") + " l"; };
+        st.append(moBtn("−", "stepb", () => chg(-0.5)), val, moBtn("+", "stepb", () => chg(0.5)));
+        water.append(st); hBox.append(water);
+      };
+      drawHabits();
+      const prev = (checkin(addDays(d, -1)) || {}).journal;
+      const copy = moBtn("Einträge von gestern kopieren", "sheet-btn", () => { for (const [k] of HABITS) if (prev[k]) J[k] = prev[k]; if (prev.water != null) J.water = prev.water; moSave({ journal: J }); drawHabits(); });
+      if (!prev) copy.disabled = true;
+      const note = el("textarea", { class: "mo-note", rows: "2", placeholder: "Notiz (optional)", maxlength: "300" });
+      note.value = cur.note || "";
+      note.addEventListener("input", () => moSave({ note: note.value.slice(0, 300) }));
+      body.append(el("p", { class: "mo-sec", text: "Gestern Abend und Nacht" }), hBox, copy, note, err);
+      body.append(moBtn("Weiter", "primary", () => {
+        const now = checkin(d) || {};
+        if (now.sleepFeel == null || now.feel == null) { err.textContent = "Bitte Schlaf und Gefühl antippen."; return; }
+        moSave({ at: Date.now() }); pushCheckin(d); moGo(step + 1);
+      }));
+      return;
+    }
+    if (r.id === "effect") {
+      body.append(moHead("Was deine Nacht heute bedeutet", "Messwerte gegen deinen Normalbereich, dazu dein Gefühl."));
+      if (!S.loaded) { body.append(el("p", { class: "muted", text: "Lade deine Daten von intervals.icu…" })); return; }
+      const w = S.wellness[d] || {};
+      const rows = el("div", { class: "mo-eff" });
+      const row = (label, val, verdict, tone) => rows.append(el("div", { class: "eff " + (tone || "") }, el("span", { text: label }), el("b", { text: val }), el("small", { text: verdict })));
+      const sl = sleepH(d);
+      row("Schlaf", sl != null ? hm(sl * 60) : "–", sl == null ? "noch keine Daten" : sl < P.rules.sleepMinH ? "zu kurz" : sl < 7.5 ? "etwas kurz" : "gut", sl == null ? "" : sl < P.rules.sleepMinH ? "bad" : sl < 7.5 ? "mid" : "good");
+      const sc = sleepScoreOf(w);
+      if (sc != null) row("Schlafscore", String(Math.round(sc)), sc < 60 ? "niedrig" : sc < 75 ? "mittel" : "gut", sc < 60 ? "bad" : sc < 75 ? "mid" : "good");
+      const hn = hrvNorm(d), hrv = num(w.hrv);
+      if (hrv != null) { const lo = hn && hrv < hn.lo, hi = hn && hrv > hn.hi; row("HRV", Math.round(hrv) + " ms", hn ? (lo ? `unter normal (${Math.round(hn.med)})` : hi ? `über normal (${Math.round(hn.med)})` : `normal (${Math.round(hn.med)})`) : "", lo ? "bad" : "good"); }
+      if (w.restingHR != null) { const b = baselineRhr(d), up = w.restingHR - b; row("Ruhepuls", w.restingHR + " bpm", up >= P.rules.rhrWatch ? `+${Math.round(up)} über normal` : "normal", up >= P.rules.rhrAbove ? "bad" : up >= P.rules.rhrWatch ? "mid" : "good"); }
+      if (c.sleepFeel != null) row("Dein Gefühl", SLEEPFEEL[c.sleepFeel - 1], c.sleepFeel <= 2 ? "zählt als Signal" : "passt", c.sleepFeel <= 2 ? "bad" : c.sleepFeel === 3 ? "mid" : "good");
+      body.append(rows);
+      const a = assess(d);
+      const J = c.journal || {};
+      const hints = [];
+      if (J.device === "yes") hints.push("Handy im Bett: Bildschirm und Reize verschieben das Einschlafen.");
+      if (J.lateMeal === "yes") hints.push("Späte Mahlzeit: hebt oft den Puls in der Nacht.");
+      if (J.alcohol === "yes") hints.push("Alkohol: senkt die HRV und den Tiefschlaf meist deutlich.");
+      if (J.lateCaffeine === "yes") hints.push("Koffein nach 15 Uhr: wirkt bis in die Nacht.");
+      if (J.lateTraining === "yes") hints.push("Spätes hartes Training: Puls bleibt länger oben.");
+      const verdict = a.signals ? `${a.signals} Erholungssignal${a.signals > 1 ? "e" : ""}` : "Keine Warnsignale";
+      body.append(el("div", { class: "mo-card " + (a.signals ? "warn" : "ok") }, el("p", { class: "mo-big", text: verdict }),
+        a.reasons.length ? el("ul", { class: "lines" }, ...a.reasons.map((x) => el("li", { text: x }))) : el("p", { class: "muted", text: "Deine Nacht passt zu deinem Plan." }),
+        hints.length ? el("p", { class: "mo-sec", text: "Mögliche Gründe von gestern" }) : null,
+        hints.length ? el("ul", { class: "lines" }, ...hints.map((x) => el("li", { text: x }))) : null,
+        a.info.length ? el("p", { class: "muted small", text: a.info.join(" ") }) : null));
+      // automatic goals from yesterday
+      const y = addDays(d, -1), yw = S.wellness[y] || {}, ya = actsOn(y);
+      const mins = (f) => ya.filter(f).reduce((x, q) => x + (q.moving_time || q.elapsed_time || 0) / 60, 0);
+      const goals = [["👟", "10.000+ Schritte", yw.steps || 0, 10000, (v) => Math.round(v).toLocaleString("de-DE")],
+        ["🚴", "30+ min Zone 2 / Rad", mins((q) => /Ride/.test(q.type || "")), 30, (v) => Math.round(v) + " min"],
+        ["🏋️", "20+ min Kraft", mins((q) => /Weight|Strength/.test(q.type || "")), 20, (v) => Math.round(v) + " min"]];
+      const gb = el("div", { class: "mo-goals" });
+      for (const [ic, t, v, goal, f] of goals) gb.append(el("div", { class: "hab" + (v >= goal ? " hit" : "") }, el("span", { class: "mo-ic", text: ic }), el("span", { class: "hab-t", text: t }), el("b", { text: f(v) + (v >= goal ? " ✓" : "") })));
+      body.append(el("p", { class: "mo-sec", text: "Gestern automatisch" }), gb, moBtn("Weiter zum Plan", "primary", () => moGo(step + 1)));
+      return;
+    }
+    if (r.id === "plan") {
+      body.append(moHead("Deine Einheit heute", null));
+      if (!S.loaded) { body.append(el("p", { class: "muted", text: "Lade deine Daten…" })); return; }
+      const res = decide(d);
+      const finish = (choice) => { moSave({ choice, morning: { done: true, at: Date.now(), step: ROUTINE.length } }); MO.must = false; closeMorning(); showToast("Check-in gespeichert. Guten Tag!"); };
+      const sCard = (lab, x, cls) => el("div", { class: "mo-sess " + (cls || "") }, el("small", { text: lab }), el("b", { text: x.title }), x.mins ? el("span", { class: "muted", text: hm(x.mins) }) : null);
+      if (res.suggested) {
+        const sug = res.sug;
+        body.append(el("p", { class: "muted", text: res.a.level === "stop" ? "Mit Fieber oder Brustbeschwerden kein Training. Das kann ich nicht abwählen." : "Wegen deiner Nacht schlage ich eine Änderung vor. Du entscheidest." }),
+          sCard("Geplant", res.plan, "old"), sCard("Vorschlag", sug, "new"),
+          moBtn(res.a.level === "stop" ? "Verstanden" : "Vorschlag annehmen", "primary", () => finish("accept")));
+        if (res.a.level !== "stop") body.append(moBtn("Plan behalten: " + res.plan.title, "sheet-btn", () => finish("keep")));
+      } else {
+        body.append(el("p", { class: "muted", text: res.plan.kind === "rest" ? "Heute ist Ruhetag." : res.a.signals ? `${res.a.signals} Erholungssignal${res.a.signals > 1 ? "e" : ""}, aber heute ist keine harte Einheit geplant. Sie bleibt so; hör auf deinen Körper.` : "Deine Werte passen. Die Einheit bleibt so." }), sCard("Heute", res.s, "new"),
+          moBtn("Annehmen", "primary", () => finish("accept")));
+      }
+      body.append(moBtn("Passt heute nicht? Tag ändern", "sheet-btn ghost", () => openSwap(d, () => { if (MO.open) moRender(); })));
+      if (res.s.swapped) body.append(moBtn("Eigene Änderung zurücknehmen", "sheet-btn ghost", () => { setSwap(d, null); moRender(); }));
+    }
+  }
+
+  function pushCheckin(d) {
+    const c = checkin(d) || {}, parts = [];
+    if (c.sleepFeel != null) parts.push(`sleep ${c.sleepFeel}/5`);
+    if (c.feel != null) parts.push(`feel ${c.feel}/10`);
+    if (c.sore) parts.push("legs sore");
+    if (c.sick && c.sick !== "no") parts.push(c.sick === "above" ? "sick above neck" : "fever/chest");
+    const J = c.journal || {}, yes = HABITS.filter(([k]) => J[k] === "yes").map(([, , t]) => t);
+    if (yes.length) parts.push("last night: " + yes.join(", "));
+    if (J.water != null) parts.push(`water ${J.water} l`);
+    if (c.note) parts.push("note: " + c.note);
+    api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comments: "Check-in: " + (parts.join(", ") || "ok") }) }).catch(() => {});
+  }
+
+  // ------------------------------------------------------------ "Tag ändern": pick, preview, accept
+  function openSwap(d, after) {
+    const box = clear($("swap-body")), cur = swapOf(d), orig = plannedRaw(d);
+    $("swap-title").textContent = "Tag ändern · " + fmtDate(d, { weekday: "long", day: "numeric", month: "short" });
+    let pickCode = null;
+    const prev = el("div", { class: "mo-card hidden" });
+    const ok = el("button", { type: "button", class: "primary", text: "Übernehmen", disabled: "" });
+    const opts = el("div", { class: "seg col swap-opts" });
+    const choices = SWAPS.map(([code, label]) => [code, label]);
+    const mon = mondayOf(d);
+    for (let i = 0; i < 7; i++) { const o = addDays(mon, i); if (o !== d && o >= today()) choices.push(["day:" + o, `Mit ${fmtDate(o, { weekday: "long" })} tauschen (${plannedRaw(o).title})`]); }
+    for (const [code, label] of choices) {
+      const b = el("button", { type: "button", class: cur && cur.to === code ? "on" : "", text: label });
+      b.addEventListener("click", () => {
+        pickCode = code; [...opts.children].forEach((x) => x.classList.toggle("on", x === b));
+        const n = swapSession(d, code);
+        clear(prev).append(...[el("small", { class: "muted", text: "Statt: " + orig.title }), el("p", { class: "mo-big", text: n.title }), el("ul", { class: "lines" }, ...n.lines.slice(0, 3).map((l) => el("li", { text: l }))),
+          code.startsWith("day:") ? el("p", { class: "muted small", text: `${fmtDate(code.slice(4), { weekday: "long" })} bekommt dafür: ${orig.title}` }) : null].filter(Boolean));
+        prev.classList.remove("hidden"); ok.disabled = false;
+      });
+      opts.append(b);
+    }
+    ok.addEventListener("click", () => { if (!pickCode) return; setSwap(d, pickCode); closeSwap(); showToast("Tag geändert."); if (after) after(); renderAll(); });
+    box.append(el("p", { class: "muted small first", text: "Geplant: " + orig.title + ". Wähle, was heute passt. Nichts ändert sich, bevor du auf Übernehmen tippst." }), opts, prev, ok);
+    if (cur) box.append(moBtn("Zurück zum ursprünglichen Plan", "sheet-btn", () => { setSwap(d, null); closeSwap(); showToast("Ursprünglicher Plan wiederhergestellt."); if (after) after(); renderAll(); }));
+    $("swap-sheet").classList.remove("hidden"); $("swap-scrim").classList.remove("hidden");
+  }
+  function closeSwap() { $("swap-sheet").classList.add("hidden"); $("swap-scrim").classList.add("hidden"); }
+  function gateMorning() { if (!localStorage.getItem(LS.key)) return; if (!moDone(today()) && !MO.open) openMorning(); else if (MO.open && MO.step >= 6) moRender(); }
+
   // ------------------------------------------------------------ shell
   function showLogin(msg) {
     $("login").classList.remove("hidden");
@@ -1934,8 +2279,8 @@
     stravaReturn();
     if (!localStorage.getItem(LS.key)) { showLogin(); return; }
     hideLogin();
-    readCache(); renderAll();
-    if (await load()) { renderAll(); announceNew(true); }
+    readCache(); renderAll(); gateMorning();
+    if (await load()) { renderAll(); announceNew(true); gateMorning(); }
     syncOnOpen();
   }
 
@@ -1947,6 +2292,7 @@
     localStorage.setItem(LS.key, k); $("key-input").value = "";
     hideLogin();
     if (await load()) renderAll();
+    gateMorning();
     syncOnOpen();
   });
   $("refresh").addEventListener("click", async () => {
@@ -1960,6 +2306,9 @@
   $("app-version").textContent = BUILD;
   $("force-update").addEventListener("click", () => freshLoad(BUILD + "-" + Date.now()));
   $("close-info").addEventListener("click", closeSheets);
+  $("swap-scrim").addEventListener("click", closeSwap);
+  $("swap-cancel").addEventListener("click", closeSwap);
+  $("ss-swap").addEventListener("click", () => { closeSheets(); openSwap(today()); });
   document.addEventListener("click", (e) => { const b = e.target.closest(".info-btn"); if (b) openInfo(b.dataset.info); });
   $("scrim").addEventListener("click", closeSheets);
   $("plus").addEventListener("click", () => { closeSheets(); openSheet("quick"); });
@@ -2033,6 +2382,7 @@
   }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
+    gateMorning();
     checkUpdate();
     quietRefresh(2 * 60000);
     syncOnOpen();
@@ -2041,6 +2391,6 @@
   setInterval(() => { if (document.visibilityState === "visible") quietRefresh(3 * 60000 - 5000); }, 30000);
 
   // expose engine for tests
-  window.COACH = { planned, decide, assess, S, addDays, availOn, missedBefore };
+  window.COACH = { planned, plannedRaw, setSwap, decide, assess, S, addDays, availOn, missedBefore };
   start();
 })();
