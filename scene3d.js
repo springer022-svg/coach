@@ -121,7 +121,7 @@ function sweep(pts, prof, o) {
   }
   for (let i = 0; i < segs; i++) for (let j = 0; j < rad; j++) {
     const a = i * rad + j, b = i * rad + ((j + 1) % rad), c = a + rad, d = b + rad;
-    idx.push(a, c, b, b, c, d);
+    idx.push(a, b, c, b, d, c);
   }
   if (o.caps !== false) for (const [k, flip] of [[0, true], [segs, false]]) {
     const { ring, p } = rings[k], c0 = pos.length / 3; pos.push(p.x, p.y, p.z); uv.push(0, 0);
@@ -170,48 +170,59 @@ function canvasTex(w, h, draw) {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 function decalMat(tex) { return new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.5, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
-// text along a swept tube, both sides, letters spread over the segment; hFrac = letter height / tube depth
+// text along a swept tube on both sides, sized like the real decals in Max's photos.
+// h = letter height / tube depth, fit = share of the segment the word fills, sx = letter width
+// factor (1 = normal, <1 condensed), rev = read towards the start of the segment
 function tubeDecal(pts, prof, t0, t1, text, o) {
   const curve = new T.CatmullRomCurve3(pts, false, "centripetal");
   const len = curve.getLength() * (t1 - t0), seg = [];
   for (let i = 0; i <= 24; i++) seg.push(curve.getPointAt(lerp(t0, t1, i / 24)));
-  const W = 2048, H = 512;
-  const depth = prof((t0 + t1) / 2)[0] * 2, capM = depth * (o.h || 0.62);
+  const W = 2048, H = 1024, n = o.n || 2;
+  const a = prof((t0 + t1) / 2)[0], capM = 2 * a * (o.h || 0.6);
+  // angle range on the tube that covers the letter height (superellipse mapping)
+  const dTh = 2 * (Math.PI / 2 - Math.acos(Math.pow(Math.min(0.999, capM / (2 * a)), n / 2)));
+  const capV = (H * dTh) / TAU;
   const tex = canvasTex(W, H, (g) => {
-    const pxPerM = W / len, capPx = capM * pxPerM, bandPx = (H * (o.band || 0.2));
-    g.fillStyle = o.color || "#16172b";
-    g.font = `${o.weight || 800} ${Math.round(capPx * 1.35)}px ${FONT}`; g.textBaseline = "middle"; g.textAlign = "center";
-    const sy = bandPx / capPx;
+    g.fillStyle = o.color || "#17162a"; g.textBaseline = "alphabetic"; g.textAlign = "left";
+    const fpx = 400; g.font = o.font.replace("#", fpx + "px");
+    const m = g.measureText("H"), capH = m.actualBoundingBoxAscent || fpx * 0.72;
+    const chars = [...text], sp = (o.spacing || 0.15) * capH, cw = chars.map((ch) => g.measureText(ch).width);
+    const total = cw.reduce((x, y) => x + y, 0) + sp * (chars.length - 1);
+    const sxPx = ((o.fit || 0.9) * W) / total, syPx = capV / capH;
     const drawSide = (cy, flipX, flipY) => {
-      g.save(); g.translate(W / 2, cy); g.scale(flipX ? -1 : 1, (flipY ? -1 : 1) * sy);
-      const chars = [...text], sp = o.spacing || 0.18, cw = chars.map((ch) => g.measureText(ch).width);
-      const total = cw.reduce((a, b) => a + b, 0) + sp * capPx * (chars.length - 1);
-      let x = -total / 2; chars.forEach((ch, i) => { g.fillText(ch, x + cw[i] / 2, 0); x += cw[i] + sp * capPx; });
+      g.save(); g.translate(W / 2, cy); g.scale((flipX ? -1 : 1) * sxPx, (flipY ? -1 : 1) * syPx);
+      let x = -total / 2; chars.forEach((ch, i) => { g.fillText(ch, x, capH / 2); x += cw[i] + sp; });
       g.restore();
     };
-    drawSide(H * 0.75, true, true); // drive side (+z)
-    drawSide(H * 0.25, false, false); // non-drive side (-z)
+    const r = !!o.rev;
+    drawSide(H * 0.75, r, !r); // drive side (+z)
+    drawSide(H * 0.25, !r, r); // non-drive side (-z)
   });
-  const geo = sweep(seg, (t) => { const [a, b] = prof(lerp(t0, t1, t)); return [a * 1.012, b * 1.012]; }, { segs: 24, rad: 48, n: o.n || 2, caps: false });
-  return new T.Mesh(geo, decalMat(tex));
+  const geo = sweep(seg, (t) => { const [pa, pb] = prof(lerp(t0, t1, t)); return [pa * 1.01, pb * 1.01]; }, { segs: 40, rad: 72, n, caps: false });
+  const mesh = new T.Mesh(geo, decalMat(tex)); mesh.userData.decal = true; return mesh;
 }
-// text along the rim side, at the bottom and the top of the wheel
-function rimDecal(text, r0, r1, z, mirror) {
-  const S = 1024, rm = r1 + 0.002, pxm = S / 2 / rm;
+// rim decal: bold "DT" + light "SWISS", white, at 6 and 12 o'clock like on Max's wheels
+function rimDecal(r0, r1, z, mirror) {
+  const S = 2048, rm = r1 + 0.002, pxm = S / 2 / rm;
+  const parts = [["DT", `italic 900 # ${FONT}`, 0.95], [" ", `400 # ${FONT}`, 1], ["SWISS", `italic 300 # ${FONT}`, 1.25]];
   const tex = canvasTex(S, S, (g) => {
-    g.fillStyle = "#f4f4f6"; g.textBaseline = "middle"; g.textAlign = "center";
-    const capPx = (r1 - r0) * pxm * 0.72; g.font = `800 ${Math.round(capPx * 1.4)}px ${FONT}`;
-    const rr = ((r0 + r1) / 2) * pxm;
-    for (const mid of [-Math.PI / 2, Math.PI / 2]) {
-      const chars = [...text], step = (capPx * 1.05) / rr;
-      chars.forEach((ch, k) => {
-        const a = mid === -Math.PI / 2 ? mid + (k - (chars.length - 1) / 2) * step : mid - (k - (chars.length - 1) / 2) * step;
+    g.fillStyle = "#f3f3f5"; g.textBaseline = "alphabetic"; g.textAlign = "left";
+    const capPx = (r1 - r0) * pxm * 0.62, rr = ((r0 + r1) / 2) * pxm, fpx = Math.round(capPx / 0.72);
+    const glyphs = [];
+    for (const [str, font, wide] of parts) { g.font = font.replace("#", fpx + "px"); for (const ch of str) glyphs.push({ ch, font: font.replace("#", fpx + "px"), w: g.measureText(ch).width * wide, wide }); }
+    const arcTarget = 0.17 * pxm, total = glyphs.reduce((x, q) => x + q.w, 0), k = arcTarget / total;
+    for (const mid of [-Math.PI / 2]) {
+      const dir = mid < 0 ? 1 : -1; let s = -arcTarget / 2;
+      for (const q of glyphs) {
+        const w = q.w * k, a = mid + dir * (s + w / 2) / rr; s += w;
+        if (q.ch === " ") continue;
         g.save(); g.translate(S / 2 + Math.cos(a) * rr, S / 2 - Math.sin(a) * rr);
-        g.rotate(mid === -Math.PI / 2 ? -a - Math.PI / 2 : -a + Math.PI / 2); g.fillText(ch, 0, 0); g.restore();
-      });
+        g.rotate(mid < 0 ? -a - Math.PI / 2 : -a + Math.PI / 2); g.scale(k * q.wide, 1); g.font = q.font;
+        g.fillText(q.ch, -g.measureText(q.ch).width / 2, capPx / 2); g.restore();
+      }
     }
   });
-  const m = new T.Mesh(new T.RingGeometry(r0, r1, 128, 1), decalMat(tex));
+  const m = new T.Mesh(new T.RingGeometry(r0, r1, 160, 1), decalMat(tex));
   const uv = m.geometry.attributes.uv, p = m.geometry.attributes.position;
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (2 * rm) + 0.5, p.getY(i) / (2 * rm) + 0.5);
   m.position.z = z; if (mirror) m.rotation.y = Math.PI; return m;
@@ -274,13 +285,12 @@ export function mountBike(host, opt) {
   const add = (m) => (bike.add(m), m);
 
   // ---- frame
-  const dtPts = [BB.clone().add(V(0.01, 0.01)), BB.clone().lerp(HB, 0.5).add(V(0, 0.004)), HB.clone().add(V(-0.005, 0.012))], dtProf = taper(0.029, 0.034, 0.036, 0.03);
+  const dtPts = [BB.clone().add(V(0.01, 0.01)), BB.clone().lerp(HB, 0.5).add(V(0, 0.004)), HB.clone().add(V(-0.005, 0.012))], dtProf = taper(0.03, 0.04, 0.036, 0.031);
   add(new T.Mesh(sweep(dtPts, dtProf, { n: 2.7 }), paint));
   const logos = opt.logos !== false;
-  if (logos) add(tubeDecal(dtPts, dtProf, 0.2, 0.9, "CANYON", { n: 2.7, h: 0.5, band: 0.16, spacing: 0.32 }));
+  if (logos) add(tubeDecal(dtPts, dtProf, 0.42, 0.97, "CANYON", { n: 2.7, h: 0.8, fit: 0.95, spacing: 0.42, font: `800 # ${FONT}`, color: "#1a1930" }));
   const ttPts = [SC.clone().add(V(-0.01, 0.0)), SC.clone().lerp(HT, 0.5).add(V(0, 0.006)), HT.clone().add(V(0.004, -0.012))], ttProf = taper(0.019, 0.022, 0.021, 0.024);
   add(new T.Mesh(sweep(ttPts, ttProf, { n: 2.4 }), paint));
-  if (opt.logos !== false) add(tubeDecal(ttPts, ttProf, 0.08, 0.3, "GRIZL", { n: 2.4, h: 0.42, band: 0.11, spacing: 0.22, weight: 700 }));
   add(new T.Mesh(sweep([BB.clone().add(V(0, -0.01)), BB.clone().lerp(SC, 0.5), SC.clone().add(V(-0.004, 0.02))], taper(0.03, 0.019, 0.026, 0.017, 0.7), { n: 2.2 }), paint));
   const htDir = new T.Vector3().subVectors(HT, HB).normalize();
   add(new T.Mesh(sweep([HB.clone().addScaledVector(htDir, -0.025), HT.clone().addScaledVector(htDir, 0.012)], taper(0.031, 0.024, 0.031, 0.024), { segs: 8, n: 2.1 }), paint));
@@ -288,7 +298,9 @@ export function mountBike(host, opt) {
   add(cyl(0.024, 0.09, satin)).position.copy(BB);
   for (const z of [-1, 1]) {
     add(new T.Mesh(sweep([V(BB.x - 0.03, BB.y - 0.006, 0.03 * z), V(lerp(BB.x, R.x, 0.45), lerp(BB.y, R.y, 0.45) - 0.008, 0.058 * z), V(R.x + 0.022, R.y + 0.002, 0.066 * z)], taper(0.017, 0.010, 0.013, 0.009)), paint));
-    add(new T.Mesh(sweep([V(SSJ.x + 0.006, SSJ.y, 0.012 * z), V(lerp(SSJ.x, R.x, 0.35), lerp(SSJ.y, R.y, 0.35) + 0.004, 0.05 * z), V(R.x + 0.012, R.y + 0.024, 0.066 * z)], taper(0.012, 0.008, 0.011, 0.008)), paint));
+    const ssPts = [V(SSJ.x + 0.006, SSJ.y, 0.012 * z), V(lerp(SSJ.x, R.x, 0.35), lerp(SSJ.y, R.y, 0.35) + 0.004, 0.05 * z), V(R.x + 0.012, R.y + 0.024, 0.066 * z)], ssProf = taper(0.012, 0.008, 0.011, 0.008);
+    add(new T.Mesh(sweep(ssPts, ssProf), paint));
+    if (opt.logos !== false) add(tubeDecal(ssPts, ssProf, 0.2, 0.34, "GRIZL", { h: 0.62, fit: 0.9, spacing: 0.2, sx: 0.6, font: `800 # ${FONT}`, color: "#1a1930", rev: true }));
     add(blobAt(V(R.x + 0.012, R.y + 0.006, 0.066 * z), 0.02, 0.026, 0.008, paint));
     // fork legs
     add(new T.Mesh(sweep([V(HB.x - 0.004, HB.y - 0.018, 0.044 * z), V(HB.x + 0.03, HB.y - 0.12, 0.054 * z), V(F.x - 0.035, F.y + 0.09, 0.058 * z), V(F.x - 0.002, F.y + 0.006, 0.058 * z)], taper(0.021, 0.011, 0.016, 0.0095)), paint));
@@ -396,7 +408,7 @@ export function mountBike(host, opt) {
     const sp = new T.Shape(); sp.absarc(0, 0, 0.024, 0, TAU, false); const sh = new T.Path(); sh.absarc(0, 0, 0.011, 0, TAU, true); sp.holes.push(sh);
     const spider = new T.Mesh(ext(sp, 0.004), darkAlu); spider.position.z = -0.051; g.add(spider);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, arm = new T.Mesh(sweep([V(Math.cos(a) * 0.02, Math.sin(a) * 0.02, -0.051), V(Math.cos(a + 0.25) * 0.045, Math.sin(a + 0.25) * 0.045, -0.051), V(Math.cos(a + 0.45) * 0.066, Math.sin(a + 0.45) * 0.066, -0.051)], () => [0.0045, 0.0012], { segs: 10, rad: 8, n: 4 }), darkAlu); g.add(arm); }
-    if (logos) { g.add(rimDecal("DT SWISS", 0.2895, 0.301, 0.0127, false)); g.add(rimDecal("DT SWISS", 0.2895, 0.301, -0.0127, true)); }
+    if (logos) { g.add(rimDecal(0.2845, 0.3015, 0.0128, false)); g.add(rimDecal(0.2845, 0.3015, -0.0128, true)); }
     g.userData.spin = true;
     return g;
   }
@@ -467,22 +479,23 @@ export function mountBike(host, opt) {
   bike.add(plates, rollers);
 
   // ---- indoor trainer (generic direct drive) + mat + wheel block
-  let floorY = 0;
+  let floorY = 0, blkRef = null;
+  const kit = []; // trainer, block and mat stay when the 3D model file replaces the code-built bike
   if (indoor) {
     floorY = -0.03;
     const shell = new T.MeshPhysicalMaterial({ color: 0x1b1b1e, roughness: 0.42, metalness: 0.1, clearcoat: 0.5, clearcoatRoughness: 0.35 });
     const cover = new T.MeshPhysicalMaterial({ color: 0x25262b, roughness: 0.3, metalness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.2 });
-    const tr = new T.Group(); tr.position.copy(R); bike.add(tr);
+    const tr = new T.Group(); tr.position.copy(R); bike.add(tr); kit.push(tr);
     // flywheel housing (rounded edge) with a satin cover and two thin rings
     const hz = 0.1;
     const hp = [[0, -0.032], [0.18, -0.032], [0.196, -0.026], [0.203, -0.012], [0.203, 0.012], [0.196, 0.026], [0.18, 0.032], [0, 0.032]];
     const house = lathe(hp.reverse(), shell, 96); house.position.set(-0.035, -0.04, hz); tr.add(house);
     const lid = cyl(0.172, 0.004, cover, 96); lid.position.set(-0.035, -0.04, hz + 0.033); tr.add(lid);
     if (logos) {
-      const wt = canvasTex(1024, 1024, (g) => { g.fillStyle = "#f2f2f4"; g.font = `800 210px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("wahoo", 512, 330); });
+      const wt = canvasTex(1024, 1024, (g) => { g.fillStyle = "#f2f2f4"; g.font = `bold 250px "Arial Rounded MT Bold", "Helvetica Neue", Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.save(); g.translate(512, 395); g.scale(1.02, 1); g.fillText("wahoo", 0, 0); g.restore(); });
       const wl = new T.Mesh(new T.CircleGeometry(0.17, 64), decalMat(wt)); wl.position.set(-0.035, -0.04, hz + 0.0375); tr.add(wl);
       const mt = canvasTex(1024, 256, (g) => { g.fillStyle = "#cfd0d4"; g.font = `800 150px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("KICKR", 512, 128); });
-      const ml = new T.Mesh(new T.PlaneGeometry(0.16, 0.04), decalMat(mt)); ml.rotation.x = -Math.PI / 2; ml.position.set(-0.86, floorY + 0.0145, 0.27); bike.add(ml);
+      const ml = new T.Mesh(new T.PlaneGeometry(0.16, 0.04), decalMat(mt)); ml.rotation.x = -Math.PI / 2; ml.position.set(-0.86, floorY + 0.0145, 0.27); bike.add(ml); kit.push(ml);
     }
     for (const r of [0.12, 0.06]) { const ring = new T.Mesh(new T.TorusGeometry(r, 0.0018, 8, 96), shell); ring.position.set(-0.035, -0.04, hz + 0.036); tr.add(ring); }
     const capC = cyl(0.03, 0.01, shell, 40); capC.position.set(-0.035, -0.04, hz + 0.038); tr.add(capC);
@@ -499,10 +512,10 @@ export function mountBike(host, opt) {
     tr.add(cyl(0.008, 0.17, steel));
     // front wheel block with a curved cradle
     const bs = new T.Shape(); bs.moveTo(-0.13, 0); bs.lineTo(0.13, 0); bs.lineTo(0.12, 0.05); bs.quadraticCurveTo(0.06, 0.054, 0.03, 0.03); bs.quadraticCurveTo(0, 0.016, -0.03, 0.03); bs.quadraticCurveTo(-0.06, 0.054, -0.12, 0.05); bs.closePath();
-    const blk = add(new T.Mesh(ext(bs, 0.11, 0.005, 3), shell)); blk.position.set(F.x, floorY + 0.012, 0);
+    const blk = add(new T.Mesh(ext(bs, 0.11, 0.005, 3), shell)); blk.position.set(F.x, floorY + 0.012, 0); kit.push(blk); blkRef = blk;
     // mat
     const mg = ext(roundRect(1.95, 0.74, 0.03), 0.008, 0.002, 2); mg.rotateX(-Math.PI / 2);
-    const mat = add(new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0x2a2a2d, roughness: 0.96 }))); mat.position.set(-0.03, floorY + 0.006, 0); mat.receiveShadow = true;
+    const mat = add(new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0x2a2a2d, roughness: 0.96 }))); mat.position.set(-0.03, floorY + 0.006, 0); mat.receiveShadow = true; kit.push(mat);
   }
   // soft contact shadow + real shadow catcher
   S.root.add(blob(2.2, 0.8, floorY + 0.0005));
@@ -510,6 +523,38 @@ export function mountBike(host, opt) {
   catcher.rotation.x = -Math.PI / 2; catcher.position.y = floorY + (indoor ? 0.0145 : 0.001); catcher.receiveShadow = true; S.root.add(catcher);
   bike.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   S.fitShadow(floorY);
+
+  // ---- Max's own 3D model file (recoloured to match his photos). The code-built bike stays as the fallback.
+  if (opt.model) {
+    const url = opt.model;
+    const MS = 1.73, MR = [-0.28658, 0.2001], MF = [0.30766, 0.2002]; // model scale (metres) and its axle centres
+    const W2 = (x, y) => V(R.x + (x - MR[0]) * MS, R.y + (y - MR[1]) * MS);
+    new T.GLTFLoader().load(url, (g) => {
+      const m = g.scene;
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; const mt = o.material; if (mt.normalScale) mt.normalScale.multiplyScalar(0.6); } });
+      const rearW = m.getObjectByName("rear");
+      if (indoor && rearW) rearW.parent.remove(rearW); // direct-drive trainer: no rear wheel
+      m.scale.setScalar(MS); m.position.set(R.x - MR[0] * MS, R.y - MR[1] * MS, 0);
+      for (const c of [...bike.children]) if (!kit.includes(c)) { bike.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+      bike.add(m);
+      const Fm = W2(MF[0], MF[1]);
+      if (blkRef) blkRef.position.x = Fm.x;
+      // bottle cages on the model's down tube and seat tube
+      const dA = W2(-0.0412, 0.1643), dB = W2(0.1655, 0.4195), sA = W2(-0.0537, 0.1717), sB = W2(-0.1256, 0.4312);
+      const dD = new T.Vector3().subVectors(dB, dA).normalize(), sD = new T.Vector3().subVectors(sB, sA).normalize();
+      const dN = V(-dD.y, dD.x), sN = V(sD.y, -sD.x);
+      bike.add(cage(dA.clone().lerp(dB, 0.3).addScaledVector(dN, 0.033), dD, dN));
+      bike.add(cage(sA.clone().lerp(sB, 0.2).addScaledVector(sN, 0.027), sD, sN));
+      // DT SWISS on the rims
+      if (opt.logos !== false) for (const [c, on] of [[Fm, true], [R, !indoor]]) {
+        if (!on) continue;
+        const a = rimDecal(0.2728, 0.2933, 0.0216, false), b = rimDecal(0.2728, 0.2933, -0.0216, true);
+        a.position.x = b.position.x = c.x; a.position.y = b.position.y = c.y; bike.add(a, b);
+      }
+      bike.traverse((o) => { if (o.isMesh && !o.userData.decal) o.castShadow = true; });
+      S.model = m;
+    }, undefined, (e) => console.warn("bike model", e));
+  }
 
   function tick(t, reduce) {
     if (reduce) return;
