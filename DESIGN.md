@@ -60,7 +60,7 @@ what is interactive or measured, green only for done, orange only for attention.
 | `--card-2` | white 6% | Tiles inside cards, quiet buttons |
 | `--line`, `--track` | white 8%, 10% | Dividers, bar tracks |
 | `--ink`, `--ink-2`, `--ink-3` | #F5F5F7, #C4C4CC, #A8A8B2 | Main text, supporting text, labels |
-| `--u` | #7B61FF | Chart lines, bars, rings, focus outline. Never text, never behind white text |
+| `--u` | #7B61FF | Chart lines, bars, score scales, focus outline. Never text, never behind white text |
 | `--u-fill` | #6A4FF0 | Filled buttons and selected states with white text |
 | `--u2` | #A594FF | Violet text, links, icons |
 | `--us` + `--ut` | violet 20% + #C9BDFF | Soft selected state and its text |
@@ -88,7 +88,7 @@ System font (SF Pro on Apple devices). Display sizes use tight tracking (-0.02em
 | Body | 14 | 400 to 600 | 1.45 | Text, buttons |
 | Label | 12 | 500 to 600 | 1.45 | Labels, chips, axes. Smallest size allowed |
 
-SVG artwork (skyline, rings) uses viewBox units and is outside this scale.
+SVG artwork (skyline) uses viewBox units and is outside this scale.
 
 ## Layout
 
@@ -110,9 +110,14 @@ SVG artwork (skyline, rings) uses viewBox units and is outside this scale.
 ## Components
 
 Button (primary, quiet, ghost, danger, white on the hero), icon button, segmented control, chip, badge, tag, card, today hero,
-analysis row, progress ring, stat tile, gauge, zone bar, fold header, week row with drag grip, ride row, table, field, date field,
+analysis row, score row, insight card, stat tile, gauge, zone bar, fold header, week row with drag grip, ride row, table, field, date field,
 toggle, sheet, command palette, toast, tooltip, share card, timer card, rest timer pill, sidebar, tab bar, routine screen,
-breathing orb, food log, line chart, skyline, calendar heatmap.
+breathing orb, food log, line chart, skyline.
+
+**Score row.** Every score on Übersicht is told in this order: label, verdict in words, one plain sentence, then the number
+("49 von 100") and a scale with its limits. The low zone is orange, all others violet. A tap explains what the number is.
+
+**Insight card.** One per area (Erholung, Rad, Gym), at most two findings each: a short heading and one or two sentences.
 
 Touch targets are at least 44px for icon buttons on phones. Buttons scale to .97 when pressed. Focus: 2px `--u` outline, 2px offset.
 
@@ -135,6 +140,9 @@ Hover only with a real pointer. Reduced motion keeps short fades and drops movem
 - **Do** keep 4.5:1 contrast for all text.
 - **Don't** add sizes between the nine levels.
 - **Don't** use spacing outside the 4px base.
+- **Do** write every label and sentence in German, with decimal commas.
+- **Do** put a new chart behind a fold unless it changes what Max does this week. Charts show the last three months.
+- **Don't** show a number without saying what it means.
 - **Don't** place text on the photo without the overlay.
 
 ## What the review changed
@@ -152,3 +160,6 @@ Hover only with a real pointer. Reduced motion keeps short fades and drops movem
 | High-contrast mode used dark text on dark cards, 1.3:1 | Light text | Made text harder to read |
 | White scrims and white shadows | Black | Left over from the light theme |
 | Heart-rate zone 7 nearly black on a dark track | Brighter means harder | Hardest zone was invisible |
+| Three rings with bare numbers | Score rows with a verdict and a scale | The numbers meant nothing without an explanation |
+| Week score counted gym minutes against a ride-only plan | Endurance minutes only | 47 % looked further along than it was |
+| Eleven sections, most of them charts | Seven sections, details behind a fold | The app felt complicated |
