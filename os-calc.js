@@ -23,15 +23,15 @@
 
   function sportOf(t) {
     t = t || "";
-    if (/Ride|Cycl|Velomobile/.test(t)) return "Rad";
-    if (/WeightTraining|Workout|Crossfit|Yoga|Pilates/.test(t)) return "Kraft";
+    if (/Ride|Cycl|Velomobile/.test(t)) return "Bike";
+    if (/WeightTraining|Workout|Crossfit|Yoga|Pilates/.test(t)) return "Strength";
     if (/TrailRun/.test(t)) return "Trail";
-    if (/Run/.test(t)) return "Lauf";
-    if (/Hike|Walk/.test(t)) return "Wandern";
-    if (/Swim/.test(t)) return "Schwimmen";
-    return "Sonstiges";
+    if (/Run/.test(t)) return "Run";
+    if (/Hike|Walk/.test(t)) return "Hike";
+    if (/Swim/.test(t)) return "Swim";
+    return "Other";
   }
-  const NOHR_FACTOR = { Kraft: 0.55, Rad: 0.65, Wandern: 0.6, Lauf: 0.75, Trail: 0.8, Schwimmen: 0.65, Sonstiges: 0.6 };
+  const NOHR_FACTOR = { Strength: 0.55, Bike: 0.65, Hike: 0.6, Run: 0.75, Trail: 0.8, Swim: 0.65, Other: 0.6 };
 
   function norm(a) {
     const st = String(a.start_date_local || "");
@@ -73,9 +73,9 @@
     const lthr = ss.lthr || 178;
     const rhrs = []; for (let i = 0; i < 28; i++) { const w = S.wellness[add(T, -i)]; if (w && w.restingHR) rhrs.push(w.restingHR); }
     let rest, restSrc;
-    if (rhrs.length >= 5) { rest = Math.round(median(rhrs)); restSrc = "gemessen, Median aus " + rhrs.length + " Tagen"; }
-    else if (ath.icu_resting_hr) { rest = ath.icu_resting_hr; restSrc = "aus intervals.icu"; }
-    else { rest = 50; restSrc = "angenommen"; }
+    if (rhrs.length >= 5) { rest = Math.round(median(rhrs)); restSrc = "measured, median of " + rhrs.length + " days"; }
+    else if (ath.icu_resting_hr) { rest = ath.icu_resting_hr; restSrc = "from intervals.icu"; }
+    else { rest = 50; restSrc = "assumed"; }
     let weight = ath.icu_weight || null;
     for (let i = 0; i < 60 && !weight; i++) { const w = S.wellness[add(T, -i)]; if (w && w.weight) weight = w.weight; }
     weight = weight || 79;
@@ -89,11 +89,11 @@
       const h = a.secs / 3600;
       if (a.hr && a.hr > rest) { const f = (a.hr - rest) / (lthr - rest); a.load = h * f * f * 100; }
       else { const f = NOHR_FACTOR[a.sport] || 0.6; a.load = h * f * f * 100; a.loadEst = true; estimated++; }
-      a.qual = a.sport === "Rad" && isQual(a.name);
-      a.test = a.sport === "Rad" && TEST_RX.test(a.name);
+      a.qual = a.sport === "Bike" && isQual(a.name);
+      a.test = a.sport === "Bike" && TEST_RX.test(a.name);
       a.kmh = a.km && a.secs ? a.km / (a.secs / 3600) : null;
     }
-    const ride = (a) => a.sport === "Rad";
+    const ride = (a) => a.sport === "Bike";
     const from365 = add(T, -364), fromR = add(T, -(R - 1)), from84 = add(T, -83);
     const y = acts.filter((a) => a.day >= from365);
     const inR = acts.filter((a) => a.day >= fromR);
@@ -102,7 +102,7 @@
     const mx = acts.filter((a) => a.maxhr && a.maxhr <= 215).map((a) => a.maxhr).sort((a, b) => b - a);
     let maxHr = null;
     for (let i = 0; i < mx.length - 1 && maxHr == null; i++) if (mx[i] - mx[i + 1] <= 3) maxHr = mx[i];
-    const maxHrSrc = maxHr ? "aus deinen Einheiten" : "aus intervals.icu";
+    const maxHrSrc = maxHr ? "from your sessions" : "from intervals.icu";
     if (!maxHr) maxHr = ss.max_hr || null;
 
     // ---------- daily load, fitness, fatigue
@@ -200,17 +200,17 @@
     const b60 = best(60, c84) || best(60), b1200 = best(1200, c84) || best(1200);
     const ages = (b) => b && b.day ? diff(b.day, T) : 999;
     const ways = {
-      ramp: b60 ? { key: "ramp", label: "Ramp-Test", pred: Math.round(0.75 * b60.w), basis: b60, factor: 0.75, basisLabel: "beste 1 min", need: (t) => Math.round(t / 0.75), needLabel: "nötige 1 min" } : null,
-      t20: b1200 ? { key: "t20", label: "20-min-Test", pred: Math.round(0.95 * b1200.w), basis: b1200, factor: 0.95, basisLabel: "beste 20 min", need: (t) => Math.round(t / 0.95), needLabel: "nötige 20 min" } : null,
-      model: eftp ? { key: "model", label: "Modell", pred: Math.round(eftp), basis: null, factor: 1, basisLabel: "eFTP aus der Leistungskurve", need: (t) => t, needLabel: "nötige FTP" } : null
+      ramp: b60 ? { key: "ramp", label: "Ramp test", pred: Math.round(0.75 * b60.w), basis: b60, factor: 0.75, basisLabel: "best 1 min", need: (t) => Math.round(t / 0.75), needLabel: "needed 1 min" } : null,
+      t20: b1200 ? { key: "t20", label: "20-min-Test", pred: Math.round(0.95 * b1200.w), basis: b1200, factor: 0.95, basisLabel: "best 20 min", need: (t) => Math.round(t / 0.95), needLabel: "needed 20 min" } : null,
+      model: eftp ? { key: "model", label: "Model", pred: Math.round(eftp), basis: null, factor: 1, basisLabel: "eFTP from the power curve", need: (t) => t, needLabel: "needed FTP" } : null
     };
     const BAND = { ramp: 0.04, t20: 0.03, model: 0.05 };
     for (const k in ways) {
       const w = ways[k]; if (!w) continue;
       let sd = w.pred * BAND[k], why = [];
-      if (w.basis && ages(w.basis) > 90) { sd *= 1.25; why.push("Beleg älter als 90 Tage"); }
-      if (powerRides84 < 3) { sd *= 1.25; why.push("weniger als 3 Fahrten mit Leistung in 12 Wochen"); }
-      w.sd = Math.max(1, Math.round(sd)); w.why = why.length ? why.join(", ") : "normale Tagesform (± " + Math.round(BAND[k] * 100) + " %)";
+      if (w.basis && ages(w.basis) > 90) { sd *= 1.25; why.push("evidence older than 90 days"); }
+      if (powerRides84 < 3) { sd *= 1.25; why.push("fewer than 3 rides with power in 12 weeks"); }
+      w.sd = Math.max(1, Math.round(sd)); w.why = why.length ? why.join(", ") : "normal day-to-day form (± " + Math.round(BAND[k] * 100) + " %)";
     }
     const chanceFor = (w, target) => w ? Math.round(100 * (1 - cdf(target - 0.5, w.pred, w.sd))) : null;
     // the next test from the plan (calendar first, then generated sessions)
@@ -241,8 +241,8 @@
     const valid = monthsR.filter((x) => x.v != null);
     const q1 = inBand.filter((a) => a.day < add(fromR, 91)), q4 = inBand.filter((a) => a.day > add(T, -91));
     let spd = null;
-    if (q1.length >= 3 && q4.length >= 3) spd = { early: median(q1.map((a) => a.kmh)), late: median(q4.map((a) => a.kmh)), how: "erste gegen letzte 91 Tage" };
-    else if (valid.length >= 2) spd = { early: valid[0].v, late: valid[valid.length - 1].v, how: "erster gegen letzten Monat mit genug Fahrten", em: valid[0].m, lm: valid[valid.length - 1].m };
+    if (q1.length >= 3 && q4.length >= 3) spd = { early: median(q1.map((a) => a.kmh)), late: median(q4.map((a) => a.kmh)), how: "first vs last 91 days" };
+    else if (valid.length >= 2) spd = { early: valid[0].v, late: valid[valid.length - 1].v, how: "first vs last month with enough rides", em: valid[0].m, lm: valid[valid.length - 1].m };
     const speedHr = { band, months: monthsR, spd, dropped, n: inBand.length, total: out.length };
 
     // ---------- intensity and habits
@@ -267,16 +267,16 @@
     // ---------- records (12 months)
     const rec = [];
     const rb = (k, s) => { const b = best(s); if (b) rec.push({ k, v: b.w, unit: "W", sub: b.wkg, day: b.day }); };
-    rb("Beste 1 min", 60); rb("Beste 5 min", 300); rb("Beste 20 min", 1200);
+    rb("Best 1 min", 60); rb("Best 5 min", 300); rb("Best 20 min", 1200);
     const longestRide = yr.filter((a) => a.km).sort((a, b) => b.km - a.km)[0];
-    if (longestRide) rec.push({ k: "Längste Fahrt", v: longestRide.km, unit: "km", day: longestRide.day, d: 1 });
+    if (longestRide) rec.push({ k: "Longest ride", v: longestRide.km, unit: "km", day: longestRide.day, d: 1 });
     const bigWeek = weeks.filter((w) => w.mon >= add(from365, -6)).sort((a, b) => b.km - a.km)[0];
-    if (bigWeek && bigWeek.km) rec.push({ k: "Größte Woche", v: bigWeek.km, unit: "km", day: bigWeek.mon, week: true });
+    if (bigWeek && bigWeek.km) rec.push({ k: "Biggest week", v: bigWeek.km, unit: "km", day: bigWeek.mon, week: true });
     const mostElev = y.filter((a) => a.elev).sort((a, b) => b.elev - a.elev)[0];
-    if (mostElev) rec.push({ k: "Meiste Höhenmeter", v: mostElev.elev, unit: "m", day: mostElev.day });
+    if (mostElev) rec.push({ k: "Most climbing", v: mostElev.elev, unit: "m", day: mostElev.day });
     const earliest = y.slice().sort((a, b) => (a.hour * 60 + a.minute) - (b.hour * 60 + b.minute))[0];
-    if (earliest) rec.push({ k: "Früheste Einheit", time: pad(earliest.hour) + ":" + pad(earliest.minute), day: earliest.day });
-    if (dayStreak) rec.push({ k: "Längste Tagesserie", v: dayStreak, unit: dayStreak === 1 ? "Tag" : "Tage", day: dayStreakEnd });
+    if (earliest) rec.push({ k: "Earliest session", time: pad(earliest.hour) + ":" + pad(earliest.minute), day: earliest.day });
+    if (dayStreak) rec.push({ k: "Longest day streak", v: dayStreak, unit: dayStreak === 1 ? "day" : "days", day: dayStreakEnd });
 
     // ---------- the week of the plan
     // on Sunday the coming week is more useful than the one that is ending
@@ -290,7 +290,7 @@
     }
 
     return {
-      T, R, lthr, lthrSrc: ss.lthr ? "Einstellung in intervals.icu" : "angenommen", rest, restSrc, weight, maxHr, maxHrSrc, bounds, zoneOf,
+      T, R, lthr, lthrSrc: ss.lthr ? "setting in intervals.icu" : "assumed", rest, restSrc, weight, maxHr, maxHrSrc, bounds, zoneOf,
       acts, y, inR, estimated, series, now, ramp, acute, chronic, acwr, monotony, l7,
       weeks, jump, target, streak, longest, hits6, activeDays: activeSet.size, rideDays: rideSet.size, dayStreak, dayStreakEnd, curDays,
       year, daysY, bestMonth, months,

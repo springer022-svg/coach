@@ -38,24 +38,24 @@
   const clear = (n) => { while (n && n.firstChild) n.removeChild(n.firstChild); return n; };
   const pad = (n) => String(n).padStart(2, "0");
   const THIN = " ", MINUS = "−";
-  /** German number: comma decimals, narrow space for thousands, real minus sign */
+  /** English number: dot decimals, narrow space for thousands, real minus sign */
   function nf(x, d) {
     if (x == null || !isFinite(x)) return "–";
     d = d || 0;
     const neg = x < 0; let s = Math.abs(x).toFixed(d);
-    if (+s === 0) return (0).toFixed(d).replace(".", ",");
+    if (+s === 0) return (0).toFixed(d);
     let [i, f] = s.split(".");
     if (i.length > 4 || (i.length === 4 && d === 0 && Math.abs(x) >= 10000)) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, THIN);
     else if (i.length >= 4) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, THIN);
-    return (neg ? MINUS : "") + i + (f ? "," + f : "");
+    return (neg ? MINUS : "") + i + (f ? "." + f : "");
   }
   const sg = (x, d) => (x == null || !isFinite(x)) ? "–" : (Math.round(x * Math.pow(10, d || 0)) > 0 ? "+" : "") + nf(x, d);
-  const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-  const MONL = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-  const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-  const WDL = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
-  const dS = (s) => s ? (+s.slice(8, 10)) + ". " + MON[+s.slice(5, 7) - 1] + "." : "–";
-  const dL = (s) => WDL[K.wdOf(s)] + ", " + (+s.slice(8, 10)) + ". " + MONL[+s.slice(5, 7) - 1];
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MONL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const WDL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const dS = (s) => s ? (+s.slice(8, 10)) + " " + MON[+s.slice(5, 7) - 1] : "–";
+  const dL = (s) => WDL[K.wdOf(s)] + ", " + (+s.slice(8, 10)) + " " + MONL[+s.slice(5, 7) - 1];
   const dY = (s) => dS(s) + " " + s.slice(0, 4);
   const hmin = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + ":" + pad(m % 60) + " h"; };
   const hh = (h, d) => nf(h, d == null ? 1 : d) + " h";
@@ -209,23 +209,23 @@
     // 1. volume crash
     if (bAvg >= 2 && rAvg < bAvg * 0.5) {
       const ratio = rAvg / bAvg;
-      let frac = "fast nichts";
-      if (ratio >= 0.12) { let bestN = 2; for (let n = 2; n <= 6; n++) if (Math.abs(1 / n - ratio) < Math.abs(1 / bestN - ratio)) bestN = n; frac = ["", "", "die Hälfte", "ein Drittel", "ein Viertel", "ein Fünftel", "ein Sechstel"][bestN]; }
+      let frac = "almost nothing";
+      if (ratio >= 0.12) { let bestN = 2; for (let n = 2; n <= 6; n++) if (Math.abs(1 / n - ratio) < Math.abs(1 / bestN - ratio)) bestN = n; frac = ["", "", "half", "a third", "a quarter", "a fifth", "a sixth"][bestN]; }
       let startW = null; for (let i = done.length - 1; i >= 0; i--) if (done[i].h >= bAvg * 0.5) { startW = done[i + 1] || null; break; }
       const m = startW ? MONL[+startW.mon.slice(5, 7) - 1] : MONL[+recent[0].mon.slice(5, 7) - 1];
       const pct = Math.round((rAvg / bAvg - 1) * 100);
       cands.push({ key: "crash", score: 60 + (0.5 - ratio) * 80, target: "s-bike",
-        head: frac === "fast nichts" ? ["Seit " + m + " fährst du", "fast nichts"] : ["Seit " + m + " nur noch", frac], sentence: `In den letzten sechs Wochen warst du im Schnitt ${hh(rAvg)} pro Woche auf dem Rad, in den zwölf Wochen davor ${hh(bAvg)}.`,
-        nums: [[hh(rAvg), "Schnitt jetzt"], [hh(bAvg), "Schnitt davor"], [nf(pct) + " %", "Veränderung"]],
-        how: [`Wochen von Montag bis Sonntag, nur Fahrten, Bewegungszeit.`, `Jetzt: Mittel der letzten 6 abgeschlossenen Wochen = ${nf(rAvg, 1)} h.`, `Davor: Mittel der 12 Wochen davor = ${nf(bAvg, 1)} h, Verhältnis ${nf(rAvg / bAvg, 2)}.`],
+        head: frac === "almost nothing" ? ["Since " + m + " you have ridden", "almost nothing"] : ["Since " + m + " you ride only", frac], sentence: `Over the last six weeks you averaged ${hh(rAvg)} a week on the bike, in the twelve weeks before ${hh(bAvg)}.`,
+        nums: [[hh(rAvg), "average now"], [hh(bAvg), "average before"], [nf(pct) + " %", "change"]],
+        how: [`Weeks Monday to Sunday, rides only, moving time.`, `Now: mean of the last 6 completed weeks = ${nf(rAvg, 1)} h.`, `Before: mean of the 12 weeks before = ${nf(bAvg, 1)} h, ratio ${nf(rAvg / bAvg, 2)}.`],
         chart: "weeks", ref: bAvg });
     }
     // 2. load rising faster than the base
     if (d.acwr != null && d.acwr > 1.5 && d.acute >= 80) {
       cands.push({ key: "acwr", score: 55 + Math.min(30, (d.acwr - 1.5) * 20), target: "s-form",
-        head: ["Die Belastung wächst schneller als", "die Basis"], sentence: `Die letzten 7 Tage brachten ${nf(d.acute)} Punkte, die vier Wochen davor im Schnitt ${nf(d.chronic)} pro Woche.`,
-        nums: [[nf(d.acute), "Punkte in 7 Tagen"], [nf(d.chronic), "Wochenschnitt davor"], [nf(d.acwr, 2), "Last: 7 Tage zu sonst"]],
-        how: ["Belastung je Einheit: Stunden × ((Puls − Ruhepuls) / (Schwellenpuls − Ruhepuls))² × 100.", `Akut: Summe der letzten 7 Tage = ${nf(d.acute)}.`, `Chronisch: 28 Tage davor / 4 = ${nf(d.chronic)}, Verhältnis ${nf(d.acwr, 2)}.`],
+        head: ["Load is rising faster than", "your base"], sentence: `The last 7 days brought ${nf(d.acute)} points, the four weeks before averaged ${nf(d.chronic)} a week.`,
+        nums: [[nf(d.acute), "points in 7 days"], [nf(d.chronic), "weekly average before"], [nf(d.acwr, 2), "load: 7 days vs usual"]],
+        how: ["Load per session: hours × ((HR − resting HR) / (threshold HR − resting HR))² × 100.", `Acute: sum of the last 7 days = ${nf(d.acute)}.`, `Chronic: 28 days before / 4 = ${nf(d.chronic)}, ratio ${nf(d.acwr, 2)}.`],
         chart: "acwr" });
     }
     // 3. easy rides too hard
@@ -233,30 +233,30 @@
     if (I.easyN >= 5 && I.easyHigh.length / I.easyN >= 0.4) {
       const sh = I.easyHigh.length / I.easyN;
       cands.push({ key: "easy", score: 40 + sh * 40, target: "s-insights",
-        head: ["Deine lockeren Fahrten sind", "zu hart"], sentence: `${I.easyHigh.length} von ${I.easyN} lockeren Fahrten der letzten zwölf Wochen lagen im Schnitt in Zone 3 oder höher, ab ${d.bounds[1]} Puls.`,
-        nums: [[I.easyHigh.length + " von " + I.easyN, "in Zone 3+"], [nf(I.easyMedHr) + " bpm", "Median-Puls locker"], [nf(d.bounds[1]) + " bpm", "Grenze Zone 3"]],
-        how: ["Locker: Fahrt ab 20 min, Name klingt nicht nach Intervallen, Test oder Rennen.", `Zone 3 beginnt bei 90 % des Schwellenpulses ${d.lthr} = ${d.bounds[1]} Puls.`, "Gezählt wird der Durchschnittspuls der ganzen Fahrt."],
+        head: ["Your easy rides are", "too hard"], sentence: `${I.easyHigh.length} of ${I.easyN} easy rides in the last twelve weeks averaged Zone 3 or higher, from ${d.bounds[1]} bpm.`,
+        nums: [[I.easyHigh.length + " of " + I.easyN, "in Zone 3+"], [nf(I.easyMedHr) + " bpm", "median HR easy"], [nf(d.bounds[1]) + " bpm", "Zone 3 starts"]],
+        how: ["Easy: ride of 20 min or more whose name doesn't sound like intervals, a test or a race.", `Zone 3 starts at 90 % of threshold HR ${d.lthr} = ${d.bounds[1]} bpm.`, "The average HR of the whole ride counts."],
         chart: "easy" });
     }
     // 4. a jump week
     if (d.jump && K.diff(d.jump.mon, d.T) <= 21) {
       cands.push({ key: "jump", score: 50, target: "s-bike",
-        head: ["Die Woche ab " + dS(d.jump.mon) + " war ein", "großer Sprung"], sentence: `Mit ${hh(d.jump.h)} lag sie ${d.jump.pct} % über dem Schnitt der vier Wochen davor (${hh(d.jump.avg)}).`,
-        nums: [[hh(d.jump.h), "Sprungwoche"], [hh(d.jump.avg), "4-Wochen-Schnitt"], ["+" + d.jump.pct + " %", "Sprung"]],
-        how: ["Sprung: Woche ab 3 h, mehr als 30 % über dem Schnitt der vier Wochen davor.", "Nur die jüngste Sprungwoche zählt.", "Gezählt werden Stunden auf dem Rad."], chart: "weeks", ref: d.jump.avg });
+        head: ["The week of " + dS(d.jump.mon) + " was a", "big jump"], sentence: `At ${hh(d.jump.h)} it was ${d.jump.pct} % above the average of the four weeks before (${hh(d.jump.avg)}).`,
+        nums: [[hh(d.jump.h), "jump week"], [hh(d.jump.avg), "4-week average"], ["+" + d.jump.pct + " %", "jump"]],
+        how: ["Jump: a week of 3 h or more, over 30 % above the average of the four weeks before.", "Only the most recent jump week counts.", "Hours on the bike are counted."], chart: "weeks", ref: d.jump.avg });
     }
     // 5. real progress at the same heart rate
     const sp = d.speedHr.spd;
     if (sp && sp.late - sp.early >= 1) {
       cands.push({ key: "prog", score: 45, target: "s-bike",
-        head: ["Bei gleichem Puls bist du", "spürbar schneller"], sentence: `Im Band ${d.speedHr.band.lo}–${d.speedHr.band.hi} Puls fährst du ${nf(sp.late, 1)} km/h statt ${nf(sp.early, 1)} km/h.`,
-        nums: [[nf(sp.early, 1) + " km/h", "früher"], [nf(sp.late, 1) + " km/h", "jetzt"], [sg(+nf(sp.late, 1).replace(",", ".") - +nf(sp.early, 1).replace(",", "."), 1) + " km/h", "Veränderung"]],
-        how: ["Nur gleichmäßige Fahrten draußen, 15 bis 120 km, ohne Intervalle.", "Das Pulsband mit den meisten Fahrten, 6 Schläge breit.", sp.how + "."], chart: "speed" });
+        head: ["At the same heart rate you are", "clearly faster"], sentence: `In the ${d.speedHr.band.lo}–${d.speedHr.band.hi} bpm band you ride ${nf(sp.late, 1)} km/h instead of ${nf(sp.early, 1)} km/h.`,
+        nums: [[nf(sp.early, 1) + " km/h", "before"], [nf(sp.late, 1) + " km/h", "now"], [sg(+nf(sp.late, 1).replace(",", ".") - +nf(sp.early, 1).replace(",", "."), 1) + " km/h", "change"]],
+        how: ["Only steady outdoor rides, 15 to 120 km, no intervals.", "The heart rate band with the most rides, 6 beats wide.", sp.how + "."], chart: "speed" });
     }
     if (!cands.length) cands.push({ key: "clean", score: 1, target: "s-form",
-      head: ["Dein Training ist", "sauber verteilt"], sentence: "Kein Einbruch, kein Sprung, die lockeren Fahrten bleiben locker und die Belastung wächst im normalen Rahmen.",
-      nums: [[nf(d.acwr, 2), "Last: 7 Tage zu sonst"], [d.hits6 + " von 6", "Wochen mit 3 Fahrten"], [nf(d.intensity.easyPct) + " %", "locker"]],
-      how: ["Geprüft: Einbruch, Sprung, zu hartes Lockeres, Belastung, Fortschritt.", "Keine Regel hat angeschlagen.", "Grundlage: die letzten zwölf Wochen."], chart: "form" });
+      head: ["Your training is", "well balanced"], sentence: "No drop, no jump, easy rides stay easy and load is growing at a normal pace.",
+      nums: [[nf(d.acwr, 2), "load: 7 days vs usual"], [d.hits6 + " of 6", "weeks with 3 rides"], [nf(d.intensity.easyPct) + " %", "easy"]],
+      how: ["Checked: drop, jump, easy rides too hard, load, progress.", "No rule fired.", "Based on the last twelve weeks."], chart: "form" });
     cands.sort((a, b) => b.score - a.score);
     out.befund = cands[0];
     out.rAvg = rAvg; out.bAvg = bAvg;
@@ -264,40 +264,40 @@
     // six insights, one from each corner
     const ins = [];
     const b20 = d.best(1200, d.curves.c84) || d.best(1200);
-    if (b20) ins.push({ c: "Fortschritt", ic: "bolt", t: "20 Minuten mit " + b20.w + " W", s: `${b20.day ? "Am " + dS(b20.day) + " " : ""}hast du 20 Minuten im Schnitt ${b20.w} W gehalten, das sind ${nf(b20.wkg, 2)} W/kg.`, v: nf(b20.wkg, 2), vu: "W/kg", ev: "beste 20 min der letzten " + (d.curves.c84 ? "12 Wochen" : "12 Monate"), proof: b20.day && K.diff(b20.day, d.T) <= 90 && d.powerRides84 >= 2, go: "s-bike" });
-    if (d.acwr != null) { const w = acwrWord(d.acwr); ins.push({ c: "Risiko", ic: "gauge", t: "Belastung " + w, s: `Die letzten 7 Tage brachten ${nf(d.acute)} Punkte gegen ${nf(d.chronic)} im Wochenschnitt davor.`, v: nf(d.acwr, 2), vu: "", ev: "akut zu chronisch · Rampe " + sg(d.ramp, 1), proof: d.chronic >= 30, risk: d.acwr > 1.3, go: "s-form" }); }
-    if (d.testInfo && d.test) ins.push({ c: "Test", ic: "flag", t: "Ramp-Test in " + d.test.inDays + (d.test.inDays === 1 ? " Tag" : " Tagen"), s: `Die Chance auf ${d.testInfo.target} W liegt bei ${d.testInfo.chance} %, geschätzt aus deiner besten Minute (${d.testInfo.way.basis.w} W).`, v: nf(d.testInfo.chance), vu: "%", ev: dL(d.test.d) + " · ± " + d.testInfo.way.sd + " W", proof: d.powerRides84 >= 3, go: "s-bike" });
-    ins.push({ c: "Konstanz", ic: "repeat", t: d.hits6 + " von 6 Wochen mit 3 Fahrten", s: `Aktuelle Serie ${d.streak} ${d.streak === 1 ? "Woche" : "Wochen"}, die längste in zwölf Monaten waren ${d.longest}.`, v: d.hits6 + "/6", vu: "", ev: d.activeDays + " aktive Tage in 12 Monaten", proof: true, go: "s-bike" });
+    if (b20) ins.push({ c: "Progress", ic: "bolt", t: "20 minutes at " + b20.w + " W", s: `${b20.day ? "On " + dS(b20.day) + " " : ""}you held ${b20.w} W for 20 minutes, that is ${nf(b20.wkg, 2)} W/kg.`, v: nf(b20.wkg, 2), vu: "W/kg", ev: "best 20 min of the last " + (d.curves.c84 ? "12 weeks" : "12 months"), proof: b20.day && K.diff(b20.day, d.T) <= 90 && d.powerRides84 >= 2, go: "s-bike" });
+    if (d.acwr != null) { const w = acwrWord(d.acwr); ins.push({ c: "Risk", ic: "gauge", t: "Load " + w, s: `The last 7 days brought ${nf(d.acute)} points against a weekly average of ${nf(d.chronic)} before.`, v: nf(d.acwr, 2), vu: "", ev: "acute to chronic · ramp " + sg(d.ramp, 1), proof: d.chronic >= 30, risk: d.acwr > 1.3, go: "s-form" }); }
+    if (d.testInfo && d.test) ins.push({ c: "Test", ic: "flag", t: "Ramp test in " + d.test.inDays + (d.test.inDays === 1 ? " day" : " days"), s: `The chance of ${d.testInfo.target} W is ${d.testInfo.chance} %, estimated from your best minute (${d.testInfo.way.basis.w} W).`, v: nf(d.testInfo.chance), vu: "%", ev: dL(d.test.d) + " · ± " + d.testInfo.way.sd + " W", proof: d.powerRides84 >= 3, go: "s-bike" });
+    ins.push({ c: "Consistency", ic: "repeat", t: d.hits6 + " of 6 weeks with 3 rides", s: `Current streak ${d.streak} ${d.streak === 1 ? "week" : "weeks"}, the longest in twelve months was ${d.longest}.`, v: d.hits6 + "/6", vu: "", ev: d.activeDays + " active days in 12 months", proof: true, go: "s-bike" });
     const hb = d.habits;
-    if (hb.top) ins.push({ c: "Gewohnheit", ic: "clock", t: "Meist " + WDL[hb.top.wd] + "s um " + hb.top.h + " Uhr", s: `${hb.top.n} deiner ${hb.n} Fahrten im gewählten Zeitraum starteten zu dieser Stunde, ${nf(hb.before9)} % vor 9 Uhr.`, v: pad(hb.top.h) + ":00", vu: "", ev: hb.n + " Fahrten · " + rangeLabel(), proof: hb.n >= 10, go: "s-insights" });
+    if (hb.top) ins.push({ c: "Habit", ic: "clock", t: "Mostly " + WDL[hb.top.wd] + "s at " + hb.top.h + ":00", s: `${hb.top.n} of your ${hb.n} rides in the chosen range started in this hour, ${nf(hb.before9)} % before 9 am.`, v: pad(hb.top.h) + ":00", vu: "", ev: hb.n + " rides · " + rangeLabel(), proof: hb.n >= 10, go: "s-insights" });
     const bk = bikeTotals();
-    if (bk) ins.push({ c: "Material", ic: "bike", t: nf(bk.km) + " km auf dem Rad", s: `${nf(bk.rides)} Fahrten und ${nf(bk.h)} Stunden laut Strava, davon ${nf(d.year.outdoorKm)} km draußen in zwölf Monaten.`, v: nf(bk.km), vu: "km", ev: bk.src, proof: true, go: "s-bike" });
+    if (bk) ins.push({ c: "Material", ic: "bike", t: nf(bk.km) + " km on the bike", s: `${nf(bk.rides)} rides and ${nf(bk.h)} hours according to Strava, ${nf(d.year.outdoorKm)} km of it outdoors in twelve months.`, v: nf(bk.km), vu: "km", ev: bk.src, proof: true, go: "s-bike" });
     out.ins = ins.slice(0, 6);
 
     // greeting
     const chips = [];
     chips.push({ ic: "wave", t: "Form " + sg(d.now.form) });
-    if (d.testInfo && d.test) chips.push({ ic: "flag", t: "Test in " + d.test.inDays + " T." });
+    if (d.testInfo && d.test) chips.push({ ic: "flag", t: "Test in " + d.test.inDays + " d" });
     const n7 = d.acts.filter((a) => a.day > K.add(d.T, -7)).length;
-    chips.push({ ic: "bike", t: n7 + (n7 === 1 ? " Einheit" : " Einheiten") + " in 7 Tagen" });
+    chips.push({ ic: "bike", t: n7 + (n7 === 1 ? " session" : " sessions") + " in 7 days" });
     let line;
-    if (d.test && d.test.inDays <= 10) line = `Noch ${d.test.inDays} ${d.test.inDays === 1 ? "Tag" : "Tage"} bis zum Ramp-Test, deine Form steht bei ${sg(d.now.form)}.`;
-    else line = `Deine Fitness liegt bei ${nf(d.now.ctl)}, die Form bei ${sg(d.now.form)}.`;
-    if (out.befund.key === "crash") line += " Der Herbst war ruhig, jetzt baust du wieder auf.";
+    if (d.test && d.test.inDays <= 10) line = `${d.test.inDays} ${d.test.inDays === 1 ? "day" : "days"} to the ramp test, your form is ${sg(d.now.form)}.`;
+    else line = `Your fitness is ${nf(d.now.ctl)}, your form ${sg(d.now.form)}.`;
+    if (out.befund.key === "crash") line += " The autumn was quiet, now you are building again.";
     out.greet = { line, chips };
 
     out.repair = repairGuide();
     out.qa = questions();
     return out;
   }
-  function acwrWord(v) { return v < 0.8 ? "unter dem Gewohnten" : v <= 1.3 ? "im Zielkorridor" : v <= 1.5 ? "erhöht" : "deutlich erhöht"; }
-  function formWord(f) { return f < -25 ? "sehr belastet" : f < -10 ? "im Aufbau" : f <= 5 ? "ausgeglichen" : f <= 15 ? "frisch" : "sehr frisch"; }
-  function chanceWord(p) { return p < 20 ? "unwahrscheinlich" : p < 40 ? "eher nicht" : p < 60 ? "offen" : p < 80 ? "gut möglich" : "sehr wahrscheinlich"; }
-  function rangeLabel() { return RANGE === 90 ? "letzte 3 Monate" : RANGE === 180 ? "letzte 6 Monate" : "letzte 12 Monate"; }
+  function acwrWord(v) { return v < 0.8 ? "below usual" : v <= 1.3 ? "in the target range" : v <= 1.5 ? "raised" : "clearly raised"; }
+  function formWord(f) { return f < -25 ? "very loaded" : f < -10 ? "building" : f <= 5 ? "balanced" : f <= 15 ? "fresh" : "very fresh"; }
+  function chanceWord(p) { return p < 20 ? "unlikely" : p < 40 ? "rather not" : p < 60 ? "open" : p < 80 ? "quite possible" : "very likely"; }
+  function rangeLabel() { return RANGE === 90 ? "last 3 months" : RANGE === 180 ? "last 6 months" : "last 12 months"; }
   function bikeTotals() {
     const S = C.S; let w = null;
     for (let i = 0; i < 30 && !w; i++) { const x = S.wellness[K.add(D.T, -i)]; if (x && x.BikeKm) w = x; }
-    if (w) return { km: w.BikeKm, h: w.BikeHours || 0, rides: w.BikeRides || 0, src: "Strava, alle Fahrten mit dem Rad" };
+    if (w) return { km: w.BikeKm, h: w.BikeHours || 0, rides: w.BikeRides || 0, src: "Strava, all rides on the bike" };
     return null;
   }
 
@@ -309,27 +309,27 @@
     let r = null; try { r = C.decide(d.T); } catch (e) { r = null; }
     if (r && r.changed && rows.some((x) => x.d === d.T)) {
       const why = (r.a.reasons || []).slice(0, 2).join(" ");
-      return { d: d.T, old: r.plan.title, neu: r.s.title, head: "Ich habe heute leichter gemacht",
-        why: `Ich tausche die Einheit, weil deine Morgenwerte nicht passen: ${why || "Erholungssignal"}.`, keep: "Der Rest der Woche bleibt, wie er ist.",
-        nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "Last: 7 Tage zu sonst"], [String((r.a.reasons || []).length), "Signale"]] };
+      return { d: d.T, old: r.plan.title, neu: r.s.title, head: "I made today easier",
+        why: `I swapped the session because your morning numbers are off: ${why || "recovery signal"}.`, keep: "The rest of the week stays as it is.",
+        nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "load: 7 days vs usual"], [String((r.a.reasons || []).length), "signals"]] };
     }
     // b) a hard non-key ride the day before a key session
     for (let i = 0; i < rows.length - 1; i++) {
       const a = rows[i], b = rows[i + 1];
       if (a.d < d.T || !a.s || !b.s) continue;
       if (a.s.hard && !key(a.s) && !/opener/i.test(a.s.title || "") && key(b.s)) {
-        return { d: a.d, old: a.s.title, neu: "Locker 60 min Zone 2 (" + zoneW(56, 75) + ")", head: "Ich nehme den Druck vor " + WDL[K.wdOf(b.d)] + " raus",
-          why: `Ich mache ${WDL[K.wdOf(a.d)]} leicht, damit die Schlüsseleinheit am ${WDL[K.wdOf(b.d)]} gelingt. Deine Form steht bei ${sg(d.now.form)}, die Belastung bei ${nf(d.acwr, 2)} gegen die Basis, und ${a.s.mins || 60} harte Minuten direkt davor kosten mehr, als sie bringen.`,
-          keep: "Die Schlüsseleinheit selbst bleibt unverändert.", nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "Last: 7 Tage zu sonst"], [String(a.s.mins || 60) + " min", "harte Minuten"]] };
+        return { d: a.d, old: a.s.title, neu: "Easy 60 min Zone 2 (" + zoneW(56, 75) + ")", head: "I take the pressure off before " + WDL[K.wdOf(b.d)],
+          why: `I make ${WDL[K.wdOf(a.d)]} easy so the key session on ${WDL[K.wdOf(b.d)]} goes well. Your form is ${sg(d.now.form)}, load ${nf(d.acwr, 2)} against your base, and ${a.s.mins || 60} hard minutes right before cost more than they bring.`,
+          keep: "The key session itself stays the same.", nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "load: 7 days vs usual"], [String(a.s.mins || 60) + " min", "hard minutes"]] };
       }
     }
     // c) easy rides too hard: put a heart-rate cap on the next easy ride
     const I = d.intensity;
     if (I.easyN >= 5 && I.easyHigh.length / I.easyN >= 0.4) {
       const nxt = rows.find((x) => x.d >= d.T && x.s && /zone 2|z2|easy|locker|recovery|spin/i.test(x.s.title || "") && !x.did.length);
-      if (nxt) return { d: nxt.d, old: nxt.s.title, neu: nxt.s.title + " · Puls unter " + d.bounds[0], head: "Ich setze dir eine Pulsgrenze",
-        why: `Ich deckle die lockere Fahrt bei ${d.bounds[0]} Puls, weil ${I.easyHigh.length} von ${I.easyN} lockeren Fahrten über ${d.bounds[1]} lagen, im Median bei ${nf(I.easyMedHr)}.`,
-        keep: "Dauer und Tag bleiben gleich.", nums: [[I.easyHigh.length + "/" + I.easyN, "zu hart"], [nf(I.easyMedHr), "Median-Puls"], [String(d.bounds[0]), "neue Grenze"]] };
+      if (nxt) return { d: nxt.d, old: nxt.s.title, neu: nxt.s.title + " · HR under " + d.bounds[0], head: "I set you a heart rate cap",
+        why: `I cap the easy ride at ${d.bounds[0]} bpm because ${I.easyHigh.length} of ${I.easyN} easy rides were above ${d.bounds[1]}, median ${nf(I.easyMedHr)}.`,
+        keep: "Duration and day stay the same.", nums: [[I.easyHigh.length + "/" + I.easyN, "too hard"], [nf(I.easyMedHr), "median HR"], [String(d.bounds[0]), "new cap"]] };
     }
     // nothing to fix: say why the week fits
     const hardDays = rows.filter((x) => x.s && x.s.hard).map((x) => x.d);
@@ -337,9 +337,9 @@
     const test = rows.find((x) => x.s && x.s.kind === "test");
     const before = test ? rows.find((x) => x.d === K.add(test.d, -1)) : null;
     const why = [];
-    if (test && before && before.s && !before.s.hard) why.push(`Vor dem Test am ${WDL[K.wdOf(test.d)]} steht ein ruhiger Tag (${before.s.title}).`);
-    why.push(b2b ? `${b2b}× folgen zwei harte Tage aufeinander, aber keiner davon vor einer Schlüsseleinheit.` : "Kein harter Tag folgt direkt auf einen anderen.");
-    return { none: true, head: "Diese Woche passt", why: why.join(" "), keep: "Ich ändere nichts.", nums: [[String(hardDays.length), "harte Tage"], [String(b2b), "harte Tage am Stück"], [sg(d.now.form), "Form"]] };
+    if (test && before && before.s && !before.s.hard) why.push(`Before the test on ${WDL[K.wdOf(test.d)]} there is a quiet day (${before.s.title}).`);
+    why.push(b2b ? `${b2b}× two hard days follow each other, but none of them before a key session.` : "No hard day follows directly on another.");
+    return { none: true, head: "This week fits", why: why.join(" "), keep: "I change nothing.", nums: [[String(hardDays.length), "hard days"], [String(b2b), "hard days in a row"], [sg(d.now.form), "Form"]] };
   }
   function zoneW(a, b) { const f = C.ftp(); return Math.round(f * a / 100) + "–" + Math.round(f * b / 100) + " W"; }
 
@@ -347,24 +347,24 @@
     const d = D, qs = [];
     if (d.testInfo && d.test) {
       const t = d.testInfo, w = t.way;
-      qs.push({ q: "Schaffe ich " + t.target + " W?", h: t.chance >= 50 ? "Es ist knapp, aber drin" : "Eher noch nicht, aber nah dran",
-        p: [`Ich schätze dein Ergebnis im Ramp-Test auf ${w.pred} W. Zwift nimmt 75 % deiner besten Minute im Test, und deine beste Minute der letzten Wochen liegt bei ${w.basis.w} W${w.basis.day ? " (" + dS(w.basis.day) + ")" : ""}.`,
-          `Mit einer Tagesform-Streuung von ± ${w.sd} W liegt die Chance auf ${t.target} W bei ${t.chance} %. Ausgeruht, mit Ventilator und ohne harte Einheit am Vortag holst du das Maximum heraus.`],
-        n: [[w.pred + " W", "Schätzung"], [t.target + " W", "Ziel"], [t.chance + " %", "Chance"]] });
+      qs.push({ q: "Can I make " + t.target + " W?", h: t.chance >= 50 ? "It's tight, but possible" : "Not quite yet, but close",
+        p: [`I estimate your ramp test result at ${w.pred} W. Zwift takes 75 % of your best minute in the test, and your best minute of recent weeks is ${w.basis.w} W${w.basis.day ? " (" + dS(w.basis.day) + ")" : ""}.`,
+          `With a day-to-day spread of ± ${w.sd} W, the chance of ${t.target} W is ${t.chance} %. Rested, with a fan and no hard session the day before, you get the most out of it.`],
+        n: [[w.pred + " W", "estimate"], [t.target + " W", "target"], [t.chance + " %", "chance"]] });
     }
     const I = d.intensity;
-    qs.push({ q: "Fahre ich locker genug?", h: I.easyN && I.easyHigh.length / I.easyN >= 0.4 ? "Nein, zu oft in Zone 3" : "Meistens ja",
-      p: [`Von ${I.easyN} lockeren Fahrten der letzten zwölf Wochen lagen ${I.easyHigh.length} im Schnitt über ${d.bounds[1]} Puls, das ist Zone 3. Der Median deiner lockeren Fahrten liegt bei ${nf(I.easyMedHr)} Puls.`,
-        `Für Zone 2 bleibst du unter ${d.bounds[0]} Puls oder in ${zoneW(56, 75)}. Auf der Rolle hilft die Wattvorgabe, draußen eher der Puls.`],
-      n: [[I.easyHigh.length + "/" + I.easyN, "in Zone 3+"], [nf(I.easyMedHr), "Median-Puls"], ["< " + d.bounds[0], "Zone 2"]] });
-    qs.push({ q: "Wie fit bin ich gerade?", h: "Fitness " + nf(d.now.ctl) + ", Form " + sg(d.now.form),
-      p: [`Deine Fitness, der 42-Tage-Schnitt deiner Belastung, liegt bei ${nf(d.now.ctl)}. Vor sieben Tagen waren es ${nf(d.now.ctl - (d.ramp || 0))}, die Rampe beträgt ${sg(d.ramp, 1)}.`,
-        `Die Ermüdung liegt bei ${nf(d.now.atl)}, die Form also bei ${sg(d.now.form)}: ${formWord(d.now.form)}. ${J && J.bAvg ? `Im Sommer bist du ${hh(J.bAvg)} pro Woche gefahren, daran kannst du anknüpfen.` : ""}`],
-      n: [[nf(d.now.ctl), "Fitness"], [nf(d.now.atl), "Ermüdung"], [sg(d.now.form), "Form"]] });
-    qs.push({ q: "Was hat mein Jahr gebracht?", h: nf(d.year.km) + " km in zwölf Monaten",
-      p: [`In den letzten zwölf Monaten bist du ${nf(d.year.rides)}-mal gefahren, ${nf(d.year.h)} Stunden und ${nf(d.year.km)} km. Dein bester Monat war ${d.bestMonth ? MONL[+d.bestMonth.m.slice(5, 7) - 1] + " mit " + nf(d.bestMonth.km) + " km" : "–"}.`,
-        `Dazu kamen ${nf(d.acts.filter((a) => a.sport === "Kraft" && a.day >= K.add(d.T, -364)).length)} Gym-Einheiten. Aktiv warst du an ${d.activeDays} Tagen, die längste Serie waren ${d.dayStreak} Tage am Stück.`],
-      n: [[nf(d.year.km), "km"], [nf(d.year.h), "Stunden"], [String(d.activeDays), "aktive Tage"]] });
+    qs.push({ q: "Do I ride easy enough?", h: I.easyN && I.easyHigh.length / I.easyN >= 0.4 ? "No, too often in Zone 3" : "Mostly yes",
+      p: [`Of ${I.easyN} easy rides in the last twelve weeks, ${I.easyHigh.length} averaged above ${d.bounds[1]} bpm, which is Zone 3. The median of your easy rides is ${nf(I.easyMedHr)} bpm.`,
+        `For Zone 2 stay under ${d.bounds[0]} bpm or at ${zoneW(56, 75)}. On the trainer the watt target helps, outdoors rather heart rate.`],
+      n: [[I.easyHigh.length + "/" + I.easyN, "in Zone 3+"], [nf(I.easyMedHr), "median HR"], ["< " + d.bounds[0], "Zone 2"]] });
+    qs.push({ q: "How fit am I right now?", h: "Fitness " + nf(d.now.ctl) + ", Form " + sg(d.now.form),
+      p: [`Your fitness, the 42-day average of your load, is ${nf(d.now.ctl)}. Seven days ago it was ${nf(d.now.ctl - (d.ramp || 0))}, the ramp is ${sg(d.ramp, 1)}.`,
+        `Fatigue is ${nf(d.now.atl)}, so form is ${sg(d.now.form)}: ${formWord(d.now.form)}. ${J && J.bAvg ? `In summer you rode ${hh(J.bAvg)} a week, you can build on that.` : ""}`],
+      n: [[nf(d.now.ctl), "Fitness"], [nf(d.now.atl), "Fatigue"], [sg(d.now.form), "Form"]] });
+    qs.push({ q: "What did my year bring?", h: nf(d.year.km) + " km in twelve months",
+      p: [`In the last twelve months you rode ${nf(d.year.rides)} times, ${nf(d.year.h)} hours and ${nf(d.year.km)} km. Your best month was ${d.bestMonth ? MONL[+d.bestMonth.m.slice(5, 7) - 1] + " with " + nf(d.bestMonth.km) + " km" : "–"}.`,
+        `Plus ${nf(d.acts.filter((a) => a.sport === "Strength" && a.day >= K.add(d.T, -364)).length)} gym sessions on top. You were active on ${d.activeDays} days, the longest streak was ${d.dayStreak} days in a row.`],
+      n: [[nf(d.year.km), "km"], [nf(d.year.h), "hours"], [String(d.activeDays), "active days"]] });
     return qs.slice(0, 4);
   }
 
@@ -372,7 +372,7 @@
   function renderGreet() {
     const box = clear($("greet"));
     const h = new Date().getHours();
-    const hello = h < 11 ? "Guten Morgen" : h < 18 ? "Hallo" : "Guten Abend";
+    const hello = h < 11 ? "Good morning" : h < 18 ? "Hello" : "Good evening";
     box.append(el("div", { class: "g-tile" }, el("span", { class: "g-emo", text: "🚴", "aria-hidden": "true" }), el("i", { class: "lime ring" })));
     box.append(el("h2", { class: "g-hello" }, hello + ",", el("br"), NAME, el("span", { class: "g-dot", text: ".", "aria-hidden": "true" })));
     box.append(el("p", { class: "g-line", text: J.greet.line }));
@@ -382,17 +382,17 @@
   let yearMode = localStorage.getItem("os.year") || "km";
   function renderYear() {
     const box = clear($("yearcard")), y = D.year;
-    const top = el("div", { class: "yc-top" }, el("span", { class: "yc-k", text: "Immer die letzten 12 Monate" }));
+    const top = el("div", { class: "yc-top" }, el("span", { class: "yc-k", text: "Always the last 12 months" }));
     const seg = el("div", { class: "segc light", role: "radiogroup", "aria-label": "Skyline" }, el("i", { class: "knob" }),
       el("button", { type: "button", "data-v": "km", class: yearMode === "km" ? "on" : null, text: "Kilometer" }),
-      el("button", { type: "button", "data-v": "load", class: yearMode === "load" ? "on" : null, text: "Belastung" }));
+      el("button", { type: "button", "data-v": "load", class: yearMode === "load" ? "on" : null, text: "Load" }));
     segc(seg, (v) => { yearMode = v; localStorage.setItem("os.year", v); drawSkyline($("skyline"), true); });
     top.append(seg); box.append(top);
     const n = el("div", { class: "yc-num" }); countUp(n, y.km, (v) => nf(v)); n.append(el("small", { text: " km" }));
     box.append(n);
     box.append(el("div", { class: "yc-sub" },
-      el("span", null, el("b", { text: nf(y.rides) }), " Fahrten"), el("span", null, el("b", { text: nf(y.h) }), " Stunden"),
-      el("span", null, el("b", { text: y.elevKnown ? nf(y.elev) : "–" }), " Höhenmeter")));
+      el("span", null, el("b", { text: nf(y.rides) }), " rides"), el("span", null, el("b", { text: nf(y.h) }), " hours"),
+      el("span", null, el("b", { text: y.elevKnown ? nf(y.elev) : "–" }), " m climbed")));
     box.append(el("div", { class: "skyline", id: "skyline" }));
     requestAnimationFrame(() => { drawSkyline($("skyline"), false); placeKnob(seg); });
   }
@@ -413,7 +413,7 @@
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     for (const c of cells) for (const [du, dv, hh2] of [[0.17, 0.17, c.h], [0.83, 0.83, 0], [0.17, 0.83, 0], [0.83, 0.17, c.h]]) { const [px, py] = P(c.u + du, c.v + dv, hh2); minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py); }
     minY -= 18; maxY += 16; minX -= 4; maxX += 30;
-    const s = sv("svg", { viewBox: `${minX} ${minY} ${maxX - minX} ${maxY - minY}`, class: "sky", role: "img", "aria-label": "Dein Jahr als 3D-Stadt" });
+    const s = sv("svg", { viewBox: `${minX} ${minY} ${maxX - minX} ${maxY - minY}`, class: "sky", role: "img", "aria-label": "Your year as a 3D city" });
     cells.sort((a, b) => (a.v - 0.61 * a.u) - (b.v - 0.61 * b.u));
     const nW = Math.max(...cells.map((c) => c.u)) + 1;
     for (const c of cells) {
@@ -452,15 +452,15 @@
     hover(s, (e) => {
       const g = e.target.closest && e.target.closest("g.col"); if (!g) return null;
       const x = days[+g.dataset.i]; if (!x) return null;
-      return [dL(x.d), x.ride ? [{ v: nf(x.km, 1) + " km", n: "Rad", c: COL.u2 }, { v: nf(x.load) + " Pkt", n: "Belastung" }] : x.active ? [{ v: x.names.join(", "), n: "" }] : [{ v: "Ruhetag" }]];
+      return [dL(x.d), x.ride ? [{ v: nf(x.km, 1) + " km", n: "Bike", c: COL.u2 }, { v: nf(x.load) + " pts", n: "Load" }] : x.active ? [{ v: x.names.join(", "), n: "" }] : [{ v: "Rest day" }]];
     });
     host.append(s);
-    host.append(srTable("Rad-Kilometer je Monat", ["Monat", "km"], Object.keys(D.months).sort().map((k) => [MONL[+k.slice(5, 7) - 1] + " " + k.slice(0, 4), nf(D.months[k], 1)])));
+    host.append(srTable("Bike km per month", ["Month", "km"], Object.keys(D.months).sort().map((k) => [MONL[+k.slice(5, 7) - 1] + " " + k.slice(0, 4), nf(D.months[k], 1)])));
   }
 
   function renderFormCard() {
     const box = clear($("formcard")), f = D.now.form;
-    box.append(el("div", { class: "sc-k" }, icon("wave"), el("span", { text: "Form heute" })));
+    box.append(el("div", { class: "sc-k" }, icon("wave"), el("span", { text: "Form today" })));
     const v = el("div", { class: "sc-v" }); countUp(v, f, (x) => sg(x)); box.append(el("div", { class: "sc-row" }, v, el("span", { class: "sc-w", text: formWord(f) })));
     const scale = el("div", { class: "fscale" });
     const segs = [[-40, -25], [-25, -10], [-10, 5], [5, 15], [15, 30]];
@@ -468,18 +468,18 @@
     const pos = Math.max(0, Math.min(1, (f + 40) / 70));
     const dot = el("b", { class: "fdot" }); dot.style.left = (pos * 100) + "%"; scale.append(dot);
     box.append(scale, el("div", { class: "fscale-l" }, el("span", { text: "belastet" }), el("span", { text: "frisch" })));
-    box.append(el("div", { class: "sc-foot" }, el("span", null, "Fitness ", el("b", { text: nf(D.now.ctl) })), el("span", null, "Ermüdung ", el("b", { text: nf(D.now.atl) }))));
+    box.append(el("div", { class: "sc-foot" }, el("span", null, "Fitness ", el("b", { text: nf(D.now.ctl) })), el("span", null, "Fatigue ", el("b", { text: nf(D.now.atl) }))));
   }
   function renderTestCard() {
     const box = clear($("testcard"));
-    if (!D.test || !D.testInfo) { box.append(el("div", { class: "sc-k" }, icon("flag"), el("span", { text: "Nächster Test" })), el("p", { class: "muted small", text: "Kein Test im Plan der nächsten Wochen." })); return; }
+    if (!D.test || !D.testInfo) { box.append(el("div", { class: "sc-k" }, icon("flag"), el("span", { text: "Next test" })), el("p", { class: "muted small", text: "No test in the plan for the coming weeks." })); return; }
     const t = D.testInfo;
     box.append(el("div", { class: "sc-k" }, icon("flag"), el("span", { text: "Ramp-Test · " + dS(D.test.d) })));
     const v = el("div", { class: "sc-v" }); countUp(v, D.test.inDays, (x) => nf(x));
-    box.append(el("div", { class: "sc-row" }, v, el("span", { class: "sc-w", text: D.test.inDays === 1 ? "Tag" : "Tage" })));
+    box.append(el("div", { class: "sc-row" }, v, el("span", { class: "sc-w", text: D.test.inDays === 1 ? "day" : "days" })));
     box.append(el("div", { class: "tc-lines" },
       el("div", null, el("span", { text: "Am Testtag" }), el("b", { text: t.way.pred + " W" })),
-      el("div", null, el("span", { text: "Ziel" }), el("b", { text: t.target + " W" }))));
+      el("div", null, el("span", { text: "Target" }), el("b", { text: t.target + " W" }))));
     const bar = el("div", { class: "tbar" }, el("i")); bar.firstChild.style.width = Math.min(100, t.way.pred / t.target * 100) + "%";
     box.append(bar, el("div", { class: "tc-ch" }, el("span", { text: "Chance" }), el("b", { text: t.chance + " %" })));
   }
@@ -488,7 +488,7 @@
   function renderBefund() {
     const box = clear($("befund")), b = J.befund;
     const L = el("div", { class: "bf-l" });
-    L.append(el("div", { class: "bf-top" }, orb(), chip("Auffälligstes Ergebnis", "acc"), el("span", { class: "bf-from", text: "aus " + D.y.length + " Einheiten · " + MODEL })));
+    L.append(el("div", { class: "bf-top" }, orb(), chip("Key finding", "acc"), el("span", { class: "bf-from", text: "from " + D.y.length + " sessions · " + MODEL })));
     const h = el("h3", { class: "bf-h" }, b.head[0] + " ", el("span", { class: "acc-t", text: b.head[1] }));
     L.append(h, el("p", { class: "bf-s", text: b.sentence }));
     L.append(el("div", { class: "bf-nums" }, ...b.nums.map((n) => el("div", null, big(n[0], "bf-n"), el("span", { text: n[1] })))));
@@ -504,25 +504,25 @@
     const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg", role: "img" });
     let rows = [];
     if (b.chart === "easy") {
-      const I = D.intensity, pts = D.acts.filter((a) => a.sport === "Rad" && a.day >= K.add(D.T, -83) && !a.qual && !a.test && a.hr && a.secs >= 1200);
+      const I = D.intensity, pts = D.acts.filter((a) => a.sport === "Bike" && a.day >= K.add(D.T, -83) && !a.qual && !a.test && a.hr && a.secs >= 1200);
       const x0 = K.add(D.T, -83), xs = (d) => m.l + (w - m.l - m.r) * K.diff(x0, d) / 83;
       const lo = Math.min(D.bounds[0] - 15, ...pts.map((p) => p.hr)) - 3, hi = Math.max(D.bounds[3] + 4, ...pts.map((p) => p.hr)) + 3;
       const ys = (v) => m.t + (h - m.t - m.b) * (1 - (v - lo) / (hi - lo));
       gridY(s, w, m, lo, hi, ys, 4);
       s.append(sv("rect", { x: m.l, y: ys(hi), width: w - m.l - m.r, height: ys(D.bounds[1]) - ys(hi), fill: COL.us, "fill-opacity": 0.7 }));
       s.append(sv("line", { x1: m.l, x2: w - m.r, y1: ys(D.bounds[1]), y2: ys(D.bounds[1]), stroke: COL.u, "stroke-width": 1.5 }));
-      s.append(sv("text", { x: w - m.r - 4, y: ys(D.bounds[1]) - 6, class: "lbl acc", "text-anchor": "end", text: "Zone 3 · ab " + D.bounds[1] + " Puls" }));
+      s.append(sv("text", { x: w - m.r - 4, y: ys(D.bounds[1]) - 6, class: "lbl acc", "text-anchor": "end", text: "Zone 3 · from " + D.bounds[1] + " bpm" }));
       monthTicks(s, x0, D.T, xs, h);
       pts.forEach((p) => s.append(sv("circle", { cx: xs(p.day), cy: ys(p.hr), r: 6.5, fill: p.hr >= D.bounds[1] ? COL.u : COL.neu, stroke: "#fff", "stroke-width": 2, class: "pop", "data-i": p.id })));
-      hover(s, (e) => { const c = e.target.closest && e.target.closest("circle[data-i]"); if (!c) return null; const p = pts.find((x) => String(x.id) === c.dataset.i); return p ? [dL(p.day), [{ v: p.hr + " bpm", n: "Puls", c: p.hr >= D.bounds[1] ? COL.u : COL.neu }, { v: p.kmh ? nf(p.kmh, 1) + " km/h" : hmin(p.secs / 3600), n: p.km ? nf(p.km, 1) + " km" : "" }, { v: p.name }]] : null; });
+      hover(s, (e) => { const c = e.target.closest && e.target.closest("circle[data-i]"); if (!c) return null; const p = pts.find((x) => String(x.id) === c.dataset.i); return p ? [dL(p.day), [{ v: p.hr + " bpm", n: "HR", c: p.hr >= D.bounds[1] ? COL.u : COL.neu }, { v: p.kmh ? nf(p.kmh, 1) + " km/h" : hmin(p.secs / 3600), n: p.km ? nf(p.km, 1) + " km" : "" }, { v: p.name }]] : null; });
       rows = pts.map((p) => [p.day, p.hr, p.km ? nf(p.km, 1) : "–"]);
-      host.append(s, srTable("Lockere Fahrten, Puls", ["Datum", "Puls", "km"], rows));
+      host.append(s, srTable("Easy rides, heart rate", ["Date", "HR", "km"], rows));
       return;
     }
     if (b.chart === "acwr") {
       const ser = []; for (let i = 59; i >= 0; i--) { const d = K.add(D.T, -i); let a = 0, c = 0; for (let k = 0; k < 7; k++) a += loadOn(K.add(d, -k)); for (let k = 7; k < 35; k++) c += loadOn(K.add(d, -k)); ser.push({ d, v: c > 0 ? a / (c / 4) : null }); }
-      lineInto(s, w, h, m, ser, { ref: 1.5, refLabel: "1,5 · deutlich erhöht", fmt: (v) => nf(v, 2), name: "Last: 7 Tage zu sonst" });
-      host.append(s, srTable("Akut zu chronisch", ["Datum", "Wert"], ser.map((p) => [p.d, p.v == null ? "–" : nf(p.v, 2)]))); return;
+      lineInto(s, w, h, m, ser, { ref: 1.5, refLabel: "1.5 · clearly raised", fmt: (v) => nf(v, 2), name: "load: 7 days vs usual" });
+      host.append(s, srTable("Acute to chronic", ["Date", "Value"], ser.map((p) => [p.d, p.v == null ? "–" : nf(p.v, 2)]))); return;
     }
     if (b.chart === "speed") { drawSpeed(host, true); return; }
     if (b.chart === "form") { const ser = D.series.slice(-90).map((p) => ({ d: p.d, v: p.form })); lineInto(s, w, h, m, ser, { ref: 0, refLabel: "0", fmt: (v) => sg(v), name: "Form" }); host.append(s); return; }
@@ -539,10 +539,10 @@
     });
     if (b.ref) {
       s.append(sv("line", { x1: m.l, x2: w - m.r, y1: ys(b.ref), y2: ys(b.ref), stroke: COL.u, "stroke-width": 2, "stroke-linecap": "round" }));
-      s.append(sv("text", { x: w - m.r, y: ys(b.ref) - 7, class: "lbl acc", "text-anchor": "end", text: "Schnitt davor " + hh(b.ref) }));
+      s.append(sv("text", { x: w - m.r, y: ys(b.ref) - 7, class: "lbl acc", "text-anchor": "end", text: "Average before " + hh(b.ref) }));
     }
-    hover(s, (e) => { const r = s.getBoundingClientRect(); const i = Math.floor(((e.clientX - r.left) / r.width * w - m.l) / bw); const x = wk[i]; return x ? ["Woche ab " + dS(x.mon), [{ v: hh(x.h), n: "auf dem Rad", c: COL.neu }, { v: nf(x.rides) + " Fahrten" }]] : null; });
-    host.append(s, srTable("Stunden je Woche", ["Woche ab", "Stunden"], wk.map((x) => [x.mon, nf(x.h, 1)])));
+    hover(s, (e) => { const r = s.getBoundingClientRect(); const i = Math.floor(((e.clientX - r.left) / r.width * w - m.l) / bw); const x = wk[i]; return x ? ["Week of " + dS(x.mon), [{ v: hh(x.h), n: "on the bike", c: COL.neu }, { v: nf(x.rides) + " rides" }]] : null; });
+    host.append(s, srTable("Hours per week", ["Week of", "Hours"], wk.map((x) => [x.mon, nf(x.h, 1)])));
   }
   const loadOn = (d) => { let s = 0; for (const a of D.acts) if (a.day === d) s += a.load; return s; };
   function gridY(s, w, m, lo, hi, ys, n, fmt) {
@@ -601,14 +601,14 @@
   // ------------------------------------------------------------ 3 form and load
   function renderFitness() {
     const box = clear($("fitcard"));
-    box.append(cardHead("Fitness, Ermüdung, Form", rangeLabel() + " · Tageslast aus Puls und Dauer",
-      el("div", { class: "legend2" }, el("span", null, el("i", { class: "k u" }), "Fitness"), el("span", null, el("i", { class: "k g" }), "Ermüdung"), el("span", null, el("i", { class: "k f" }), "Form"))));
+    box.append(cardHead("Fitness, fatigue, form", rangeLabel() + " · daily load from heart rate and duration",
+      el("div", { class: "legend2" }, el("span", null, el("i", { class: "k u" }), "Fitness"), el("span", null, el("i", { class: "k g" }), "Fatigue"), el("span", null, el("i", { class: "k f" }), "Form"))));
     const host = el("div", { class: "chart2" }); box.append(host);
     requestAnimationFrame(() => {
       clear(host);
       const ser = D.series.filter((p) => p.d > K.add(D.T, -RANGE));
       const w = W(host, 300), roomy = window.innerWidth > 1180, h1 = roomy ? 360 : 220, h2 = roomy ? 120 : 90, gap = 18, H = h1 + gap + h2 + 22, m = { l: 34, r: 84, t: 14, b: 0 };
-      const s = sv("svg", { viewBox: `0 0 ${w} ${H}`, class: "osvg", role: "img", "aria-label": "Fitness, Ermüdung und Form" });
+      const s = sv("svg", { viewBox: `0 0 ${w} ${H}`, class: "osvg", role: "img", "aria-label": "Fitness, fatigue and form" });
       const xs = (i) => m.l + (w - m.l - m.r) * i / Math.max(1, ser.length - 1);
       const hi = Math.max(10, ...ser.map((p) => Math.max(p.ctl, p.atl))) * 1.1;
       const ys = (v) => m.t + (h1 - m.t) * (1 - v / hi);
@@ -627,16 +627,16 @@
       ser.forEach((p, i) => { const y0 = fy(0), y1 = fy(p.form); s.append(sv("rect", { x: xs(i) - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(0.5, Math.abs(y1 - y0)), fill: p.form >= 0 ? COL.ramp[2] : COL.neu })); });
       // direct labels at the right end
       const L = ser[ser.length - 1];
-      const lab = [[ys(L.ctl), "Fitness " + nf(L.ctl), COL.u], [ys(L.atl), "Ermüdung " + nf(L.atl), COL.ink3], [fy(L.form), "Form " + sg(L.form), COL.ink2]];
+      const lab = [[ys(L.ctl), "Fitness " + nf(L.ctl), COL.u], [ys(L.atl), "Fatigue " + nf(L.atl), COL.ink3], [fy(L.form), "Form " + sg(L.form), COL.ink2]];
       if (Math.abs(lab[0][0] - lab[1][0]) < 13) { if (lab[0][0] < lab[1][0]) lab[0][0] -= 7, lab[1][0] += 7; else lab[0][0] += 7, lab[1][0] -= 7; }
       for (const [y, t, c] of lab) s.append(sv("text", { x: w - m.r + 6, y: y + 4, class: "lbl", fill: c, text: t }));
       // months
       ser.forEach((p, i) => { if (p.d.slice(8, 10) === "01") s.append(sv("text", { x: xs(i), y: H - 4, class: "tick", "text-anchor": "middle", text: MON[+p.d.slice(5, 7) - 1] })); });
       const cross = sv("line", { class: "cross hidden", y1: m.t, y2: h1 + gap + h2 }); s.append(cross);
       hover(s, (e) => { const r = s.getBoundingClientRect(); const i = Math.max(0, Math.min(ser.length - 1, Math.round(((e.clientX - r.left) / r.width * w - m.l) / ((w - m.l - m.r) / Math.max(1, ser.length - 1))))); const p = ser[i]; cross.setAttribute("x1", xs(i)); cross.setAttribute("x2", xs(i)); cross.classList.remove("hidden");
-        return [dL(p.d), [{ v: nf(p.ctl, 1), n: "Fitness", c: COL.u }, { v: nf(p.atl, 1), n: "Ermüdung", c: COL.ink3 }, { v: sg(p.form, 1), n: "Form", c: COL.ramp[2] }, { v: nf(p.load), n: "Tageslast" }]]; });
+        return [dL(p.d), [{ v: nf(p.ctl, 1), n: "Fitness", c: COL.u }, { v: nf(p.atl, 1), n: "Fatigue", c: COL.ink3 }, { v: sg(p.form, 1), n: "Form", c: COL.ramp[2] }, { v: nf(p.load), n: "Daily load" }]]; });
       s.addEventListener("pointerleave", () => cross.classList.add("hidden"));
-      host.append(s, srTable("Fitness, Ermüdung, Form", ["Datum", "Fitness", "Ermüdung", "Form", "Last"], ser.filter((_, i) => i % 7 === 0).map((p) => [p.d, nf(p.ctl, 1), nf(p.atl, 1), sg(p.form, 1), nf(p.load)])));
+      host.append(s, srTable("Fitness, fatigue, form", ["Date", "Fitness", "Fatigue", "Form", "Load"], ser.filter((_, i) => i % 7 === 0).map((p) => [p.d, nf(p.ctl, 1), nf(p.atl, 1), sg(p.form, 1), nf(p.load)])));
       settle(box);
     });
   }
@@ -646,36 +646,36 @@
   /** the next test: your chance, one slider, one sentence */
   function renderRaceDay() {
     const box = clear($("raceday")), w = D.ways.ramp || D.ways.t20 || D.ways.model;
-    box.append(cardHead("Nächster Test", D.test ? "Ramp-Test am " + dL(D.test.d) + (D.test.inDays === 0 ? ", heute" : D.test.inDays === 1 ? ", morgen" : ", in " + D.test.inDays + " Tagen") : "Noch kein Test geplant"));
-    if (!w) { box.append(el("p", { class: "muted", text: "Noch keine Fahrten mit Leistungsmesser. Sobald Zwift-Fahrten mit Watt da sind, steht hier deine Chance." })); return; }
+    box.append(cardHead("Next test", D.test ? "Ramp test on " + dL(D.test.d) + (D.test.inDays === 0 ? ", today" : D.test.inDays === 1 ? ", tomorrow" : ", in " + D.test.inDays + " days") : "No test planned yet"));
+    if (!w) { box.append(el("p", { class: "muted", text: "No rides with a power meter yet. Once Zwift rides with watts are in, your chance shows here." })); return; }
     if (rdTarget == null) rdTarget = D.testInfo ? D.testInfo.target : w.pred;
     const ch = el("div", { class: "rd-ch" }), lbl = el("p", { class: "rd-cl" }), tv = el("b", { class: "rd-tv" });
     const lo = Math.round(w.pred * 0.9), hi = Math.round(w.pred * 1.1);
-    const slider = el("input", { type: "range", min: Math.min(lo, rdTarget), max: Math.max(hi, rdTarget), step: 1, value: rdTarget, "aria-label": "Ziel in Watt" });
-    box.append(ch, lbl, el("div", { class: "rd-trow" }, el("span", { text: "Dein Ziel" }), tv), slider,
-      el("p", { class: "muted small rd-note", text: `Geschätzt schaffst du ${w.pred} W. Zieh am Regler, um ein anderes Ziel zu prüfen.` }));
+    const slider = el("input", { type: "range", min: Math.min(lo, rdTarget), max: Math.max(hi, rdTarget), step: 1, value: rdTarget, "aria-label": "Target in watts" });
+    box.append(ch, lbl, el("div", { class: "rd-trow" }, el("span", { text: "Your target" }), tv), slider,
+      el("p", { class: "muted small rd-note", text: `Estimated: you can do ${w.pred} W. Drag the slider to check another target.` }));
     const update = () => {
       const t = +slider.value; rdTarget = t; const p = D.chanceFor(w, t);
       clear(ch).append(...bigParts(String(p)), el("small", { text: "%" }));
-      clear(lbl).append("Chance auf ", el("b", { text: t + " W" }), ", " + chanceWord(p)); tv.textContent = t + " W";
+      clear(lbl).append("Chance of ", el("b", { text: t + " W" }), ", " + chanceWord(p)); tv.textContent = t + " W";
     };
     slider.addEventListener("input", update); update();
   }
   function drawSpeed(box, inBefund) {
     const sp = D.speedHr;
-    if (!inBefund) box.append(cardHead("Tempo bei gleichem Puls", sp.band && sp.n ? `${rangeLabel()} · Band ${sp.band.lo}–${sp.band.hi} Puls · ${sp.n} Fahrten draußen` : "gleichmäßige Fahrten draußen"));
-    if (!sp.spd || !sp.band) { box.append(el("p", { class: "muted", text: `Zu wenige gleichmäßige Fahrten draußen im gewählten Zeitraum (${sp.total} Fahrten, davon ${sp.n} im häufigsten Pulsband). Das Modul erscheint, sobald drei Monate mit je drei Fahrten zusammenkommen.` })); return; }
+    if (!inBefund) box.append(cardHead("Speed at the same heart rate", sp.band && sp.n ? `${rangeLabel()} · band ${sp.band.lo}–${sp.band.hi} bpm · ${sp.n} outdoor rides` : "steady outdoor rides"));
+    if (!sp.spd || !sp.band) { box.append(el("p", { class: "muted", text: `Too few steady outdoor rides in the chosen range (${sp.total} rides, ${sp.n} of them in the most common heart rate band). This appears once three months with three rides each come together.` })); return; }
     const e1 = +sp.spd.early.toFixed(1), l1 = +sp.spd.late.toFixed(1), dlt = l1 - e1;
-    if (!inBefund) box.append(el("div", { class: "spd-top" }, big(sg(dlt, 1), "spd-v", " km/h"), el("p", { text: `Früh ${nf(e1, 1)} km/h, spät ${nf(l1, 1)} km/h (${sp.spd.how}).` })));
+    if (!inBefund) box.append(el("div", { class: "spd-top" }, big(sg(dlt, 1), "spd-v", " km/h"), el("p", { text: `Early ${nf(e1, 1)} km/h, late ${nf(l1, 1)} km/h (${sp.spd.how}).` })));
     const host = el("div", { class: "chart2" }); box.append(host);
     requestAnimationFrame(() => {
       const ms = sp.months, w = W(host, 280), h = inBefund ? 260 : 200, m = { l: 40, r: 50, t: 18, b: 22 };
       const vals = ms.filter((x) => x.v != null).map((x) => x.v);
       const lo = Math.min(...vals) - 1, hi = Math.max(...vals) + 1;
       const xs = (i) => m.l + (w - m.l - m.r) * (i + 0.5) / ms.length, ys = (v) => m.t + (h - m.t - m.b) * (1 - (v - lo) / (hi - lo));
-      const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg", role: "img", "aria-label": "Tempo bei gleichem Puls je Monat" });
+      const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg", role: "img", "aria-label": "Speed at the same heart rate per month" });
       gridY(s, w, m, lo, hi, ys, 4, (v) => nf(v, 0));
-      s.append(sv("text", { x: m.l - 34, y: m.t - 6, class: "tick", text: "km/h · schneller ↑" }));
+      s.append(sv("text", { x: m.l - 34, y: m.t - 6, class: "tick", text: "km/h · faster ↑" }));
       const pts = ms.map((x, i) => x.v != null ? [xs(i), ys(x.v), x] : null).filter(Boolean);
       // regression line
       if (pts.length >= 2) { const n = pts.length, mx = K.mean(pts.map((p) => p[0])), my = K.mean(pts.map((p) => p[1])); let a = 0, b = 0; for (const p of pts) { a += (p[0] - mx) * (p[1] - my); b += (p[0] - mx) * (p[0] - mx); } const k = b ? a / b : 0; s.append(sv("line", { x1: pts[0][0], y1: my + k * (pts[0][0] - mx), x2: pts[n - 1][0], y2: my + k * (pts[n - 1][0] - mx), stroke: COL.ink3, "stroke-dasharray": "5 4", "stroke-width": 1.2 })); }
@@ -685,9 +685,9 @@
       pts.forEach((p, i) => s.append(sv("circle", { cx: p[0], cy: p[1], r: 5, fill: i === pts.length - 1 ? COL.u : "#fff", stroke: COL.u, "stroke-width": 2 })));
       const L = pts[pts.length - 1]; s.append(sv("text", { x: L[0] + 9, y: L[1] + 4, class: "lbl acc", text: nf(L[2].v, 1) }));
       ms.forEach((x, i) => { if (ms.length <= 7 || i % 2 === 0 || i === ms.length - 1) s.append(sv("text", { x: xs(i), y: h - 6, class: "tick", "text-anchor": "middle", text: MON[+x.m.slice(5, 7) - 1] })); });
-      hover(s, (e) => { const r = s.getBoundingClientRect(); const i = Math.floor(((e.clientX - r.left) / r.width * w - m.l) / ((w - m.l - m.r) / ms.length)); const x = ms[i]; return x ? [MONL[+x.m.slice(5, 7) - 1] + " " + x.m.slice(0, 4), [{ v: x.v != null ? nf(x.v, 1) + " km/h" : "zu wenige Fahrten", n: x.n + " Fahrten im Band", c: COL.u }]] : null; });
-      host.append(s, srTable("Tempo bei gleichem Puls", ["Monat", "km/h", "Fahrten"], ms.map((x) => [x.m, x.v == null ? "–" : nf(x.v, 1), x.n])));
-      if (!inBefund) box.append(el("p", { class: "star", text: `* Aussortiert: ${sp.dropped} Fahrten (Intervalle, Tests, über 8 Höhenmeter je km oder Tempo mehr als 25 % vom Median entfernt). Leere Monate haben weniger als drei Fahrten im Band.` }));
+      hover(s, (e) => { const r = s.getBoundingClientRect(); const i = Math.floor(((e.clientX - r.left) / r.width * w - m.l) / ((w - m.l - m.r) / ms.length)); const x = ms[i]; return x ? [MONL[+x.m.slice(5, 7) - 1] + " " + x.m.slice(0, 4), [{ v: x.v != null ? nf(x.v, 1) + " km/h" : "too few rides", n: x.n + " rides in the band", c: COL.u }]] : null; });
+      host.append(s, srTable("Speed at the same heart rate", ["Month", "km/h", "Rides"], ms.map((x) => [x.m, x.v == null ? "–" : nf(x.v, 1), x.n])));
+      if (!inBefund) box.append(el("p", { class: "star", text: `* Left out: ${sp.dropped} rides (intervals, tests, over 8 m climbing per km or speed more than 25 % off the median). Empty months have fewer than three rides in the band.` }));
       settle(box.closest(".card"));
     });
   }
@@ -696,13 +696,13 @@
   function renderWeeks() {
     const box = clear($("weekcard"));
     const n = RANGE === 90 ? 13 : RANGE === 180 ? 26 : 53, wk = D.weeks.slice(-n);
-    box.append(cardHead("Wochenumfang", `${rangeLabel()} · Wochenziel ${hh(D.target.h)} (${D.target.src === "Plan" ? "aus dem Plan" : "abgeleitet aus vier Wochen"})`));
+    box.append(cardHead("Weekly volume", `${rangeLabel()} · weekly target ${hh(D.target.h)} (${D.target.src === "Plan" ? "from the plan" : "from the last four weeks"})`));
     const host = el("div", { class: "chart2" }); box.append(host);
     requestAnimationFrame(() => {
       const w = W(host, 300), h = window.innerWidth > 1180 ? 400 : 220, m = { l: 34, r: 12, t: 24, b: 22 };
       const max = Math.max(D.target.h, ...wk.map((x) => Math.max(x.h, x.avg4 || 0))) * 1.15 || 1;
       const ys = (v) => m.t + (h - m.t - m.b) * (1 - v / max);
-      const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg", role: "img", "aria-label": "Stunden je Woche" });
+      const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg", role: "img", "aria-label": "Hours per week" });
       gridY(s, w, m, 0, max, ys, 4, (v) => nf(v) + " h");
       const bw = (w - m.l - m.r) / wk.length, barW = Math.min(24, bw * 0.66);
       wk.forEach((x, i) => {
@@ -716,10 +716,10 @@
       const avg = wk.map((x, i) => x.avg4 != null ? [m.l + bw * i + bw / 2, ys(x.avg4)] : null).filter(Boolean);
       if (avg.length > 1) s.append(sv("path", { d: avg.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(""), class: "ln", stroke: COL.ink, "stroke-width": 1.6 }));
       s.append(sv("line", { x1: m.l, x2: w - m.r, y1: ys(D.target.h), y2: ys(D.target.h), stroke: COL.u, "stroke-width": 1, "stroke-dasharray": "2 3" }));
-      s.append(sv("text", { x: m.l + 4, y: ys(D.target.h) - 6, class: "lbl acc", text: "Wochenziel " + hh(D.target.h) }));
-      hover(s, (e) => { const r = s.getBoundingClientRect(); const i = Math.floor(((e.clientX - r.left) / r.width * w - m.l) / bw); const x = wk[i]; return x ? ["Woche ab " + dS(x.mon) + (x.current ? " · läuft" : ""), [{ v: hh(x.h), n: "Rad", c: x.current ? COL.u : COL.neu }, { v: nf(x.km) + " km", n: x.rides + " Fahrten" }, { v: x.avg4 != null ? hh(x.avg4) : "–", n: "4-Wochen-Schnitt", c: COL.ink }]] : null; });
-      host.append(s, srTable("Wochenumfang", ["Woche ab", "Stunden", "km", "Fahrten"], wk.map((x) => [x.mon, nf(x.h, 1), nf(x.km), x.rides])));
-      box.append(el("div", { class: "legend2" }, el("span", null, el("i", { class: "k n" }), "Woche"), el("span", null, el("i", { class: "k blk" }), "4-Wochen-Schnitt"), el("span", null, el("i", { class: "k dash" }), "laufende Woche")));
+      s.append(sv("text", { x: m.l + 4, y: ys(D.target.h) - 6, class: "lbl acc", text: "Weekly goal " + hh(D.target.h) }));
+      hover(s, (e) => { const r = s.getBoundingClientRect(); const i = Math.floor(((e.clientX - r.left) / r.width * w - m.l) / bw); const x = wk[i]; return x ? ["Week of " + dS(x.mon) + (x.current ? " · in progress" : ""), [{ v: hh(x.h), n: "Bike", c: x.current ? COL.u : COL.neu }, { v: nf(x.km) + " km", n: x.rides + " rides" }, { v: x.avg4 != null ? hh(x.avg4) : "–", n: "4-week average", c: COL.ink }]] : null; });
+      host.append(s, srTable("Weekly volume", ["Week of", "Hours", "km", "Rides"], wk.map((x) => [x.mon, nf(x.h, 1), nf(x.km), x.rides])));
+      box.append(el("div", { class: "legend2" }, el("span", null, el("i", { class: "k n" }), "Week"), el("span", null, el("i", { class: "k blk" }), "4-week average"), el("span", null, el("i", { class: "k dash" }), "current week")));
       settle(box);
     });
   }
@@ -729,13 +729,13 @@
   // ------------------------------------------------------------ 7 records
   function renderRecords() {
     const box = clear($("reccard"));
-    box.append(cardHead("Rekorde", "immer 12 Monate · neu = letzte 21 Tage"));
+    box.append(cardHead("Records", "always 12 months · new = last 21 days"));
     const g = el("div", { class: "rec-grid" });
     for (const r of D.rec.slice(0, 8)) {
       const isNew = r.day && K.diff(r.day, D.T) <= 21;
       const val = r.time ? r.time : r.unit === "km" ? nf(r.v, r.d || 0) : nf(r.v);
-      g.append(el("div", { class: "rec" }, isNew ? chip("Neu", "acc new") : null, el("span", { text: r.k }), big(val, "rec-v", r.time ? " Uhr" : " " + r.unit),
-        el("small", { text: (r.sub ? nf(r.sub, 2) + " W/kg · " : "") + (r.week ? "Woche ab " : "") + dY(r.day) })));
+      g.append(el("div", { class: "rec" }, isNew ? chip("New", "acc new") : null, el("span", { text: r.k }), big(val, "rec-v", r.time ? "" : " " + r.unit),
+        el("small", { text: (r.sub ? nf(r.sub, 2) + " W/kg · " : "") + (r.week ? "Week of " : "") + dY(r.day) })));
     }
     box.append(g);
   }
@@ -752,15 +752,15 @@
   let qaSel = 0, typing = 0;
   function renderAsk() {
     const box = clear($("askcard"));
-    box.append(el("div", { class: "ask-h" }, el("span", { class: "orb-sq" }, orb()), el("div", null, el("h3", { text: "Frag " + MODEL }), el("p", { text: "vorbereitet aus deinen Daten · funktioniert offline" }))));
+    box.append(el("div", { class: "ask-h" }, el("span", { class: "orb-sq" }, orb()), el("div", null, el("h3", { text: "Ask " + MODEL }), el("p", { text: "prepared from your data · works offline" }))));
     const qs = el("div", { class: "ask-q" });
     J.qa.forEach((q, i) => qs.append(el("button", { type: "button", class: i === qaSel ? "on" : null, text: q.q, on: { click: () => { qaSel = i; renderAsk(); answer(true); } } })));
     box.append(qs);
     const ans = el("div", { class: "ask-a", id: "ask-a", "aria-live": "polite" }); box.append(ans);
-    const inp = el("input", { type: "text", placeholder: "Eigene Frage…", "aria-label": "Eigene Frage" });
+    const inp = el("input", { type: "text", placeholder: "Your own question…", "aria-label": "Your own question" });
     const note = el("p", { class: "ask-note muted small" });
-    const send = el("button", { type: "button", class: "ask-send", "aria-label": "Frage kopieren" }, icon("send"));
-    const go = async () => { const q = inp.value.trim(); if (!q) return; try { await navigator.clipboard.writeText(q); note.textContent = "Kopiert. Stell die Frage im Chat mit Claude, diese Seite rechnet offline."; } catch (e) { note.textContent = "Stell die Frage im Chat mit Claude, diese Seite rechnet offline."; } };
+    const send = el("button", { type: "button", class: "ask-send", "aria-label": "Copy question" }, icon("send"));
+    const go = async () => { const q = inp.value.trim(); if (!q) return; try { await navigator.clipboard.writeText(q); note.textContent = "Copied. Ask the question in the chat with Claude, this page calculates offline."; } catch (e) { note.textContent = "Ask the question in the chat with Claude, this page calculates offline."; } };
     send.addEventListener("click", go); inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
     box.append(el("div", { class: "ask-in" }, inp, send), note);
     answer(false);
@@ -783,11 +783,11 @@
   }
 
   // ------------------------------------------------------------ 9 material and data
-  const SPORT_ORDER = ["Rad", "Kraft", "Lauf", "Trail", "Wandern", "Schwimmen", "Sonstiges"];
+  const SPORT_ORDER = ["Bike", "Strength", "Run", "Trail", "Hike", "Swim", "Other"];
 
   // ------------------------------------------------------------ chrome: nav, header, island, palette, share
-  const SECS = [["s-today", "Übersicht", "home"], ["s-insights", "Insights", "spark"], ["s-form", "Form", "wave"], ["s-recovery", "Erholung", "heart"],
-    ["s-bike", "Rad", "bike"], ["s-plan", "Plan", "cal"], ["s-gym", "Gym", "dumbbell"]];
+  const SECS = [["s-today", "Overview", "home"], ["s-insights", "Insights", "spark"], ["s-form", "Form", "wave"], ["s-recovery", "Recovery", "heart"],
+    ["s-bike", "Bike", "bike"], ["s-plan", "Plan", "cal"], ["s-gym", "Gym", "dumbbell"]];
   const isMobile = () => window.matchMedia("(max-width: 1023px)").matches;
   function buildNav() {
     const nav = clear($("nav"));
@@ -824,12 +824,12 @@
   }
   function palItems() {
     const items = [];
-    for (const [id, name, ic] of SECS) items.push({ g: "Springen zu", t: name, ic, run: () => jump(id) });
-    items.push({ g: "Aktionen", t: "Teilen-Karte", ic: "share", run: openShare });
-    items.push({ g: "Aktionen", t: "Analyse öffnen", ic: "spark", run: () => $("coach-w").click() });
-    items.push({ g: "Aktionen", t: "Nächster Test", ic: "flag", run: () => jump("s-bike") });
-    items.push({ g: "Aktionen", t: "Morgen-Check-in", ic: "sun", run: () => C.openCheckin && C.openCheckin() });
-    for (const [v, l] of [[90, "3 Monate"], [180, "6 Monate"], [365, "12 Monate"]]) items.push({ g: "Aktionen", t: "Zeitraum " + l, ic: "cal", run: () => setRange(v) });
+    for (const [id, name, ic] of SECS) items.push({ g: "Jump to", t: name, ic, run: () => jump(id) });
+    items.push({ g: "Actions", t: "Share card", ic: "share", run: openShare });
+    items.push({ g: "Actions", t: "Open analysis", ic: "spark", run: () => $("coach-w").click() });
+    items.push({ g: "Actions", t: "Next test", ic: "flag", run: () => jump("s-bike") });
+    items.push({ g: "Actions", t: "Morning check-in", ic: "sun", run: () => C.openCheckin && C.openCheckin() });
+    for (const [v, l] of [[90, "3 months"], [180, "6 months"], [365, "12 months"]]) items.push({ g: "Actions", t: "Range " + l, ic: "cal", run: () => setRange(v) });
     if (J) J.ins.forEach((x) => items.push({ g: "Insights", t: x.t, ic: x.ic, run: () => jump(x.go) }));
     return items;
   }
@@ -848,11 +848,11 @@
       if (x.g !== g) { g = x.g; box.append(el("div", { class: "pal-g", text: g })); }
       box.append(el("button", { type: "button", role: "option", class: "pal-i" + (i === palSel ? " on" : ""), "aria-selected": i === palSel ? "true" : "false", on: { click: () => { closePalette(); x.run(); }, mousemove: () => { if (palSel !== i) { palSel = i; drawPal(); } } } }, icon(x.ic), el("span", { text: x.t })));
     });
-    if (!palList.length) box.append(el("p", { class: "muted small pal-none", text: "Nichts gefunden." }));
+    if (!palList.length) box.append(el("p", { class: "muted small pal-none", text: "Nothing found." }));
   }
   function openShare() {
     const box = clear($("sharecard"));
-    const top = el("div", { class: "sh-top" }, el("span", { class: "sh-name", text: NAME }), el("span", { class: "sh-k", text: "Mein Jahr auf dem Rad" }), el("div", { class: "sh-km" }, ...bigParts(nf(D.year.km)), el("small", { text: " km" })), el("div", { class: "sh-sky", id: "sh-sky" }));
+    const top = el("div", { class: "sh-top" }, el("span", { class: "sh-name", text: NAME }), el("span", { class: "sh-k", text: "My year on the bike" }), el("div", { class: "sh-km" }, ...bigParts(nf(D.year.km)), el("small", { text: " km" })), el("div", { class: "sh-sky", id: "sh-sky" }));
     const b = J.befund;
     const bot = el("div", { class: "sh-bot" }, el("h3", null, b.head[0] + " ", el("span", { class: "acc-t", text: b.head[1] })),
       el("div", { class: "bf-nums sm" }, ...b.nums.map((n) => el("div", null, big(n[0], "bf-n"), el("span", { text: n[1] })))),
@@ -905,48 +905,48 @@
     } catch (e) { console.error("Training OS", e); return; }
     const parts = [renderInsightList, renderYear, renderFormCard, renderFitness, renderRaceDay, renderWeeks, renderRecords, coachWidget, sums];
     for (const f of parts) { try { f(); } catch (e) { console.error("Training OS", f.name, e); } }
-    $("src-n").textContent = D.y.length + " Einheiten · " + nf(D.year.km) + " km";
-    $("me-sub").textContent = "FTP-Schätzung " + (D.testInfo ? D.testInfo.way.pred : C.ftp()) + " W";
+    $("src-n").textContent = D.y.length + " sessions · " + nf(D.year.km) + " km";
+    $("me-sub").textContent = "FTP estimate " + (D.testInfo ? D.testInfo.way.pred : C.ftp()) + " W";
     $("bar-date").textContent = dL(D.T);
     $("foot-date").textContent = dY(D.T);
     island();
     requestAnimationFrame(() => { knobs(); watch(); });
   }
 
-  /** the one analysis widget on Übersicht: a headline, opens the full analysis */
+  /** the one analysis widget on the overview: a headline, opens the full analysis */
   /** two or three sentences per area; the first sentence of a card carries the weight */
   function renderInsightList() {
     const box = clear($("ins-list"));
     const group = (title, ic, rows, go) => {
       const card = el("div", { class: "card span-4 il" }, el("div", { class: "il-h" }, icon(ic), el("h3", { text: title })));
-      if (!rows.length) card.append(el("p", { class: "muted", text: "Noch zu wenig Daten." }));
+      if (!rows.length) card.append(el("p", { class: "muted", text: "Not enough data yet." }));
       for (const r of rows) {
         const b = el("button", { type: "button", class: "il-r" + (r.warn ? " warn" : "") }, el("b", { text: r.t }), el("span", { text: r.s }));
         b.addEventListener("click", () => jump(r.go || go)); card.append(b);
       }
       return card;
     };
-    box.append(group("Erholung", "heart", C.bodyInsights(), "s-recovery"), group("Rad", "bike", rideInsights(), "s-bike"), group("Gym", "dumbbell", C.gymInsights(), "s-gym"));
+    box.append(group("Recovery", "heart", C.bodyInsights(), "s-recovery"), group("Bike", "bike", rideInsights(), "s-bike"), group("Gym", "dumbbell", C.gymInsights(), "s-gym"));
   }
   function rideInsights() {
     const out = [], I = D.intensity, full = D.weeks.filter((x) => !x.current), avg = (l) => l.length ? l.reduce((t, x) => t + x.h, 0) / l.length : 0;
-    if (D.testInfo && D.test && D.test.inDays <= 14) out.push({ t: `Ramp-Test ${D.test.inDays === 0 ? "heute" : D.test.inDays === 1 ? "morgen" : "in " + D.test.inDays + " Tagen"}`, s: `Deine Chance auf ${D.testInfo.target} W liegt bei ${D.testInfo.chance} %.` });
-    if (I.easyN >= 4 && I.easyHigh.length / I.easyN >= 0.4) out.push({ t: "Lockere Fahrten sind zu hart", s: `${I.easyHigh.length} von ${I.easyN} lagen über ${D.bounds[1]} Puls. Fahr sie langsamer, dann hast du an harten Tagen mehr Kraft.`, warn: true });
+    if (D.testInfo && D.test && D.test.inDays <= 14) out.push({ t: `Ramp test ${D.test.inDays === 0 ? "today" : D.test.inDays === 1 ? "tomorrow" : "in " + D.test.inDays + " days"}`, s: `Your chance of ${D.testInfo.target} W is ${D.testInfo.chance} %.` });
+    if (I.easyN >= 4 && I.easyHigh.length / I.easyN >= 0.4) out.push({ t: "Easy rides are too hard", s: `${I.easyHigh.length} of ${I.easyN} were above ${D.bounds[1]} bpm. Ride them slower and you will have more power on hard days.`, warn: true });
     const now = avg(full.slice(-4)), was = avg(full.slice(-8, -4));
     if (now && was) { const d = Math.round(100 * (now / was - 1));
-      out.push(Math.abs(d) < 10 ? { t: "Dein Umfang ist stabil", s: `Im Schnitt ${hh(now, 1)} pro Woche in den letzten 4 Wochen.` } : { t: d > 0 ? `${d} % mehr Zeit auf dem Rad` : `${-d} % weniger Zeit auf dem Rad`, s: `Zuletzt ${hh(now, 1)} pro Woche, in den 4 Wochen davor ${hh(was, 1)}.`, warn: d <= -30 }); }
+      out.push(Math.abs(d) < 10 ? { t: "Your volume is steady", s: `On average ${hh(now, 1)} a week over the last 4 weeks.` } : { t: d > 0 ? `${d} % more time on the bike` : `${-d} % less time on the bike`, s: `Lately ${hh(now, 1)} a week, in the 4 weeks before ${hh(was, 1)}.`, warn: d <= -30 }); }
     const b = D.best(1200, D.curves.c84);
-    if (b && b.day && K.diff(b.day, D.T) <= 21) out.push({ t: `20 Minuten mit ${b.w} W`, s: `Dein bester Wert der letzten 12 Wochen, gefahren am ${dS(b.day)}` });
-    out.push({ t: `${D.hits6} von 6 Wochen mit 3 Fahrten`, s: "Regelmäßigkeit bringt dir mehr als einzelne harte Tage." });
+    if (b && b.day && K.diff(b.day, D.T) <= 21) out.push({ t: `20 minutes at ${b.w} W`, s: `Your best of the last 12 weeks, ridden on ${dS(b.day)}` });
+    out.push({ t: `${D.hits6} of 6 weeks with 3 rides`, s: "Regular riding brings you more than single hard days." });
     return out.slice(0, 2);
   }
   function sums() {
     const put = (k, t) => { const n = document.querySelector(`[data-sum="${k}"]`); if (n) n.textContent = t; };
     put("form", formWord(D.now.form));
-    const r = (C.S.wellness[C.today()] || {}).readiness; put("recovery", r == null ? "" : r < 45 ? "niedrig" : r < 70 ? "normal" : "gut");
+    const r = (C.S.wellness[C.today()] || {}).readiness; put("recovery", r == null ? "" : r < 45 ? "low" : r < 70 ? "normal" : "good");
   }
   function coachWidget() {
-    $("cw-k").textContent = "Analyse deiner Daten";
+    $("cw-k").textContent = "Analysis of your data";
     $("cw-h").textContent = J.befund.head.join(" ");
   }
   function renderCoach() {
