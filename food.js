@@ -4,6 +4,8 @@
 (function () {
   "use strict";
   // [names (regex, German + English), kcal, protein, carbs, fat per 100 g, grams per piece/slice, grams per default portion]
+  // English display names for the German first aliases
+  const EN = { haferflocken: "oats", "müsli": "muesli", vollkornbrot: "wholegrain bread", "brötchen": "bread roll", brezel: "pretzel", brot: "bread", reiswaffel: "rice cake", reis: "rice", nudeln: "pasta", kartoffeln: "potatoes", pommes: "fries", "süßkartoffel": "sweet potato", "döner": "doner kebab", eier: "eggs", "hähnchen": "chicken", rind: "beef", hackfleisch: "minced meat", schwein: "pork", lachs: "salmon", thunfisch: "tuna", fisch: "fish", garnelen: "prawns", schinken: "ham", wurst: "sausage", linsen: "lentils", kichererbsen: "chickpeas", bohnen: "beans", magerquark: "quark", "griechischer joghurt": "greek yogurt", joghurt: "yogurt", "hüttenkäse": "cottage cheese", "frischkäse": "cream cheese", "käse": "cheese", hafermilch: "oat milk", milch: "milk", "olivenöl": "olive oil", erdnussbutter: "peanut butter", "nüsse": "nuts", honig: "honey", marmelade: "jam", zucker: "sugar", bananen: "bananas", "äpfel": "apples", orangen: "oranges", beeren: "berries", trauben: "grapes", datteln: "dates", rosinen: "raisins", salat: "salad / veg", proteinpulver: "protein powder", proteinriegel: "protein bar", "müsliriegel": "cereal bar", iso: "sports drink", schokolade: "chocolate", kuchen: "cake", kekse: "biscuits", eis: "ice cream", saft: "juice", bier: "beer", wein: "wine", kaffee: "coffee", suppe: "soup", pfannkuchen: "pancakes" };
   const T = [
     ["haferflocken|oats|porridge|oatmeal", 370, 13.5, 59, 7, null, 60],
     ["müsli|muesli|granola", 380, 9, 62, 9, null, 60],
@@ -89,7 +91,7 @@
     ["suppe|soup", 50, 2.5, 6, 1.7, null, 350],
     ["sushi", 145, 6, 26, 2, 30, 240],
     ["pfannkuchen|pancakes?", 225, 6.5, 28, 10, 60, 120]
-  ].map(([n, kcal, p, c, f, piece, por]) => ({ rx: new RegExp("(?:^|[^a-zäöüß])(?:" + n + ")", "i"), name: n.split("|")[0].replace(/\(\?:[^)]*\)\??|\\b|\?/g, ""), kcal, p, c, f, piece, por }));
+  ].map(([n, kcal, p, c, f, piece, por]) => ({ rx: new RegExp("(?:^|[^a-zäöüß])(?:" + n + ")", "i"), name: ((x) => EN[x] || x)(n.split("|")[0].replace(/\(\?:[^)]*\)\??|\\b|\?/g, "")), kcal, p, c, f, piece, por }));
 
   // units: grams per unit; "piece" and "portion" depend on the food
   const UNITS = [
