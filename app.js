@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.16-2";
+  const BUILD = "2026.12.16-3";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -399,7 +399,8 @@
   // ------------------------------------------------------------ API
   async function api(path, opts) {
     const key = localStorage.getItem(LS.key);
-    const res = await fetch(API + path, Object.assign({}, opts, {
+    // activity endpoints live at /api/v1/activity/{id}, not under the athlete
+    const res = await fetch((path.indexOf("/activity/") === 0 ? "https://intervals.icu/api/v1" : API) + path, Object.assign({}, opts, {
       headers: Object.assign({ Authorization: "Basic " + btoa("API_KEY:" + key), Accept: "application/json" }, (opts && opts.headers) || {})
     }));
     if (res.status === 401 || res.status === 403) { const e = new Error("auth"); e.auth = true; throw e; }
@@ -904,8 +905,8 @@
     if (rideCache[id]) return rideCache[id];
     const [act, streams, curve] = await Promise.all([
       api(`/activity/${id}?intervals=true`),
-      api(`/activity/${id}/streams?types=time,watts,heartrate,cadence,velocity_smooth,altitude,latlng`).catch(() => []),
-      api(`/activity/${id}/power-curve`).catch(() => null)
+      api(`/activity/${id}/streams.json?types=time,watts,heartrate,cadence,velocity_smooth,altitude,latlng`).catch(() => []),
+      api(`/activity/${id}/power-curve.json`).catch(() => null)
     ]);
     const st = {}; for (const x of streams || []) st[x.type] = x;
     return (rideCache[id] = { act, st, curve });
@@ -931,7 +932,7 @@
     body.append(el("p", { class: "muted", text: "Lade Fahrt…" }));
     openSheet("ride");
     let R;
-    try { R = await fetchRide(a.id); } catch (e) { clear(body).append(el("p", { class: "error", text: "Couldn't load this ride from intervals.icu. Check your connection and try again." })); return; }
+    try { R = await fetchRide(a.id); } catch (e) { clear(body).append(el("p", { class: "error", text: "Die Fahrt konnte nicht von intervals.icu geladen werden. Prüf deine Verbindung und versuch es noch einmal." })); return; }
     const A = R.act || a, st = R.st;
     clear(body);
     const f = A.icu_ftp || ftp();
