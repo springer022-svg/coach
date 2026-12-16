@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.16-4">
+<link rel="stylesheet" href="style.css?v=2026.12.16-5">
 <title>Training OS · Coach</title>
 </head>
 <body data-tab="home">
@@ -85,10 +85,10 @@
         <p>Füge deinen intervals.icu API-Schlüssel ein. Er bleibt nur in diesem Browser auf diesem Gerät und geht nur an intervals.icu.</p>
         <p class="muted small">Wo du ihn findest: intervals.icu → Settings → Developer Settings → API Key → View.</p>
         <label class="field">API-Schlüssel
-          <input id="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Schlüssel hier einfügen">
+          <input id="key-input" type="password" aria-describedby="login-error" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Schlüssel hier einfügen">
         </label>
         <button class="primary" id="key-save" type="button">Speichern und Daten laden</button>
-        <p class="error" id="login-error"></p>
+        <p class="error" id="login-error" role="alert"></p>
       </section>
       <p class="status" id="status"></p>
 
@@ -275,7 +275,7 @@
                   <button type="button" data-v="none">Gar kein Training</button>
                 </div>
                 <button class="primary" id="av-save" type="button">Speichern</button>
-                <p class="error" id="av-err"></p>
+                <p class="error" id="av-err" role="alert"></p>
               </div>
             </details>
             <details class="card fold list-card"><summary class="card-h"><h3>Letzte Einheiten</h3><i class="chev" aria-hidden="true"></i></summary><div id="recent"></div></details>
@@ -512,10 +512,10 @@
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.16-4"></script>
-<script src="os-calc.js?v=2026.12.16-4"></script>
-<script src="os.js?v=2026.12.16-4"></script>
-<script src="food.js?v=2026.12.16-4"></script>
-<script src="app.js?v=2026.12.16-4"></script>
+<script src="plan.js?v=2026.12.16-5"></script>
+<script src="os-calc.js?v=2026.12.16-5"></script>
+<script src="os.js?v=2026.12.16-5"></script>
+<script src="food.js?v=2026.12.16-5"></script>
+<script src="app.js?v=2026.12.16-5"></script>
 </body>
 </html>

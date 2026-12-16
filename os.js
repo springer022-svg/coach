@@ -13,7 +13,7 @@
     grid: "rgba(255,255,255,.08)", red: "#FF453A"
   };
   /** 0–1 to a colour from red (0) over yellow to green (1), for every 0–100 score on the page */
-  function RG(p) { p = Math.max(0, Math.min(1, +p || 0)); return "hsl(" + Math.round(p * 125) + ", 78%, " + Math.round(56 - 8 * Math.sin(p * Math.PI)) + "%)"; }
+  function RG(p) { p = Math.max(0, Math.min(1, +p || 0)); return "hsl(" + Math.round(p * 125) + ", 78%, " + Math.round(64 - 16 * Math.sin(p * Math.PI)) + "%)"; }
   window.RG = RG;
   let C = null, D = null, J = null, RANGE = +(localStorage.getItem("os.range") || 365);
   if (![90, 180, 365].includes(RANGE)) RANGE = 365;
@@ -188,7 +188,7 @@
     const on = seg.querySelector("button.on"), k = seg.querySelector(".knob");
     if (!on || !k || !seg.offsetWidth) return;
     k.style.width = on.offsetWidth + "px";
-    k.style.transform = "translateX(" + (on.offsetLeft - 3) + "px)";
+    k.style.transform = "translateX(" + (on.offsetLeft - 4) + "px)";
   }
   function segc(seg, onPick) {
     seg.addEventListener("click", (e) => {
@@ -672,7 +672,7 @@
     box.append(el("div", { class: "mini3" },
       el("div", null, el("span", { text: "Rampe" }), el("b", { text: sg(D.ramp, 1) }), el("small", { text: "Fitness in 7 Tagen" })),
       el("div", null, el("span", { text: "Monotonie" }), el("b", { text: D.monotony == null ? "–" : nf(D.monotony, 1) }), el("small", { text: "Mittel / Streuung" })),
-      el("div", null, el("span", { text: "Punkte 7 Tage" }), el("b", { text: nf(D.acute) }), el("small", { text: "Wochenschnitt " + nf(D.chronic) }))));
+      el("div", null, el("span", { text: "Punkte 7 Tage" }), el("b", { text: nf(D.acute) }), el("small", { text: "Ø Woche " + nf(D.chronic) }))));
     box.append(el("p", { class: "star", text: "* Akut zu chronisch ist in der Forschung umstritten. Ein Hinweis, kein Urteil." }));
   }
 
@@ -1085,17 +1085,21 @@
       nav.append(a);
     }
   }
-  let spyObs = null;
   function setupSpy() {
-    const vis = new Map();
-    spyObs = new IntersectionObserver((es) => {
-      for (const e of es) vis.set(e.target.id, e.isIntersecting ? e.intersectionRect.height : 0);
-      let best = null, bh = 0; for (const [id, h] of vis) if (h > bh) { bh = h; best = id; }
-      if (!best) return;
+    let tick = 0;
+    const secs = [...document.querySelectorAll("section.sec")];
+    // the section under the header line; at the very end of the page, the last one that is visible
+    const spy = () => {
+      tick = 0;
+      const shown = secs.filter((s) => s.offsetParent !== null); if (!shown.length) return;
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4 && window.scrollY > 0;
+      const line = end ? window.innerHeight : window.innerHeight * 0.4;
+      let best = shown[0].id; for (const s of shown) if (s.getBoundingClientRect().top <= line) best = s.id;
       document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.sec === best));
       const sec = $(best); if (sec) $("bar-title").textContent = sec.dataset.title || "";
-    }, { rootMargin: "-80px 0px -40% 0px", threshold: [0, 0.1, 0.3, 0.6] });
-    document.querySelectorAll("section.sec").forEach((s) => spyObs.observe(s));
+    };
+    window.addEventListener("scroll", () => { if (!tick) tick = requestAnimationFrame(spy); }, { passive: true });
+    spy();
   }
   let islandDone = false;
   function island() {

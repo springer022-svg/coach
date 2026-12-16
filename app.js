@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.16-4";
+  const BUILD = "2026.12.16-5";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -12,6 +12,7 @@
   };
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // ------------------------------------------------------------ helpers
   function el(tag, attrs, ...kids) {
@@ -413,7 +414,7 @@
 
   async function load(quiet) {
     const t = today();
-    if (!quiet) status("Loading from intervals.icu…");
+    if (!quiet) status("Lade Daten von intervals.icu…");
     const oldest = addDays(t, -370);
     try {
       const [well, acts, ath, evs, pc] = await Promise.all([
@@ -439,9 +440,9 @@
       try { localStorage.setItem(LS.cache, JSON.stringify({ at: Date.now(), wellness: S.wellness, activities: S.activities.map(slimAct), ftp: S.ftpIntervals, events: S.events, hrZ2: S.hrZ2, athlete: S.athlete, curves: S.curves })); } catch (e) { /* storage full: fine */ }
       status("");
     } catch (e) {
-      if (e.auth) { localStorage.removeItem(LS.key); showLogin("intervals.icu did not accept the key. Please paste it again."); return false; }
+      if (e.auth) { localStorage.removeItem(LS.key); showLogin("intervals.icu hat den Schlüssel nicht angenommen. Bitte füge ihn noch einmal ein."); return false; }
       const c = readCache();
-      status(c ? `Offline or intervals.icu unreachable. Showing data from ${new Date(c.at).toLocaleString("de-DE")}.` : "Could not reach intervals.icu. Check your connection and tap ↻.");
+      status(c ? `Offline oder intervals.icu nicht erreichbar. Stand der Daten: ${new Date(c.at).toLocaleString("de-DE")}.` : "intervals.icu ist nicht erreichbar. Prüfe deine Verbindung und lade die Daten neu.");
     }
     return true;
   }
@@ -701,9 +702,9 @@
     const mc = clear($("mini-checkin"));
     mc.append(el("div", { class: "mini-k", text: "Check-in" }));
     if (c.at) mc.append(el("div", { class: "mini-v " + (c.feel != null && c.feel <= P.rules.feelMax ? "v-warn" : "v-good"), text: c.feel != null ? c.feel + "/10" : "✓" }),
-      el("div", { class: "mini-s", text: [c.sore ? "legs sore" : null, c.sick && c.sick !== "no" ? "sick" : null].filter(Boolean).join(" · ") || "feeling noted" }));
+      el("div", { class: "mini-s", text: [c.sore ? "Beine schwer" : null, c.sick && c.sick !== "no" ? "krank" : null].filter(Boolean).join(" · ") || "Gefühl notiert" }));
     else mc.append(el("div", { class: "mini-v v-blue", text: "Tippen" }), el("div", { class: "mini-s", text: "Wie fühlst du dich?" }));
-    $("checkin-saved").textContent = c.at ? "Saved " + new Date(c.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + ". Today's plan already takes it into account." : "Your answers change today's plan straight away.";
+    $("checkin-saved").textContent = c.at ? "Gespeichert " + new Date(c.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + ". Der Plan für heute berücksichtigt es schon." : "Deine Antworten ändern den Plan für heute sofort.";
   }
 
   let pushTimer = null;
@@ -716,7 +717,7 @@
     pushTimer = setTimeout(() => {
       const parts = [];
       if (c.feel != null) parts.push(`feel ${c.feel}/10`);
-      if (c.sore) parts.push("legs sore");
+      if (c.sore) parts.push("Beine schwer");
       if (c.sick && c.sick !== "no") parts.push(c.sick === "above" ? "sick above neck" : "fever/chest");
       api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comments: "Check-in: " + (parts.join(", ") || "ok") }) })
         .catch(() => { $("checkin-saved").textContent += " (Saved on this device only; intervals.icu was not reachable.)"; });
@@ -791,7 +792,7 @@
 
   function renderSleep(d, box) {
     const w = S.wellness[d];
-    if (!w || !w.sleepSecs) { box.append(el("p", { class: "muted", text: "No sleep synced for last night yet. The sync runs at 06:30, 09:30, 13:00 and 22:00." })); return; }
+    if (!w || !w.sleepSecs) { box.append(el("p", { class: "muted", text: "Für letzte Nacht ist noch kein Schlaf da. Abgeglichen wird um 06:30, 09:30, 13:00 und 22:00 Uhr." })); return; }
     const total = (w.DeepSleep || 0) + (w.REMSleep || 0) + (w.LightSleep || 0) + (w.AwakeMin || 0);
     if (total) {
       const bar = el("div", { class: "stack" });
@@ -838,7 +839,7 @@
     for (const [k, l, u, tgv] of [["kcal", "kcal", "", n.kcal], ["p", "Eiweiß", " g", n.protein], ["c", "Kohlenh.", " g", n.carbs], ["f", "Fett", " g", n.fat]]) {
       const tg = mid(tgv), fr = tg ? Math.min(1, t[k] / tg) : 0;
       const bar = el("div", { class: "fbar" }, el("i")); bar.firstChild.style.width = Math.round(fr * 100) + "%"; bar.firstChild.style.background = window.RG(fr);
-      row.append(el("div", null, el("b", { text: any ? String(t[k]) : "0" }), bar, el("span", { text: l + " / " + tg + u })));
+      row.append(el("div", null, el("b", { text: any ? String(t[k]) : "0" }), bar, el("span", { text: l }), el("span", { text: "von " + tg + u })));
     }
     mf.append(row);
   }
@@ -1023,18 +1024,18 @@
     const f = A.icu_ftp || ftp();
     const grid = el("div", { class: "stats" });
     grid.append(
-      stat("Time", hm((A.moving_time || 0) / 60), "", "v-white"),
-      stat("Distance", A.distance ? round(A.distance / 1000, 1) : null, "km", "v-white"),
-      stat("Load", A.icu_training_load, "", "v-blue"),
-      stat("Avg power", A.icu_average_watts, "W", "v-blue"),
-      stat("Norm. power", A.icu_weighted_avg_watts, "W", "v-blue"),
-      stat("Intensity", A.icu_intensity != null ? Math.round(A.icu_intensity) : null, "%", A.icu_intensity > 90 ? "v-warn" : "v-blue"),
-      stat("Avg HR", A.average_heartrate != null ? Math.round(A.average_heartrate) : null, "bpm", "v-hr"),
-      stat("Max HR", A.max_heartrate, "bpm", "v-hr"),
-      stat("Cadence", A.average_cadence != null ? Math.round(A.average_cadence) : null, "rpm", "v-white"),
-      stat("Calories", A.calories, "kcal", "v-warn"),
-      stat("Climbing", A.total_elevation_gain != null ? Math.round(A.total_elevation_gain) : null, "m", "v-white"),
-      stat("Carbs used", A.carbs_used, "g", "v-warn"));
+      stat("Zeit", hm((A.moving_time || 0) / 60), "", "v-white"),
+      stat("Strecke", A.distance ? round(A.distance / 1000, 1) : null, "km", "v-white"),
+      stat("Last", A.icu_training_load, "", "v-blue"),
+      stat("Ø Leistung", A.icu_average_watts, "W", "v-blue"),
+      stat("Norm. Leistung", A.icu_weighted_avg_watts, "W", "v-blue"),
+      stat("Intensität", A.icu_intensity != null ? Math.round(A.icu_intensity) : null, "%", A.icu_intensity > 90 ? "v-warn" : "v-blue"),
+      stat("Ø Puls", A.average_heartrate != null ? Math.round(A.average_heartrate) : null, "bpm", "v-hr"),
+      stat("Max. Puls", A.max_heartrate, "bpm", "v-hr"),
+      stat("Trittfrequenz", A.average_cadence != null ? Math.round(A.average_cadence) : null, "rpm", "v-white"),
+      stat("Kalorien", A.calories, "kcal", "v-warn"),
+      stat("Höhenmeter", A.total_elevation_gain != null ? Math.round(A.total_elevation_gain) : null, "m", "v-white"),
+      stat("Kohlenhydrate", A.carbs_used, "g", "v-warn"));
     body.append(grid);
     const tags = el("div", { class: "chips" });
     if (A.decoupling != null) tags.append(el("span", { class: "chip " + (A.decoupling > 5 ? "c-adj" : "c-good"), text: `HR drift ${round(A.decoupling, 1)} %` }));
@@ -1059,9 +1060,9 @@
     // zones
     const pz = (A.icu_zone_times || []).filter((z) => /^Z\d$/.test(z.id));
     const pzl = ["Recovery", "Zone 2", "Tempo", "Threshold", "VO2max", "Anaerobic", "Sprint"];
-    if (pz.some((z) => z.secs)) body.append(zoneBars("Time in power zones", pz.map((z, i) => ({ k: pzl[i] || z.id, s: z.secs })), "pz"));
+    if (pz.some((z) => z.secs)) body.append(zoneBars("Zeit in Leistungszonen", pz.map((z, i) => ({ k: pzl[i] || z.id, s: z.secs })), "pz"));
     const hz = A.icu_hr_zone_times || [];
-    if (hz.some((x) => x)) body.append(zoneBars("Time in heart rate zones", hz.map((x, i) => ({ k: "Z" + (i + 1), s: x })), "hz"));
+    if (hz.some((x) => x)) body.append(zoneBars("Zeit in Pulszonen", hz.map((x, i) => ({ k: "Z" + (i + 1), s: x })), "hz"));
 
     // best efforts in this ride
     const c = R.curve;
@@ -1069,7 +1070,7 @@
       const best = (sec) => { const i = c.secs.indexOf(sec); return i >= 0 ? c.watts[i] : null; };
       const row = el("div", { class: "stats bests" });
       for (const [lab, sec] of [["5 s", 5], ["1 min", 60], ["5 min", 300], ["20 min", 1200], ["60 min", 3600]]) { const v = best(sec); if (v) row.append(stat(lab, v, "W", sec >= 1200 ? "v-blue" : sec >= 300 ? "v-good" : "v-warn")); }
-      if (row.childNodes.length) body.append(el("h3", { class: "gh", text: "Best power in this ride" }), row);
+      if (row.childNodes.length) body.append(el("h3", { class: "gh", text: "Beste Leistung in dieser Fahrt" }), row);
     }
 
     // intervals / laps
@@ -1082,7 +1083,7 @@
         el("td", { text: iv.type === "WORK" ? "Work" : iv.type === "RECOVERY" ? "Easy" : String(k + 1) }), el("td", { text: mmss(iv.moving_time) }),
         el("td", { class: "num", text: iv.average_watts != null ? String(iv.average_watts) : "–" }), el("td", { class: "num", text: iv.average_watts && f ? Math.round(100 * iv.average_watts / f) + "%" : "–" }),
         el("td", { class: "num", text: iv.average_heartrate != null ? String(Math.round(iv.average_heartrate)) : "–" }), el("td", { class: "num", text: iv.average_cadence != null ? String(Math.round(iv.average_cadence)) : "–" }))));
-      t.append(tb); body.append(el("h3", { class: "gh", text: "Intervals" }), t);
+      t.append(tb); body.append(el("h3", { class: "gh", text: "Intervalle" }), t);
     }
 
     // route outline for outdoor rides (drawn from GPS points, no map service needed)
@@ -1101,10 +1102,10 @@
         const dstr = pts.map((p, i) => (i ? "L" : "M") + ((p[0] - x0) * sc + 10).toFixed(1) + "," + ((y1 - p[1]) * sc + 10).toFixed(1)).join("");
         const sv2 = svg("svg", { viewBox: `0 0 ${W.toFixed(0)} ${H.toFixed(0)}`, class: "route", role: "img", "aria-label": "Route outline" });
         sv2.append(svg("path", { d: dstr, class: "route-ln" }));
-        body.append(el("h3", { class: "gh", text: "Route" }), sv2);
+        body.append(el("h3", { class: "gh", text: "Strecke" }), sv2);
       }
     }
-    if (A.description && !/^\s*$/.test(A.description)) body.append(el("h3", { class: "gh", text: "Notes" }), el("p", { class: "small pre", text: A.description }));
+    if (A.description && !/^\s*$/.test(A.description)) body.append(el("h3", { class: "gh", text: "Notizen" }), el("p", { class: "small pre", text: A.description }));
   }
   function zoneBars(title, rows, cls) {
     const tot = rows.reduce((x, r) => x + (r.s || 0), 0) || 1;
@@ -1122,11 +1123,11 @@
       const d = (a.start_date_local || "").slice(0, 10);
       b.append(el("p", { class: "muted small", text: fmtDate(d, { weekday: "long", day: "numeric", month: "long" }) + " · " + (a.start_date_local || "").slice(11, 16) }));
       b.append(el("div", { class: "stats" },
-        stat("Time", hm((a.moving_time || a.elapsed_time || 0) / 60), "", "v-white"),
-        stat("Avg HR", a.average_heartrate != null ? Math.round(a.average_heartrate) : null, "bpm", "v-hr"),
-        stat("Max HR", a.max_heartrate, "bpm", "v-hr"),
-        stat("Load", a.icu_training_load, "", "v-blue"),
-        stat("Calories", a.calories, "kcal", "v-warn")));
+        stat("Zeit", hm((a.moving_time || a.elapsed_time || 0) / 60), "", "v-white"),
+        stat("Ø Puls", a.average_heartrate != null ? Math.round(a.average_heartrate) : null, "bpm", "v-hr"),
+        stat("Max. Puls", a.max_heartrate, "bpm", "v-hr"),
+        stat("Last", a.icu_training_load, "", "v-blue"),
+        stat("Kalorien", a.calories, "kcal", "v-warn")));
       const sets = parseBevel(a.description || "");
       if (sets.length) {
         for (const ex of sets) {
@@ -1155,7 +1156,7 @@
     const box = $("gym-recent"); if (!box) return;
     clear(box);
     const list = S.activities.filter(isGymAct).slice(0, 6);
-    if (!list.length) { box.append(el("p", { class: "muted small", text: "No gym sessions in intervals.icu in the last 4 months." })); return; }
+    if (!list.length) { box.append(el("p", { class: "muted small", text: "Keine Gym-Einheiten in den letzten 4 Monaten." })); return; }
     for (const a of list) {
       const d = (a.start_date_local || "").slice(0, 10);
       const sets = parseBevel(a.description || "");
@@ -1296,7 +1297,7 @@
   }
   function flashRest() {
     const c = $("rest-card"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
-    showToast("Rest is over. Next set!", null);
+    showToast("Pause vorbei. Nächster Satz!", null);
   }
   function restToggle() {
     const r = restState();
@@ -1360,7 +1361,7 @@
     for (const x of ss.filter((x) => x.d >= addDays(today(), -27))) for (const e of x.ex) for (const m of musclesOf(e.name)) cnt[m] += e.sets.length;
     const rows = Object.keys(MUSCLE_NAME).map((k) => ({ k: MUSCLE_NAME[k], s: cnt[k] })).sort((a, b) => b.s - a.s);
     const box = clear($("gym-muscles"));
-    if (!rows.some((r) => r.s)) { box.append(el("p", { class: "muted small", text: "No gym sets in the last 4 weeks." })); return; }
+    if (!rows.some((r) => r.s)) { box.append(el("p", { class: "muted small", text: "Keine Gym-Sätze in den letzten 4 Wochen." })); return; }
     const max = Math.max(...rows.map((r) => r.s));
     rows.forEach((r) => {
       const bar = el("span", { class: "zb-bar mz" }); bar.style.width = (100 * r.s / max).toFixed(1) + "%";
@@ -1491,10 +1492,10 @@
         el("div", {}, el("strong", { text: `${fmtDate(a.from)} – ${fmtDate(a.to)}` }), el("div", { class: "small", text: MODES[a.mode] + (a.name && !/^Coach:/.test(a.name) ? ` · ${a.name}` : "") })));
       const del = el("button", { type: "button", class: "av-del", text: "Entfernen" });
       del.addEventListener("click", async () => {
-        if (!del.classList.contains("arm")) { del.classList.add("arm"); del.textContent = "Tap again to remove"; return; }
+        if (!del.classList.contains("arm")) { del.classList.add("arm"); del.textContent = "Zum Entfernen noch mal tippen"; return; }
         del.disabled = true; del.textContent = "Removing…";
         try { await api(`/events/${a.id}`, { method: "DELETE" }); await load(); renderAll(); }
-        catch (e) { del.disabled = false; del.textContent = "Entfernen"; $("av-err").textContent = "Couldn't remove it: intervals.icu not reachable."; }
+        catch (e) { del.disabled = false; del.textContent = "Entfernen"; $("av-err").textContent = "Entfernen hat nicht geklappt: intervals.icu ist nicht erreichbar."; }
       });
       row.append(del); box.append(row);
     }
@@ -1504,8 +1505,8 @@
   async function saveAvail() {
     const from = $("av-from").value, to = $("av-to").value, err = $("av-err");
     err.textContent = "";
-    if (!from || !to) { err.textContent = "Please pick both dates."; return; }
-    if (to < from) { err.textContent = "The last day is before the first day."; return; }
+    if (!from || !to) { err.textContent = "Bitte wähle beide Tage aus."; return; }
+    if (to < from) { err.textContent = "Der letzte Tag liegt vor dem ersten."; return; }
     const body = {
       category: "HOLIDAY",
       start_date_local: from + "T00:00:00",
@@ -1519,8 +1520,8 @@
       await api("/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       $("av-from").value = "";
       await load(); renderAll();
-    } catch (e) { err.textContent = "Couldn't save: intervals.icu not reachable. Try again."; }
-    bt.disabled = false; bt.textContent = "Save";
+    } catch (e) { err.textContent = "Speichern hat nicht geklappt: intervals.icu ist nicht erreichbar. Versuch es noch einmal."; }
+    bt.disabled = false; bt.textContent = "Speichern";
   }
 
   function renderRecent() {
@@ -1559,7 +1560,7 @@
     opt = opt || {};
     const host = clear($(id));
     const all = lines.flatMap((l) => l.pts.filter((p) => p.v != null).map((p) => p.v));
-    if (!all.length) { host.append(el("p", { class: "muted small", text: "No data in this range yet." })); return; }
+    if (!all.length) { host.append(el("p", { class: "muted small", text: "In diesem Zeitraum gibt es noch keine Daten." })); return; }
     const Wd = Math.max(260, host.clientWidth || 320), H = opt.h || 150, m = { l: 34, r: lines.length > 1 ? 58 : 12, t: 10, b: 22 };
     let lo = Math.min(...all, opt.min != null ? opt.min : Infinity), hi = Math.max(...all, opt.max != null ? opt.max : -Infinity);
     if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
@@ -1707,7 +1708,7 @@
     // Fitness ramp
     {
       const L = latest("ctl");
-      if (!L) out.fitness = { tag: "none", text: "No fitness data yet." };
+      if (!L) out.fitness = { tag: "none", text: "Noch keine Fitnessdaten." };
       else {
         const prev = wv(addDays(L.d, -7), "ctl"), ramp = prev != null ? L.v - prev : null;
         const brk = availOn(today());
@@ -1724,7 +1725,7 @@
     // Form
     {
       const L = latest(formOf);
-      if (!L) out.form = { tag: "none", text: "No form data yet." };
+      if (!L) out.form = { tag: "none", text: "Noch keine Formdaten." };
       else {
         const f = L.v, zone = (v) => v < -30 ? 0 : v < -10 ? 1 : v <= 5 ? 2 : 3, z = zone(f);
         const pts = series(null, formOf), k = streakBack(pts, (v) => zone(v) === z);
@@ -1742,7 +1743,7 @@
     // Readiness
     {
       const L = latest("readiness");
-      if (!L) out.readiness = { tag: "none", text: "No readiness score yet." };
+      if (!L) out.readiness = { tag: "none", text: "Noch kein Readiness-Wert." };
       else {
         const r = L.v, a7 = mean(windowVals(L.d, "readiness", 0, 6)), a28 = mean(windowVals(L.d, "readiness", 7, 34));
         let tag = "ok", text = `Readiness ${Math.round(r)}: in your normal range.`;
@@ -1756,7 +1757,7 @@
     // HRV
     {
       const L = latest("hrv"), N = L && hrvNorm(L.d);
-      if (!L) out.hrv = { tag: "none", text: "No HRV yet." };
+      if (!L) out.hrv = { tag: "none", text: "Noch keine HRV." };
       else if (!N) out.hrv = { tag: "ok", text: `HRV ${Math.round(L.v)} ms. A week of data is needed to know your normal.` };
       else {
         const isLow = (v, d) => { const n = hrvNorm(d); return n && v < n.lo; };
@@ -1773,7 +1774,7 @@
     // Resting HR
     {
       const L = latest("restingHR");
-      if (!L) out.rhr = { tag: "none", text: "No resting HR yet." };
+      if (!L) out.rhr = { tag: "none", text: "Noch kein Ruhepuls." };
       else {
         const base = baselineRhr(L.d), diff = L.v - base;
         let tag = "ok", text = `Resting HR ${Math.round(L.v)} bpm: at your normal (${Math.round(base)}).`;
@@ -1788,7 +1789,7 @@
     // Sleep
     {
       const L = latest(sleepHOf);
-      if (!L) out.sleep = { tag: "none", text: "No sleep data yet." };
+      if (!L) out.sleep = { tag: "none", text: "Noch keine Schlafdaten." };
       else {
         const week = windowVals(L.d, sleepHOf, 0, 6), avg = mean(week), debt = week.reduce((t, h) => t + Math.max(0, 8 - h), 0);
         const prev = wv(addDays(L.d, -1), sleepHOf);
@@ -1804,7 +1805,7 @@
     // Sleep score
     {
       const L = latest(sleepScoreOf);
-      if (!L) out.sleepscore = { tag: "none", text: "No sleep score yet." };
+      if (!L) out.sleepscore = { tag: "none", text: "Noch kein Schlafwert." };
       else {
         const a7 = mean(windowVals(L.d, sleepScoreOf, 0, 6)), h = wv(L.d, sleepHOf);
         let tag = "ok", text = `Sleep score ${Math.round(L.v)}, 7-day average ${Math.round(a7)}.`;
@@ -1827,7 +1828,7 @@
     for (const k of keys.slice(0, 3)) {
       const row = el("button", { type: "button", class: "focus-row" }, tagPill(I[k].tag),
         el("span", { class: "fr-t" }, el("b", { text: CHART_NAMES[k] + ". " }), document.createTextNode(I[k].text)));
-      row.addEventListener("click", () => $("cc-" + k).scrollIntoView({ behavior: "smooth", block: "center" }));
+      row.addEventListener("click", () => $("cc-" + k).scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" }));
       box.append(row);
     }
   }
@@ -2417,7 +2418,7 @@
     const c = checkin(d) || {}, parts = [];
     if (c.sleepFeel != null) parts.push(`sleep ${c.sleepFeel}/5`);
     if (c.feel != null) parts.push(`feel ${c.feel}/10`);
-    if (c.sore) parts.push("legs sore");
+    if (c.sore) parts.push("Beine schwer");
     if (c.sick && c.sick !== "no") parts.push(c.sick === "above" ? "sick above neck" : "fever/chest");
     const J = c.journal || {}, yes = [["device", "phone in bed"]].concat(EVENING.map(([k, , t]) => [k, t.replace("?", "")])).filter(([k]) => J[k] === "yes").map(([, t]) => t);
     if (yes.length) parts.push("last night: " + yes.join(", "));
@@ -2490,6 +2491,7 @@
   function showLogin(msg) {
     $("login").classList.remove("hidden");
     $("login-error").textContent = msg || "";
+    if (msg) $("key-input").setAttribute("aria-invalid", "true"); else $("key-input").removeAttribute("aria-invalid");
     document.body.classList.add("login-only");
     renderHeader();
     status("");
@@ -2505,7 +2507,7 @@
   const wide = () => window.matchMedia("(min-width: 1024px)").matches;
   function switchTab(name, force) {
     name = GROUP[name] || name;
-    if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); return; }
     scrollPos[currentTab] = window.scrollY;
     currentTab = name;
     document.body.dataset.tab = name;
@@ -2532,14 +2534,14 @@
     for (const x of document.querySelectorAll(`section.sec.acc[data-group="${sec.dataset.group}"]`)) { x.classList.toggle("open", false); x.querySelector(".acc-h").setAttribute("aria-expanded", "false"); }
     sec.classList.toggle("open", open); sec.querySelector(".acc-h").setAttribute("aria-expanded", open ? "true" : "false");
     renderAll();
-    if (open) requestAnimationFrame(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (open) requestAnimationFrame(() => sec.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }));
   }
   function reveal(id) {
     const sec = $(id); if (!sec) return;
     closeSheets();
     if (!wide() && sec.dataset.group !== currentTab) switchTab(sec.dataset.group, true);
     if (sec.classList.contains("acc") && !wide()) toggleAcc(sec, true);
-    else requestAnimationFrame(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }));
+    else requestAnimationFrame(() => sec.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }));
   }
   function openCoach() { if (window.OS && window.OS.renderCoach) window.OS.renderCoach(); openSheet("coach-sheet"); $("coach-sheet").scrollTop = 0; }
   function renderAll() {
@@ -2556,6 +2558,28 @@
   function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
   function openSheet(id) { $("scrim").classList.remove("hidden"); $(id).classList.remove("hidden"); }
   function closeSheets() { $("scrim").classList.add("hidden"); for (const sh of document.querySelectorAll(".sheet")) sh.classList.add("hidden"); }
+
+  // every dialog: focus moves in, Tab stays inside, focus goes back to what opened it
+  const DIALOGS = [...document.querySelectorAll(".sheet, #palette, #share")];
+  const openDialog = () => DIALOGS.filter((d) => !d.classList.contains("hidden")).sort((x, y) => (+getComputedStyle(x).zIndex || 0) - (+getComputedStyle(y).zIndex || 0)).pop() || null;
+  let opener = null;
+  for (const d of DIALOGS) { d.tabIndex = -1; d.setAttribute("aria-modal", "true"); }
+  const dialogObs = new MutationObserver(() => {
+    const d = openDialog(), now = document.activeElement;
+    if (d) { if (!DIALOGS.some((x) => x.contains(now)) && now !== document.body) opener = now; if (!d.contains(now)) d.focus({ preventScroll: true }); }
+    else if (opener) { const o = opener; opener = null; if (o.isConnected) o.focus({ preventScroll: true }); }
+  });
+  for (const d of DIALOGS) dialogObs.observe(d, { attributes: true, attributeFilter: ["class"] });
+  document.addEventListener("keydown", (e) => {
+    const d = openDialog(); if (!d) return;
+    if (e.key === "Escape" && d.classList.contains("sheet")) { e.preventDefault(); if (d.id === "swap-sheet") closeSwap(); else closeSheets(); return; }
+    if (e.key !== "Tab") return;
+    const f = [...d.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex='0']")].filter((n) => !n.disabled && n.getClientRects().length);
+    if (!f.length) { e.preventDefault(); d.focus(); return; }
+    const first = f[0], last = f[f.length - 1], at = document.activeElement;
+    if (e.shiftKey && (at === first || at === d)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || !d.contains(at))) { e.preventDefault(); first.focus(); }
+  });
 
   /** iPhone (especially the home-screen app) keeps old files cached. Check for a new version and reload. */
   // Update check. A navigation to a URL the phone has never loaded (?v=<version>) can't come
@@ -2622,7 +2646,7 @@
         since = Date.now() - 15000;
         await gh("/actions/workflows/447421487/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
       }
-      syncLine("Syncing health data…", true);
+      syncLine("Gleiche Gesundheitsdaten ab…", true);
       let run = null;
       for (let i = 0; i < 24; i++) {
         await wait(i ? 10000 : 5000);
@@ -2631,10 +2655,10 @@
       }
       if (!run || run.status !== "completed") throw new Error("sync timeout");
       if (await load(true)) { renderAll(); announceNew(); }
-      syncLine(run.conclusion === "success" ? "Updated " + hhmm(run.updated_at) : "Sync had a problem. Last sync " + hhmm(run.updated_at));
+      syncLine(run.conclusion === "success" ? "Aktualisiert " + hhmm(run.updated_at) : "Abgleich fehlgeschlagen. Letzter Stand " + hhmm(run.updated_at));
     } catch (e) {
       if (e.auth) syncLine("GitHub token not accepted. Check it in Settings (⋯).");
-      else syncLine(last ? "Could not sync now. Last sync " + hhmm(last.updated_at) : "Could not sync now.");
+      else syncLine(last ? "Abgleich gerade nicht möglich. Letzter Stand " + hhmm(last.updated_at) : "Abgleich gerade nicht möglich.");
     } finally { syncBusy = false; }
   }
 
@@ -2651,9 +2675,11 @@
 
   // events
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchTab(b.dataset.tab); });
+  $("key-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("key-save").click(); } });
+  $("key-input").addEventListener("input", () => { $("login-error").textContent = ""; $("key-input").removeAttribute("aria-invalid"); });
   $("key-save").addEventListener("click", async () => {
     const k = $("key-input").value.trim();
-    if (!k) { $("login-error").textContent = "Please paste the key first."; return; }
+    if (!k) { $("login-error").textContent = "Bitte füge zuerst den Schlüssel ein."; $("key-input").setAttribute("aria-invalid", "true"); $("key-input").focus(); return; }
     localStorage.setItem(LS.key, k); $("key-input").value = "";
     hideLogin();
     if (await load()) renderAll();
@@ -2696,7 +2722,7 @@
   $("gh-save").addEventListener("click", () => {
     const t = $("gh-token").value.trim();
     if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) { $("gh-token").focus(); return; }
-    localStorage.setItem(GHK, t); $("gh-token").value = "••••••••"; $("gh-save").textContent = "Saved ✓";
+    localStorage.setItem(GHK, t); $("gh-token").value = "••••••••"; $("gh-save").textContent = "Gespeichert ✓";
     closeSheets(); syncOnOpen();
   });
   $("gh-forget").addEventListener("click", () => { localStorage.removeItem(GHK); $("gh-token").value = ""; syncLine(""); });
@@ -2717,11 +2743,11 @@
   $("rest-go").addEventListener("click", restToggle);
   $("rest-plus").addEventListener("click", restPlus);
   $("rest-presets").addEventListener("click", (e) => { const b = e.target.closest("button[data-s]"); if (b) restPreset(Number(b.dataset.s)); });
-  $("rest-pill").addEventListener("click", () => $("rest-card").scrollIntoView({ behavior: "smooth", block: "center" }));
+  $("rest-pill").addEventListener("click", () => $("rest-card").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" }));
   new IntersectionObserver((es) => { restCardVisible = es.some((x) => x.isIntersecting); renderRest(); }, { threshold: 0.3 }).observe($("rest-card"));
   renderRest();
   $("toast").addEventListener("click", () => { const id = $("toast").dataset.id; hideToast(); if (id) openActivity(id); });
-  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
+  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
     const v = parseInt($("ftp-input").value, 10);
     if (v > 0) localStorage.setItem(LS.ftp, String(v)); else localStorage.removeItem(LS.ftp);
@@ -2730,7 +2756,7 @@
   $("key-forget").addEventListener("click", () => {
     for (const k of Object.keys(localStorage)) if (k === LS.key || k === LS.cache) localStorage.removeItem(k);
     S.loaded = false; S.wellness = {}; S.activities = [];
-    closeSheets(); showLogin("Key removed from this device.");
+    closeSheets(); showLogin("Der Schlüssel wurde von diesem Gerät entfernt.");
   });
   $("sore").addEventListener("click", () => { const d = today(); saveCheckin(d, { sore: !((checkin(d) || {}).sore) }); });
   $("sick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) saveCheckin(today(), { sick: b.dataset.v }); });

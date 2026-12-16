@@ -1,0 +1,154 @@
+---
+name: Training OS · Coach
+description: Dark glass training dashboard over a dark grey foil background, one violet accent.
+colors:
+  page: "#141416"
+  card: "rgba(28, 28, 32, .82)"
+  solid: "#1F1F23"
+  card-2: "rgba(255, 255, 255, .06)"
+  line: "rgba(255, 255, 255, .08)"
+  ink: "#F5F5F7"
+  ink-2: "#C4C4CC"
+  ink-3: "#A8A8B2"
+  on-light: "#17151F"
+  accent: "#7B61FF"
+  accent-fill: "#6A4FF0"
+  accent-fill-hover: "#5B40E0"
+  accent-text: "#A594FF"
+  accent-soft-text: "#C9BDFF"
+  accent-soft: "rgba(123, 97, 255, .2)"
+  ramp-1: "#2E2759"
+  ramp-2: "#463A9E"
+  ramp-3: "#6650E0"
+  ramp-4: "#8B78FF"
+  ramp-5: "#B4A6FF"
+  good: "#34C759"
+  warn: "#FF9F5A"
+  red: "#FF453A"
+  lime: "#D8FF4F"
+typography:
+  figure: { fontSize: "72px", fontWeight: 600, lineHeight: 1 }
+  figure-sm: { fontSize: "56px", fontWeight: 600, lineHeight: 1 }
+  display: { fontSize: "40px", fontWeight: 600, lineHeight: 1.06 }
+  headline: { fontSize: "32px", fontWeight: 700, lineHeight: 1.15 }
+  title: { fontSize: "24px", fontWeight: 600, lineHeight: 1.2 }
+  subtitle: { fontSize: "20px", fontWeight: 600, lineHeight: 1.2 }
+  body-lg: { fontSize: "16px", fontWeight: 600, lineHeight: 1.45 }
+  body: { fontSize: "14px", fontWeight: 400, lineHeight: 1.45 }
+  label: { fontSize: "12px", fontWeight: 500, lineHeight: 1.45 }
+rounded: { hairline: "2px", xs: "4px", sm: "8px", md: "12px", lg: "16px", xl: "20px", card: "28px", pill: "999px" }
+spacing: { 1: "4px", 2: "8px", 3: "12px", 4: "16px", 5: "20px", 6: "24px", 7: "28px", 8: "32px", 10: "40px", 14: "56px" }
+---
+
+# Design System: Training OS · Coach
+
+Source of the values: `style.css`, checked against the rendered app on 16 December 2026.
+
+## Overview
+
+A training dashboard Max opens in the morning and between sets. Dark grey foil behind dark glass cards, violet for
+what is interactive or measured, green only for done, orange only for attention. Numbers lead, labels stay quiet.
+
+## Colors
+
+| Token | Value | Role |
+|---|---|---|
+| `--page` | #141416 | Page behind the photo |
+| photo overlay | rgba(20,20,22,.55) | Darkens the foil so text placed directly on it stays readable |
+| `--card` | rgba(28,28,32,.82) | Glass cards |
+| `--solid` | #1F1F23 | Sheets, inputs, sidebar |
+| `--card-2` | white 6% | Tiles inside cards, quiet buttons |
+| `--line`, `--track` | white 8%, 10% | Dividers, bar tracks |
+| `--ink`, `--ink-2`, `--ink-3` | #F5F5F7, #C4C4CC, #A8A8B2 | Main text, supporting text, labels |
+| `--u` | #7B61FF | Chart lines, bars, rings, focus outline. Never text, never behind white text |
+| `--u-fill` | #6A4FF0 | Filled buttons and selected states with white text |
+| `--u2` | #A594FF | Violet text, links, icons |
+| `--us` + `--ut` | violet 20% + #C9BDFF | Soft selected state and its text |
+| `--r1` to `--r5` | #2E2759 to #B4A6FF | Intensity ramp, brighter means harder |
+| `--good` | #34C759 | Done |
+| `--warn` | #FF9F5A | Needs attention. Text on it is `--on-light` |
+| `--red`, `--lime` | #FF453A, #D8FF4F | Notification dot, brand dot |
+| `--on-light` | #17151F | Text on white, green or orange fills |
+
+The night routine is a separate indigo theme: #0F0D24 ground, #1C1940 surfaces, #ECEAF7 text, #A6A2C4 labels, #B9AFFF figures.
+
+## Typography
+
+System font (SF Pro on Apple devices). Display sizes use tight tracking (-0.02em to -0.045em). Nine sizes, no others:
+
+| Level | Size | Weight | Line height | Used for |
+|---|---|---|---|---|
+| Figure | 72 | 600 | 1 | One hero number |
+| Figure small | 56 | 600 | 1 | Hero number on phones |
+| Display | 40 | 600 | 1 to 1.06 | Key values, timers |
+| Headline | 32 | 700 | 1.15 | Routine titles, secondary values |
+| Title | 24 | 600 | 1.1 to 1.2 | Session title, sheets |
+| Subtitle | 20 | 600 | 1.2 | Section values |
+| Body large | 16 | 600 | 1.45 | Card titles, inputs |
+| Body | 14 | 400 to 600 | 1.45 | Text, buttons |
+| Label | 12 | 500 to 600 | 1.45 | Labels, chips, axes. Smallest size allowed |
+
+SVG artwork (skyline, rings) uses viewBox units and is outside this scale.
+
+## Layout
+
+4px base: 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 56. Twelve columns with 20px gaps, six below 1180px, two below 640px with
+16px gaps. Sidebar from 1024px (272px wide), tab bar below it. Page edges: 40px desktop, 16px phone.
+
+## Elevation & Depth
+
+- Card: 1px white 7% ring + `0 12px 32px -18px` black 60%
+- Card hover: 1px white 12% ring + `0 22px 44px -20px` black 70%
+- Knobs: `0 1px 4px` black 40%
+- Primary action: soft violet shadow
+- Behind sheets: black 60% scrim. No white shadows, no white scrims.
+
+## Shapes
+
+4 bars and swatches, 8 keys, 12 small controls, 16 tiles and inputs, 20 fold headers, 28 cards and sheets, pill for buttons and chips.
+
+## Components
+
+Button (primary, quiet, ghost, danger, white on the hero), icon button, segmented control, chip, badge, tag, card, today hero,
+analysis row, progress ring, stat tile, gauge, zone bar, fold header, week row with drag grip, ride row, table, field, date field,
+toggle, sheet, command palette, toast, tooltip, share card, timer card, rest timer pill, sidebar, tab bar, routine screen,
+breathing orb, food log, line chart, skyline, calendar heatmap.
+
+Touch targets are at least 44px for icon buttons on phones. Buttons scale to .97 when pressed. Focus: 2px `--u` outline, 2px offset.
+
+## Motion
+
+| Use | Duration | Curve |
+|---|---|---|
+| Press, hover | 160ms | `--ease` for movement, plain ease for color |
+| Section change | 150ms | opacity only |
+| Card entrance, once | 400ms | 8px rise, `--ease` |
+| Sheet | 400ms | `--ease-drawer` |
+| Command palette | none | opened by keyboard |
+
+`--ease` cubic-bezier(.23,1,.32,1), `--ease-move` cubic-bezier(.77,0,.175,1), `--ease-drawer` cubic-bezier(.32,.72,0,1).
+Hover only with a real pointer. Reduced motion keeps short fades and drops movement.
+
+## Do's and Don'ts
+
+- **Do** use `--u-fill` behind white text and `--u2` for violet text.
+- **Do** keep 4.5:1 contrast for all text.
+- **Don't** add sizes between the nine levels.
+- **Don't** use spacing outside the 4px base.
+- **Don't** place text on the photo without the overlay.
+
+## What the review changed
+
+| Before | After | Why |
+|---|---|---|
+| About 35 font sizes, including 11, 11.5, 12, 12.5, 13, 13.5, 14 and 14.5 | 9 sizes | Half-pixel steps do not read as levels; smallest is now 12 |
+| Gaps and padding of 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 18, 22, 26 | 4px base | Off the 4px base |
+| 15+ corner radii | 8 steps | One scale |
+| White on violet #7B61FF, 4.20:1 | White on #6A4FF0, 5.26:1 | Under 4.5:1 |
+| Violet text #7B61FF on cards, 3.1 to 4.1:1 | #A594FF | Under 4.5:1 |
+| Labels #93939C, 3.6:1 on the bright part of the photo | #A8A8B2, denser card, darker photo | Under 4.5:1 |
+| White on near-white (avatar, log filters), 1.09:1 | #17151F | Unreadable |
+| White on orange, 2.03:1 | #17151F | Under 4.5:1 |
+| High-contrast mode used dark text on dark cards, 1.3:1 | Light text | Made text harder to read |
+| White scrims and white shadows | Black | Left over from the light theme |
+| Heart-rate zone 7 nearly black on a dark track | Brighter means harder | Hardest zone was invisible |
