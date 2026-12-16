@@ -13,10 +13,9 @@
     grid: "rgba(255,255,255,.08)", red: "#FF453A"
   };
   /** 0–1 to a colour from red (0) over yellow to green (1), for every 0–100 score on the page */
-  function RG(p) { p = Math.max(0, Math.min(1, +p || 0)); return "hsl(" + Math.round(p * 125) + ", 78%, " + Math.round(56 - 8 * Math.sin(p * Math.PI)) + "%)"; }
+  function RG(p) { p = Math.max(0, Math.min(1, +p || 0)); return "hsl(" + Math.round(p * 125) + ", 78%, " + Math.round(64 - 16 * Math.sin(p * Math.PI)) + "%)"; }
   window.RG = RG;
-  let C = null, D = null, J = null, RANGE = +(localStorage.getItem("os.range") || 365);
-  if (![90, 180, 365].includes(RANGE)) RANGE = 365;
+  let C = null, D = null, J = null, RANGE = 90; // charts show three months; ⌘K still switches to 6 or 12
 
   // ------------------------------------------------------------ helpers
   function el(tag, attrs, ...kids) {
@@ -188,7 +187,7 @@
     const on = seg.querySelector("button.on"), k = seg.querySelector(".knob");
     if (!on || !k || !seg.offsetWidth) return;
     k.style.width = on.offsetWidth + "px";
-    k.style.transform = "translateX(" + (on.offsetLeft - 3) + "px)";
+    k.style.transform = "translateX(" + (on.offsetLeft - 4) + "px)";
   }
   function segc(seg, onPick) {
     seg.addEventListener("click", (e) => {
@@ -215,7 +214,7 @@
       let startW = null; for (let i = done.length - 1; i >= 0; i--) if (done[i].h >= bAvg * 0.5) { startW = done[i + 1] || null; break; }
       const m = startW ? MONL[+startW.mon.slice(5, 7) - 1] : MONL[+recent[0].mon.slice(5, 7) - 1];
       const pct = Math.round((rAvg / bAvg - 1) * 100);
-      cands.push({ key: "crash", score: 60 + (0.5 - ratio) * 80, target: "s-umfang",
+      cands.push({ key: "crash", score: 60 + (0.5 - ratio) * 80, target: "s-bike",
         head: frac === "fast nichts" ? ["Seit " + m + " fährst du", "fast nichts"] : ["Seit " + m + " nur noch", frac], sentence: `In den letzten sechs Wochen warst du im Schnitt ${hh(rAvg)} pro Woche auf dem Rad, in den zwölf Wochen davor ${hh(bAvg)}.`,
         nums: [[hh(rAvg), "Schnitt jetzt"], [hh(bAvg), "Schnitt davor"], [nf(pct) + " %", "Veränderung"]],
         how: [`Wochen von Montag bis Sonntag, nur Fahrten, Bewegungszeit.`, `Jetzt: Mittel der letzten 6 abgeschlossenen Wochen = ${nf(rAvg, 1)} h.`, `Davor: Mittel der 12 Wochen davor = ${nf(bAvg, 1)} h, Verhältnis ${nf(rAvg / bAvg, 2)}.`],
@@ -225,7 +224,7 @@
     if (d.acwr != null && d.acwr > 1.5 && d.acute >= 80) {
       cands.push({ key: "acwr", score: 55 + Math.min(30, (d.acwr - 1.5) * 20), target: "s-form",
         head: ["Die Belastung wächst schneller als", "die Basis"], sentence: `Die letzten 7 Tage brachten ${nf(d.acute)} Punkte, die vier Wochen davor im Schnitt ${nf(d.chronic)} pro Woche.`,
-        nums: [[nf(d.acute), "Punkte in 7 Tagen"], [nf(d.chronic), "Wochenschnitt davor"], [nf(d.acwr, 2), "akut zu chronisch"]],
+        nums: [[nf(d.acute), "Punkte in 7 Tagen"], [nf(d.chronic), "Wochenschnitt davor"], [nf(d.acwr, 2), "Last: 7 Tage zu sonst"]],
         how: ["Belastung je Einheit: Stunden × ((Puls − Ruhepuls) / (Schwellenpuls − Ruhepuls))² × 100.", `Akut: Summe der letzten 7 Tage = ${nf(d.acute)}.`, `Chronisch: 28 Tage davor / 4 = ${nf(d.chronic)}, Verhältnis ${nf(d.acwr, 2)}.`],
         chart: "acwr" });
     }
@@ -233,7 +232,7 @@
     const I = d.intensity;
     if (I.easyN >= 5 && I.easyHigh.length / I.easyN >= 0.4) {
       const sh = I.easyHigh.length / I.easyN;
-      cands.push({ key: "easy", score: 40 + sh * 40, target: "s-intens",
+      cands.push({ key: "easy", score: 40 + sh * 40, target: "s-insights",
         head: ["Deine lockeren Fahrten sind", "zu hart"], sentence: `${I.easyHigh.length} von ${I.easyN} lockeren Fahrten der letzten zwölf Wochen lagen im Schnitt in Zone 3 oder höher, ab ${d.bounds[1]} Puls.`,
         nums: [[I.easyHigh.length + " von " + I.easyN, "in Zone 3+"], [nf(I.easyMedHr) + " bpm", "Median-Puls locker"], [nf(d.bounds[1]) + " bpm", "Grenze Zone 3"]],
         how: ["Locker: Fahrt ab 20 min, Name klingt nicht nach Intervallen, Test oder Rennen.", `Zone 3 beginnt bei 90 % des Schwellenpulses ${d.lthr} = ${d.bounds[1]} Puls.`, "Gezählt wird der Durchschnittspuls der ganzen Fahrt."],
@@ -241,7 +240,7 @@
     }
     // 4. a jump week
     if (d.jump && K.diff(d.jump.mon, d.T) <= 21) {
-      cands.push({ key: "jump", score: 50, target: "s-umfang",
+      cands.push({ key: "jump", score: 50, target: "s-bike",
         head: ["Die Woche ab " + dS(d.jump.mon) + " war ein", "großer Sprung"], sentence: `Mit ${hh(d.jump.h)} lag sie ${d.jump.pct} % über dem Schnitt der vier Wochen davor (${hh(d.jump.avg)}).`,
         nums: [[hh(d.jump.h), "Sprungwoche"], [hh(d.jump.avg), "4-Wochen-Schnitt"], ["+" + d.jump.pct + " %", "Sprung"]],
         how: ["Sprung: Woche ab 3 h, mehr als 30 % über dem Schnitt der vier Wochen davor.", "Nur die jüngste Sprungwoche zählt.", "Gezählt werden Stunden auf dem Rad."], chart: "weeks", ref: d.jump.avg });
@@ -249,14 +248,14 @@
     // 5. real progress at the same heart rate
     const sp = d.speedHr.spd;
     if (sp && sp.late - sp.early >= 1) {
-      cands.push({ key: "prog", score: 45, target: "s-leistung",
+      cands.push({ key: "prog", score: 45, target: "s-bike",
         head: ["Bei gleichem Puls bist du", "spürbar schneller"], sentence: `Im Band ${d.speedHr.band.lo}–${d.speedHr.band.hi} Puls fährst du ${nf(sp.late, 1)} km/h statt ${nf(sp.early, 1)} km/h.`,
         nums: [[nf(sp.early, 1) + " km/h", "früher"], [nf(sp.late, 1) + " km/h", "jetzt"], [sg(+nf(sp.late, 1).replace(",", ".") - +nf(sp.early, 1).replace(",", "."), 1) + " km/h", "Veränderung"]],
         how: ["Nur gleichmäßige Fahrten draußen, 15 bis 120 km, ohne Intervalle.", "Das Pulsband mit den meisten Fahrten, 6 Schläge breit.", sp.how + "."], chart: "speed" });
     }
     if (!cands.length) cands.push({ key: "clean", score: 1, target: "s-form",
       head: ["Dein Training ist", "sauber verteilt"], sentence: "Kein Einbruch, kein Sprung, die lockeren Fahrten bleiben locker und die Belastung wächst im normalen Rahmen.",
-      nums: [[nf(d.acwr, 2), "akut zu chronisch"], [d.hits6 + " von 6", "Wochen mit 3 Fahrten"], [nf(d.intensity.easyPct) + " %", "locker"]],
+      nums: [[nf(d.acwr, 2), "Last: 7 Tage zu sonst"], [d.hits6 + " von 6", "Wochen mit 3 Fahrten"], [nf(d.intensity.easyPct) + " %", "locker"]],
       how: ["Geprüft: Einbruch, Sprung, zu hartes Lockeres, Belastung, Fortschritt.", "Keine Regel hat angeschlagen.", "Grundlage: die letzten zwölf Wochen."], chart: "form" });
     cands.sort((a, b) => b.score - a.score);
     out.befund = cands[0];
@@ -265,14 +264,14 @@
     // six insights, one from each corner
     const ins = [];
     const b20 = d.best(1200, d.curves.c84) || d.best(1200);
-    if (b20) ins.push({ c: "Fortschritt", ic: "bolt", t: "20 Minuten mit " + b20.w + " W", s: `${b20.day ? "Am " + dS(b20.day) + " " : ""}hast du 20 Minuten im Schnitt ${b20.w} W gehalten, das sind ${nf(b20.wkg, 2)} W/kg.`, v: nf(b20.wkg, 2), vu: "W/kg", ev: "beste 20 min der letzten " + (d.curves.c84 ? "12 Wochen" : "12 Monate"), proof: b20.day && K.diff(b20.day, d.T) <= 90 && d.powerRides84 >= 2, go: "s-leistung" });
+    if (b20) ins.push({ c: "Fortschritt", ic: "bolt", t: "20 Minuten mit " + b20.w + " W", s: `${b20.day ? "Am " + dS(b20.day) + " " : ""}hast du 20 Minuten im Schnitt ${b20.w} W gehalten, das sind ${nf(b20.wkg, 2)} W/kg.`, v: nf(b20.wkg, 2), vu: "W/kg", ev: "beste 20 min der letzten " + (d.curves.c84 ? "12 Wochen" : "12 Monate"), proof: b20.day && K.diff(b20.day, d.T) <= 90 && d.powerRides84 >= 2, go: "s-bike" });
     if (d.acwr != null) { const w = acwrWord(d.acwr); ins.push({ c: "Risiko", ic: "gauge", t: "Belastung " + w, s: `Die letzten 7 Tage brachten ${nf(d.acute)} Punkte gegen ${nf(d.chronic)} im Wochenschnitt davor.`, v: nf(d.acwr, 2), vu: "", ev: "akut zu chronisch · Rampe " + sg(d.ramp, 1), proof: d.chronic >= 30, risk: d.acwr > 1.3, go: "s-form" }); }
-    if (d.testInfo && d.test) ins.push({ c: "Test", ic: "flag", t: "Ramp-Test in " + d.test.inDays + (d.test.inDays === 1 ? " Tag" : " Tagen"), s: `Die Chance auf ${d.testInfo.target} W liegt bei ${d.testInfo.chance} %, geschätzt aus deiner besten Minute (${d.testInfo.way.basis.w} W).`, v: nf(d.testInfo.chance), vu: "%", ev: dL(d.test.d) + " · ± " + d.testInfo.way.sd + " W", proof: d.powerRides84 >= 3, go: "s-leistung" });
-    ins.push({ c: "Konstanz", ic: "repeat", t: d.hits6 + " von 6 Wochen mit 3 Fahrten", s: `Aktuelle Serie ${d.streak} ${d.streak === 1 ? "Woche" : "Wochen"}, die längste in zwölf Monaten waren ${d.longest}.`, v: d.hits6 + "/6", vu: "", ev: d.activeDays + " aktive Tage in 12 Monaten", proof: true, go: "s-umfang" });
+    if (d.testInfo && d.test) ins.push({ c: "Test", ic: "flag", t: "Ramp-Test in " + d.test.inDays + (d.test.inDays === 1 ? " Tag" : " Tagen"), s: `Die Chance auf ${d.testInfo.target} W liegt bei ${d.testInfo.chance} %, geschätzt aus deiner besten Minute (${d.testInfo.way.basis.w} W).`, v: nf(d.testInfo.chance), vu: "%", ev: dL(d.test.d) + " · ± " + d.testInfo.way.sd + " W", proof: d.powerRides84 >= 3, go: "s-bike" });
+    ins.push({ c: "Konstanz", ic: "repeat", t: d.hits6 + " von 6 Wochen mit 3 Fahrten", s: `Aktuelle Serie ${d.streak} ${d.streak === 1 ? "Woche" : "Wochen"}, die längste in zwölf Monaten waren ${d.longest}.`, v: d.hits6 + "/6", vu: "", ev: d.activeDays + " aktive Tage in 12 Monaten", proof: true, go: "s-bike" });
     const hb = d.habits;
-    if (hb.top) ins.push({ c: "Gewohnheit", ic: "clock", t: "Meist " + WDL[hb.top.wd] + "s um " + hb.top.h + " Uhr", s: `${hb.top.n} deiner ${hb.n} Fahrten im gewählten Zeitraum starteten zu dieser Stunde, ${nf(hb.before9)} % vor 9 Uhr.`, v: pad(hb.top.h) + ":00", vu: "", ev: hb.n + " Fahrten · " + rangeLabel(), proof: hb.n >= 10, go: "s-intens" });
+    if (hb.top) ins.push({ c: "Gewohnheit", ic: "clock", t: "Meist " + WDL[hb.top.wd] + "s um " + hb.top.h + " Uhr", s: `${hb.top.n} deiner ${hb.n} Fahrten im gewählten Zeitraum starteten zu dieser Stunde, ${nf(hb.before9)} % vor 9 Uhr.`, v: pad(hb.top.h) + ":00", vu: "", ev: hb.n + " Fahrten · " + rangeLabel(), proof: hb.n >= 10, go: "s-insights" });
     const bk = bikeTotals();
-    if (bk) ins.push({ c: "Material", ic: "bike", t: nf(bk.km) + " km auf dem Rad", s: `${nf(bk.rides)} Fahrten und ${nf(bk.h)} Stunden laut Strava, davon ${nf(d.year.outdoorKm)} km draußen in zwölf Monaten.`, v: nf(bk.km), vu: "km", ev: bk.src, proof: true, go: "s-material" });
+    if (bk) ins.push({ c: "Material", ic: "bike", t: nf(bk.km) + " km auf dem Rad", s: `${nf(bk.rides)} Fahrten und ${nf(bk.h)} Stunden laut Strava, davon ${nf(d.year.outdoorKm)} km draußen in zwölf Monaten.`, v: nf(bk.km), vu: "km", ev: bk.src, proof: true, go: "s-bike" });
     out.ins = ins.slice(0, 6);
 
     // greeting
@@ -312,7 +311,7 @@
       const why = (r.a.reasons || []).slice(0, 2).join(" ");
       return { d: d.T, old: r.plan.title, neu: r.s.title, head: "Ich habe heute leichter gemacht",
         why: `Ich tausche die Einheit, weil deine Morgenwerte nicht passen: ${why || "Erholungssignal"}.`, keep: "Der Rest der Woche bleibt, wie er ist.",
-        nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "akut zu chronisch"], [String((r.a.reasons || []).length), "Signale"]] };
+        nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "Last: 7 Tage zu sonst"], [String((r.a.reasons || []).length), "Signale"]] };
     }
     // b) a hard non-key ride the day before a key session
     for (let i = 0; i < rows.length - 1; i++) {
@@ -321,7 +320,7 @@
       if (a.s.hard && !key(a.s) && !/opener/i.test(a.s.title || "") && key(b.s)) {
         return { d: a.d, old: a.s.title, neu: "Locker 60 min Zone 2 (" + zoneW(56, 75) + ")", head: "Ich nehme den Druck vor " + WDL[K.wdOf(b.d)] + " raus",
           why: `Ich mache ${WDL[K.wdOf(a.d)]} leicht, damit die Schlüsseleinheit am ${WDL[K.wdOf(b.d)]} gelingt. Deine Form steht bei ${sg(d.now.form)}, die Belastung bei ${nf(d.acwr, 2)} gegen die Basis, und ${a.s.mins || 60} harte Minuten direkt davor kosten mehr, als sie bringen.`,
-          keep: "Die Schlüsseleinheit selbst bleibt unverändert.", nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "akut zu chronisch"], [String(a.s.mins || 60) + " min", "harte Minuten"]] };
+          keep: "Die Schlüsseleinheit selbst bleibt unverändert.", nums: [[sg(d.now.form), "Form"], [nf(d.acwr, 2), "Last: 7 Tage zu sonst"], [String(a.s.mins || 60) + " min", "harte Minuten"]] };
       }
     }
     // c) easy rides too hard: put a heart-rate cap on the next easy ride
@@ -489,7 +488,7 @@
   function renderBefund() {
     const box = clear($("befund")), b = J.befund;
     const L = el("div", { class: "bf-l" });
-    L.append(el("div", { class: "bf-top" }, orb(), chip("The Reveal", "acc"), el("span", { class: "bf-from", text: "aus " + D.y.length + " Einheiten · " + MODEL })));
+    L.append(el("div", { class: "bf-top" }, orb(), chip("Auffälligstes Ergebnis", "acc"), el("span", { class: "bf-from", text: "aus " + D.y.length + " Einheiten · " + MODEL })));
     const h = el("h3", { class: "bf-h" }, b.head[0] + " ", el("span", { class: "acc-t", text: b.head[1] }));
     L.append(h, el("p", { class: "bf-s", text: b.sentence }));
     L.append(el("div", { class: "bf-nums" }, ...b.nums.map((n) => el("div", null, big(n[0], "bf-n"), el("span", { text: n[1] })))));
@@ -522,7 +521,7 @@
     }
     if (b.chart === "acwr") {
       const ser = []; for (let i = 59; i >= 0; i--) { const d = K.add(D.T, -i); let a = 0, c = 0; for (let k = 0; k < 7; k++) a += loadOn(K.add(d, -k)); for (let k = 7; k < 35; k++) c += loadOn(K.add(d, -k)); ser.push({ d, v: c > 0 ? a / (c / 4) : null }); }
-      lineInto(s, w, h, m, ser, { ref: 1.5, refLabel: "1,5 · deutlich erhöht", fmt: (v) => nf(v, 2), name: "akut zu chronisch" });
+      lineInto(s, w, h, m, ser, { ref: 1.5, refLabel: "1,5 · deutlich erhöht", fmt: (v) => nf(v, 2), name: "Last: 7 Tage zu sonst" });
       host.append(s, srTable("Akut zu chronisch", ["Datum", "Wert"], ser.map((p) => [p.d, p.v == null ? "–" : nf(p.v, 2)]))); return;
     }
     if (b.chart === "speed") { drawSpeed(host, true); return; }
@@ -589,17 +588,6 @@
     return sv("defs", null, sv("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 }, sv("stop", { offset: 0, "stop-color": COL.u, "stop-opacity": 0.16 }), sv("stop", { offset: 1, "stop-color": COL.u, "stop-opacity": 0 })));
   }
 
-  function renderInsights() {
-    const box = clear($("ins-grid"));
-    for (const x of J.ins) {
-      const card = el("button", { type: "button", class: "card ins-card" + (x.risk ? " risk" : "") });
-      card.append(el("div", { class: "ic-top" }, el("span", { class: "ic-sq" }, icon(x.ic)), chip(x.proof ? "belegt" : "Hinweis", x.proof ? "acc" : ""), big(x.v, "ic-v", x.vu ? " " + x.vu : "")));
-      card.append(el("h4", { text: x.t }), el("p", { text: x.s }));
-      card.append(el("div", { class: "ic-ev" }, el("span", { text: x.c + " · " + x.ev }), icon("arrow")));
-      card.addEventListener("click", () => jump(x.go));
-      box.append(card);
-    }
-  }
   function jump(id) {
     if (C && C.reveal) { C.reveal(id); return; }
     const sec = $(id); if (!sec) return;
@@ -619,7 +607,7 @@
     requestAnimationFrame(() => {
       clear(host);
       const ser = D.series.filter((p) => p.d > K.add(D.T, -RANGE));
-      const w = W(host, 300), h1 = 220, h2 = 90, gap = 18, H = h1 + gap + h2 + 22, m = { l: 34, r: 64, t: 14, b: 0 };
+      const w = W(host, 300), roomy = window.innerWidth > 1180, h1 = roomy ? 360 : 220, h2 = roomy ? 120 : 90, gap = 18, H = h1 + gap + h2 + 22, m = { l: 34, r: 84, t: 14, b: 0 };
       const s = sv("svg", { viewBox: `0 0 ${w} ${H}`, class: "osvg", role: "img", "aria-label": "Fitness, Ermüdung und Form" });
       const xs = (i) => m.l + (w - m.l - m.r) * i / Math.max(1, ser.length - 1);
       const hi = Math.max(10, ...ser.map((p) => Math.max(p.ctl, p.atl))) * 1.1;
@@ -652,127 +640,27 @@
       settle(box);
     });
   }
-  function renderAcwr() {
-    const box = clear($("acwrcard")), v = D.acwr;
-    box.append(cardHead("Belastung", "akut zu chronisch"));
-    const w = 260, h = 150, cx = 130, cy = 132, R = 104, a0 = Math.PI, a1 = 2 * Math.PI;
-    const ang = (x) => a0 + (Math.max(0.4, Math.min(2, x)) - 0.4) / 1.6 * (a1 - a0);
-    const pt = (x, r) => [cx + Math.cos(ang(x)) * r, cy + Math.sin(ang(x)) * r];
-    const arc = (x1, x2, r) => { const [sx, sy] = pt(x1, r), [ex, ey] = pt(x2, r); return `M${sx},${sy}A${r},${r} 0 0 1 ${ex},${ey}`; };
-    const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg gauge2", role: "img", "aria-label": "Akut zu chronisch " + nf(v, 2) });
-    for (const [x1, x2, c] of [[0.4, 0.8, COL.empty], [0.8, 1.3, COL.ramp[0]], [1.3, 1.5, "#FFE2CC"], [1.5, 2.0, "#FFC9A6"]]) s.append(sv("path", { d: arc(x1 + 0.01, x2 - 0.01, R), stroke: c, "stroke-width": 14, fill: "none" }));
-    if (v != null) {
-      s.append(sv("path", { d: arc(0.4, Math.min(2, v), R - 20), stroke: COL.u, "stroke-width": 3, fill: "none", "stroke-linecap": "round", class: "draw", pathLength: 1 }));
-      const [dx, dy] = pt(v, R); s.append(sv("circle", { cx: dx, cy: dy, r: 7, fill: COL.u, stroke: "#fff", "stroke-width": 2.5 }));
-    }
-    for (const [x, t] of [[0.4, "0,4"], [2.0, "2,0"]]) { const [tx, ty] = pt(x, R + 2); s.append(sv("text", { x: tx, y: ty + 16, class: "tick", "text-anchor": "middle", text: t })); }
-    const g = el("div", { class: "gwrap" }, s);
-    const mid = el("div", { class: "g-mid" }); const n = el("div", { class: "g-v" }); countUp(n, v || 0, (x) => nf(x, 2)); mid.append(n, el("span", { text: v == null ? "noch zu wenig Daten" : acwrWord(v) }));
-    g.append(mid); box.append(g);
-    box.append(el("div", { class: "mini3" },
-      el("div", null, el("span", { text: "Rampe" }), el("b", { text: sg(D.ramp, 1) }), el("small", { text: "Fitness in 7 Tagen" })),
-      el("div", null, el("span", { text: "Monotonie" }), el("b", { text: D.monotony == null ? "–" : nf(D.monotony, 1) }), el("small", { text: "Mittel / Streuung" })),
-      el("div", null, el("span", { text: "Punkte 7 Tage" }), el("b", { text: nf(D.acute) }), el("small", { text: "Wochenschnitt " + nf(D.chronic) }))));
-    box.append(el("p", { class: "star", text: "* Akut zu chronisch ist in der Forschung umstritten. Ein Hinweis, kein Urteil." }));
-  }
 
   // ------------------------------------------------------------ 4 performance
-  let rdWay = "ramp", rdTarget = null;
+  let rdTarget = null;
+  /** the next test: your chance, one slider, one sentence */
   function renderRaceDay() {
-    const box = clear($("raceday"));
-    const ways = D.ways, first = ways.ramp || ways.t20 || ways.model;
-    if (!first) { box.append(cardHead("Testtag", null), el("p", { class: "muted", text: "Noch keine Fahrten mit Leistungsmesser. Sobald Zwift-Fahrten mit Watt da sind, rechnet die Karte deine Chance aus." })); return; }
-    if (!ways[rdWay]) rdWay = first.key;
-    const head = el("div", { class: "rd-head" }, el("span", { class: "rd-sq" }, icon("flag")), chip("Race Day", "acc"),
-      el("span", { class: "rd-name", text: D.test ? "Ramp-Test · " + dL(D.test.d) + " · Zwift, drinnen" : "Dein nächster FTP-Test" }),
-      D.test ? chip("in " + D.test.inDays + (D.test.inDays === 1 ? " Tag" : " Tagen"), "") : null);
-    box.append(head);
-    const g = el("div", { class: "rd-grid" }); box.append(g);
-    const L = el("div", { class: "rd-l" }), M = el("div", { class: "rd-m" }), R = el("div", { class: "rd-r" });
-    g.append(L, M, R);
-    const w = ways[rdWay];
+    const box = clear($("raceday")), w = D.ways.ramp || D.ways.t20 || D.ways.model;
+    box.append(cardHead("Nächster Test", D.test ? "Ramp-Test am " + dL(D.test.d) + (D.test.inDays === 0 ? ", heute" : D.test.inDays === 1 ? ", morgen" : ", in " + D.test.inDays + " Tagen") : "Noch kein Test geplant"));
+    if (!w) { box.append(el("p", { class: "muted", text: "Noch keine Fahrten mit Leistungsmesser. Sobald Zwift-Fahrten mit Watt da sind, steht hier deine Chance." })); return; }
     if (rdTarget == null) rdTarget = D.testInfo ? D.testInfo.target : w.pred;
-    const chanceNode = el("div", { class: "rd-ch" }), chanceLbl = el("p", { class: "rd-cl" });
-    L.append(chanceNode, chanceLbl);
-    const panel = el("div", { class: "rd-panel" });
-    const seg = el("div", { class: "segc", role: "radiogroup", "aria-label": "Testart" }, el("i", { class: "knob" }),
-      ...["ramp", "t20", "model"].filter((k) => ways[k]).map((k) => el("button", { type: "button", "data-v": k, class: k === rdWay ? "on" : null, text: ways[k].label })));
-    segc(seg, (v) => { rdWay = v; rdTarget = D.testInfo ? D.testInfo.target : ways[v].pred; renderRaceDay(); });
-    const tv = el("b", { class: "rd-tv" });
+    const ch = el("div", { class: "rd-ch" }), lbl = el("p", { class: "rd-cl" }), tv = el("b", { class: "rd-tv" });
     const lo = Math.round(w.pred * 0.9), hi = Math.round(w.pred * 1.1);
     const slider = el("input", { type: "range", min: Math.min(lo, rdTarget), max: Math.max(hi, rdTarget), step: 1, value: rdTarget, "aria-label": "Ziel in Watt" });
-    const need1 = el("b"), need2 = el("b");
-    panel.append(seg, el("div", { class: "rd-trow" }, el("span", { text: "Ziel" }), tv), slider,
-      el("div", { class: "rd-fields" }, el("div", null, el("span", { text: w.needLabel }), need1), el("div", null, el("span", { text: "Ziel in W/kg" }), need2)));
-    L.append(panel);
-    const curve = el("div", { class: "rd-curve" }); M.append(curve);
-    // how the number comes about
-    const rowsBox = el("div", { class: "rd-rows" });
-    const row = (ic, k, sub, v) => el("div", { class: "rd-row" }, el("span", { class: "rd-ic" }, icon(ic)), el("div", null, el("b", { text: k }), el("small", { text: sub })), el("span", { class: "rd-rv", text: v }));
-    rowsBox.append(
-      row("bolt", "Fitness", w.basis ? `${w.basisLabel} ${w.basis.w} W${w.basis.day ? " · " + dS(w.basis.day) : ""} · × ${nf(w.factor, 2)}` : w.basisLabel, w.pred + " W"),
-      row("thermo", "Wetter", rdWay === "ramp" && D.test ? "Zwift, drinnen mit Ventilator" : "–", rdWay === "ramp" && D.test ? "nichts" : "–"),
-      row("mountain", "Strecke", rdWay === "ramp" && D.test ? "Rampe auf der Rolle, flach" : "–", rdWay === "ramp" && D.test ? "nichts" : "–"),
-      row("dice", "Unsicherheit", w.why, "± " + w.sd + " W"));
-    R.append(el("h4", { class: "rd-rh", text: "So entsteht die Zahl" }), rowsBox, el("div", { class: "rd-day" }, el("span", { text: "Am Testtag" }), big(w.pred + " W", "rd-dv")));
-    box.append(el("p", { class: "star", text: "* Chance = Anteil einer Normalverteilung um die Schätzung mit der Streuung oben, der über dem Ziel liegt. Drinnen gibt es kein Rennwetter, deshalb holt die Seite keine Wetterdaten." }));
-    function update() {
-      const t = +slider.value; rdTarget = t;
-      const ch = D.chanceFor(w, t);
-      clear(chanceNode).append(...bigParts(String(ch)), el("small", { text: "%" }));
-      clear(chanceLbl).append("Chance auf ", el("b", { text: t + " W" }), " · " + chanceWord(ch));
-      tv.textContent = t + " W"; need1.textContent = w.need(t) + " W"; need2.textContent = nf(t / D.weight, 2);
-      bell(curve, w, t);
-    }
-    slider.addEventListener("input", update);
-    requestAnimationFrame(() => { placeKnob(seg); update(); });
+    box.append(ch, lbl, el("div", { class: "rd-trow" }, el("span", { text: "Dein Ziel" }), tv), slider,
+      el("p", { class: "muted small rd-note", text: `Geschätzt schaffst du ${w.pred} W. Zieh am Regler, um ein anderes Ziel zu prüfen.` }));
+    const update = () => {
+      const t = +slider.value; rdTarget = t; const p = D.chanceFor(w, t);
+      clear(ch).append(...bigParts(String(p)), el("small", { text: "%" }));
+      clear(lbl).append("Chance auf ", el("b", { text: t + " W" }), ", " + chanceWord(p)); tv.textContent = t + " W";
+    };
+    slider.addEventListener("input", update); update();
   }
-  function bell(host, w, target) {
-    clear(host);
-    const wd = W(host, 260), h = 230, m = { l: 12, r: 12, t: 34, b: 40 };
-    const lo = w.pred - 3.2 * w.sd, hi = w.pred + 3.2 * w.sd;
-    const xs = (x) => m.l + (wd - m.l - m.r) * (x - lo) / (hi - lo);
-    const pdf = (x) => Math.exp(-0.5 * Math.pow((x - w.pred) / w.sd, 2));
-    const ys = (p) => m.t + (h - m.t - m.b) * (1 - p);
-    const s = sv("svg", { viewBox: `0 0 ${wd} ${h}`, class: "osvg", role: "img", "aria-label": "Mögliche Testergebnisse" });
-    const pts = []; for (let i = 0; i <= 120; i++) { const x = lo + (hi - lo) * i / 120; pts.push([x, pdf(x)]); }
-    const toD = (arr) => arr.map((p, i) => (i ? "L" : "M") + xs(p[0]).toFixed(1) + "," + ys(p[1]).toFixed(1)).join("");
-    s.append(sv("path", { d: toD(pts) + `L${xs(hi)},${ys(0)}L${xs(lo)},${ys(0)}Z`, fill: COL.empty, stroke: COL.neu, "stroke-width": 1.5 }));
-    const t = Math.max(lo, Math.min(hi, target));
-    const right = pts.filter((p) => p[0] >= t); right.unshift([t, pdf(t)]);
-    s.append(sv("defs", null, sv("linearGradient", { id: "bellg", x1: 0, y1: 0, x2: 0, y2: 1 }, sv("stop", { offset: 0, "stop-color": COL.u2, "stop-opacity": 0.85 }), sv("stop", { offset: 1, "stop-color": COL.u, "stop-opacity": 0.35 }))));
-    s.append(sv("path", { d: toD(right) + `L${xs(hi)},${ys(0)}L${xs(t)},${ys(0)}Z`, fill: "url(#bellg)" }));
-    s.append(sv("path", { d: toD(right), fill: "none", stroke: COL.u, "stroke-width": 2 }));
-    s.append(sv("line", { x1: xs(t), x2: xs(t), y1: m.t - 8, y2: ys(0), stroke: COL.u, "stroke-width": 2 }));
-    s.append(sv("circle", { cx: xs(t), cy: ys(pdf(t)), r: 5, fill: COL.u, stroke: "#fff", "stroke-width": 2 }));
-    s.append(sv("text", { x: xs(t), y: m.t - 14, class: "lbl acc", "text-anchor": "middle", text: "Ziel " + target + " W" }));
-    s.append(sv("line", { x1: xs(w.pred), x2: xs(w.pred), y1: ys(1), y2: ys(0), stroke: COL.ink, "stroke-width": 1.2, "stroke-dasharray": "4 4" }));
-    s.append(sv("text", { x: xs(w.pred), y: h - 16, class: "lbl", "text-anchor": "middle", text: w.pred + " W" }));
-    s.append(sv("text", { x: xs(w.pred), y: h - 3, class: "tick", "text-anchor": "middle", text: "am Testtag" }));
-    const step = niceStep((hi - lo) / 5);
-    for (let x = Math.ceil(lo / step) * step; x <= hi; x += step) if (Math.abs(xs(x) - xs(w.pred)) > 26) s.append(sv("text", { x: xs(x), y: h - 16, class: "tick", "text-anchor": "middle", text: nf(x) }));
-    s.append(sv("text", { x: m.l, y: h - 3, class: "tick", text: "schwächer" }), sv("text", { x: wd - m.r, y: h - 3, class: "tick", "text-anchor": "end", text: "stärker" }));
-    s.append(sv("line", { x1: m.l, x2: wd - m.r, y1: ys(0), y2: ys(0), class: "gl strong" }));
-    hover(s, (e) => { const r = s.getBoundingClientRect(); const x = lo + ((e.clientX - r.left) / r.width * wd - m.l) / (wd - m.l - m.r) * (hi - lo); const W0 = Math.round(x); return [W0 + " W oder mehr", [{ v: D.chanceFor(w, W0) + " %", n: "Chance", c: COL.u }]]; });
-    host.append(s);
-  }
-  function renderPred() {
-    const box = clear($("predcard")), mdl = D.model;
-    box.append(cardHead("Leistungsprognosen", mdl ? `Modell aus deiner Leistungskurve · CP ${mdl.cp} W · ${nf(D.weight, 1)} kg` : "Noch kein Leistungsmodell"));
-    const rows = [[60, "1 min", "Ramp-Test nutzt 75 % davon"], [300, "5 min", "VO2max-Bereich"], [1200, "20 min", "klassischer FTP-Test"], [3600, "60 min", "FTP"]];
-    const list = el("div", { class: "pred-list" });
-    for (const [secs, lbl, sub] of rows) {
-      const b = D.best(secs), p = D.predictP(secs);
-      const isTest = secs === 60;
-      list.append(el("div", { class: "pred-row" + (isTest ? " hl" : "") },
-        el("div", null, el("b", { text: lbl }), el("small", { text: (b ? "Bestwert " + b.w + " W" + (b.day ? " · " + dS(b.day) : "") : "kein Bestwert") + " · " + sub })),
-        el("div", { class: "pred-v" }, big(p ? nf(p) : (b ? nf(b.w) : "–"), "", " W"), el("small", { text: p ? nf(p / D.weight, 2) + " W/kg" : "" }))));
-    }
-    box.append(list);
-    box.append(el("button", { type: "button", class: "textbtn", on: { click: () => jump("s-leistung") } }, "Ziel durchspielen", icon("arrow")));
-    box.append(el("p", { class: "star", text: "* Prognose = kritische Leistung + W′ / Dauer (Morton-Modell aus intervals.icu). Bestwerte aus zwölf Monaten." }));
-  }
-  function renderSpeed() { const box = clear($("spdcard")); drawSpeed(box, false); }
   function drawSpeed(box, inBefund) {
     const sp = D.speedHr;
     if (!inBefund) box.append(cardHead("Tempo bei gleichem Puls", sp.band && sp.n ? `${rangeLabel()} · Band ${sp.band.lo}–${sp.band.hi} Puls · ${sp.n} Fahrten draußen` : "gleichmäßige Fahrten draußen"));
@@ -811,7 +699,7 @@
     box.append(cardHead("Wochenumfang", `${rangeLabel()} · Wochenziel ${hh(D.target.h)} (${D.target.src === "Plan" ? "aus dem Plan" : "abgeleitet aus vier Wochen"})`));
     const host = el("div", { class: "chart2" }); box.append(host);
     requestAnimationFrame(() => {
-      const w = W(host, 300), h = 220, m = { l: 34, r: 12, t: 24, b: 22 };
+      const w = W(host, 300), h = window.innerWidth > 1180 ? 400 : 220, m = { l: 34, r: 12, t: 24, b: 22 };
       const max = Math.max(D.target.h, ...wk.map((x) => Math.max(x.h, x.avg4 || 0))) * 1.15 || 1;
       const ys = (v) => m.t + (h - m.t - m.b) * (1 - v / max);
       const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg", role: "img", "aria-label": "Stunden je Woche" });
@@ -835,107 +723,8 @@
       settle(box);
     });
   }
-  function renderRings() {
-    const box = clear($("ringcard"));
-    box.append(cardHead("Ringe", "Woche, Konstanz, Plan"));
-    const cur = D.weeks[D.weeks.length - 1];
-    const pWeek = D.target.h ? Math.min(1.5, cur.h / D.target.h) : 0;
-    const pCons = D.hits6 / 6;
-    let due = 0, met = 0;
-    for (const r of D.week) { if (r.d > D.T || !r.s || r.s.kind === "rest" || r.s.kind === "free") continue; due++; if (r.did.length) met++; }
-    const pPlan = due ? met / due : 0;
-    const rings = [[pWeek, RG(pWeek), 1], [pCons, RG(pCons), 2], [pPlan, RG(pPlan), 3]];
-    const s = sv("svg", { viewBox: "0 0 200 200", class: "rings3", role: "img", "aria-label": "Ringe" });
-    rings.forEach(([p, c, k], i) => {
-      const r = 86 - i * 22, C2 = 2 * Math.PI * r;
-      s.append(sv("circle", { cx: 100, cy: 100, r, fill: "none", stroke: COL.us, "stroke-width": 16 }));
-      const arc = sv("circle", { cx: 100, cy: 100, r, fill: "none", stroke: c, "stroke-width": 16, "stroke-linecap": "round", transform: "rotate(-90 100 100)", "stroke-dasharray": C2, "stroke-dashoffset": C2 * (1 - Math.min(1, p)), class: "ringarc" });
-      arc.style.setProperty("--c", C2); arc.style.animationDelay = (i * 250) + "ms";
-      s.append(arc);
-    });
-    box.append(el("div", { class: "rings-wrap" }, s));
-    const col = (c, p, n, t) => { const d = el("div", { class: "rk" }, el("i"), big(nf(p * 100) + " %", "rk-v"), el("b", { text: n }), el("small", { text: t })); d.firstChild.style.background = c; return d; };
-    box.append(el("div", { class: "rk3" }, col(RG(pWeek), pWeek, "Woche", hh(cur.h, 1) + " von " + hh(D.target.h, 1)), col(RG(pCons), pCons, "Konstanz", D.hits6 + " von 6 Wochen mit 3 Fahrten"), col(RG(pPlan), pPlan, "Plan", due ? met + " von " + due + " Einheiten bis heute" : "noch nichts fällig")));
-    box.append(el("div", { class: "mini3" },
-      el("div", null, el("span", { text: "Aktuelle Serie" }), el("b", { text: D.streak + " W." }), el("small", { text: "Wochen mit 3 Fahrten" })),
-      el("div", null, el("span", { text: "Längste Serie" }), el("b", { text: D.longest + " W." }), el("small", { text: "in 12 Monaten" })),
-      el("div", null, el("span", { text: "Aktive Tage" }), el("b", { text: String(D.activeDays) }), el("small", { text: "in 12 Monaten" }))));
-  }
-  function renderCalendar() {
-    const box = clear($("calcard"));
-    box.append(cardHead("Dein Jahr, Tag für Tag", "Rad-Kilometer je Tag · Gym und andere Tage in Grau"));
-    const wrap = el("div", { class: "cal-wrap" }); box.append(wrap);
-    const scroller = el("div", { class: "cal-scroll" }); wrap.append(scroller);
-    const days = D.daysY, first = K.mondayOf(days[0].d), nW = Math.floor(K.diff(first, D.T) / 7) + 1;
-    const cs = 15, gp = 3, lw = 22, w = lw + nW * (cs + gp), h = 18 + 7 * (cs + gp);
-    const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, width: w, height: h, class: "cal", role: "img", "aria-label": "Kalender" });
-    const lvl = (km) => km <= 0 ? null : km < 20 ? 0 : km < 40 ? 1 : km < 60 ? 2 : km < 90 ? 3 : 4;
-    ["Mo", "", "Mi", "", "Fr", "", "So"].forEach((t, i) => t && s.append(sv("text", { x: 0, y: 18 + i * (cs + gp) + 11, class: "tick", text: t })));
-    let lastM = "";
-    for (const x of days) {
-      const u = Math.floor(K.diff(first, x.d) / 7), v = K.wdOf(x.d), L = lvl(x.km);
-      const fill = L != null ? COL.ramp[L] : x.active ? "#4A4A55" : COL.empty;
-      const r = sv("rect", { x: lw + u * (cs + gp), y: 18 + v * (cs + gp), width: cs, height: cs, rx: 4, fill, "data-d": x.d });
-      if (x.d === D.T) { r.setAttribute("stroke", COL.ink); r.setAttribute("stroke-width", 1.5); }
-      s.append(r);
-      if (x.d.slice(5, 7) !== lastM && v === 0) { lastM = x.d.slice(5, 7); s.append(sv("text", { x: lw + u * (cs + gp), y: 11, class: "tick", text: MON[+lastM - 1] })); }
-    }
-    hover(s, (e) => { const d = e.target.getAttribute && e.target.getAttribute("data-d"); const x = d && days.find((y) => y.d === d); return x ? [dL(x.d), x.ride ? [{ v: nf(x.km, 1) + " km", n: "Rad", c: COL.u }] : [{ v: x.active ? x.names.join(", ") : "Ruhetag" }]] : null; });
-    scroller.append(s);
-    const side = el("div", { class: "cal-side" },
-      el("div", null, el("span", { text: "Aktive Tage" }), big(String(D.activeDays)), el("small", { text: D.rideDays + " davon auf dem Rad" })),
-      el("div", null, el("span", { text: "Längste Serie" }), big(D.dayStreak + " Tage"), el("small", { text: D.dayStreakEnd ? "bis " + dS(D.dayStreakEnd) : "" })),
-      el("div", null, el("span", { text: "Bester Monat" }), big(D.bestMonth ? MON[+D.bestMonth.m.slice(5, 7) - 1] : "–"), el("small", { text: D.bestMonth ? nf(D.bestMonth.km) + " km · " + D.bestMonth.m.slice(0, 4) : "" })));
-    wrap.append(side);
-    const leg = el("div", { class: "cal-leg" }, el("span", { text: "weniger" }));
-    for (const c of [COL.empty, ...COL.ramp]) { const i = el("i"); i.style.background = c; leg.append(i); }
-    leg.append(el("span", { text: "mehr · bis 20, 40, 60, 90 km, darüber" }));
-    box.append(leg);
-    requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
-  }
 
   // ------------------------------------------------------------ 6 intensity and habits
-  function renderIntensity() {
-    const box = clear($("intcard")), I = D.intensity;
-    box.append(cardHead("Intensität nach Einheit", rangeLabel() + " · Fahrten mit Puls"));
-    box.append(el("div", { class: "int-top" }, big(I.easyPct == null ? "–" : nf(I.easyPct) + " %", "int-v"), el("p", { text: "locker (Zone 1 und 2) · üblich sind rund 80" })));
-    const bar = el("div", { class: "zstack" });
-    I.pct.forEach((p, i) => { if (p <= 0) return; const s = el("i"); s.style.flexGrow = p; s.style.background = COL.ramp[i]; s.title = "Z" + (i + 1); bar.append(s); });
-    box.append(bar);
-    const b = D.bounds, rngs = ["unter " + b[0], b[0] + "–" + (b[1] - 1), b[1] + "–" + (b[2] - 1), b[2] + "–" + (b[3] - 1), "ab " + b[3]];
-    box.append(el("div", { class: "zleg" }, ...I.pct.map((p, i) => { const d = el("div", null, el("i"), el("b", { text: "Z" + (i + 1) }), el("span", { text: rngs[i] }), el("em", { text: nf(p) + " %" })); d.firstChild.style.background = COL.ramp[i]; return d; })));
-    box.append(el("div", { class: "mini3" },
-      el("div", { class: I.easyN && I.easyHigh.length / I.easyN >= 0.4 ? "warn" : "" }, el("span", { text: "Lockere in Z3+" }), el("b", { text: I.easyHigh.length + " von " + I.easyN }), el("small", { text: "letzte 12 Wochen" })),
-      el("div", null, el("span", { text: "Harte über Schwelle" }), el("b", { text: I.hardOver + " von " + I.hardN }), el("small", { text: "Schnitt ≥ " + D.lthr + " Puls" })),
-      el("div", null, el("span", { text: "Hart am Stück" }), el("b", { text: I.b2b + "×" }), el("small", { text: "zwei harte Tage" }))));
-    box.append(el("p", { class: "star", text: "* Jede Fahrt zählt komplett in der Zone ihres Durchschnittspulses. Zonen bei 85, 90, 95 und 100 % des Schwellenpulses " + D.lthr + "." }));
-    box.append(srTable("Intensität", ["Zone", "Puls", "Anteil"], I.pct.map((p, i) => ["Z" + (i + 1), rngs[i], nf(p) + " %"])));
-  }
-  function renderHabits() {
-    const box = clear($("habitcard")), H = D.habits;
-    box.append(cardHead("Wann du fährst", rangeLabel() + " · " + H.n + " Fahrten"));
-    box.append(el("div", { class: "int-top" }, big(H.before9 == null ? "–" : nf(H.before9) + " %", "int-v"), el("p", { text: H.top ? "vor 9 Uhr · am häufigsten " + WDL[H.top.wd] + " " + H.top.h + " Uhr" : "vor 9 Uhr" })));
-    const host = el("div", { class: "chart2" }); box.append(host);
-    requestAnimationFrame(() => {
-      const w = W(host, 280), lw = 26, cw = (w - lw - 4) / 24, ch = 24, h = 7 * ch + 22;
-      const s = sv("svg", { viewBox: `0 0 ${w} ${h}`, class: "osvg", role: "img", "aria-label": "Fahrten nach Wochentag und Stunde" });
-      const max = Math.max(1, ...H.grid.flat());
-      for (let d = 0; d < 7; d++) {
-        s.append(sv("text", { x: 0, y: d * ch + ch / 2 + 4, class: "tick", text: WD[d] }));
-        for (let hr = 0; hr < 24; hr++) {
-          const n = H.grid[d][hr], cx = lw + cw * (hr + 0.5), cy = d * ch + ch / 2;
-          if (!n) { s.append(sv("circle", { cx, cy, r: 1.6, fill: COL.empty })); continue; }
-          const isTop = H.top && H.top.wd === d && H.top.h === hr;
-          const r = Math.max(3, Math.sqrt(n / max) * Math.min(cw, ch) * 0.48);
-          s.append(sv("circle", { cx, cy, r, fill: COL.u, "fill-opacity": isTop ? 1 : 0.25 + 0.6 * n / max, stroke: isTop ? "#fff" : null, "stroke-width": isTop ? 2 : null, "data-k": d + "-" + hr, class: "pop" }));
-        }
-      }
-      for (const hr of [0, 6, 12, 18, 23]) s.append(sv("text", { x: lw + cw * (hr + 0.5), y: h - 4, class: "tick", "text-anchor": "middle", text: hr + " Uhr" }));
-      hover(s, (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-k"); if (!k) return null; const [d, hr] = k.split("-").map(Number); return [WDL[d] + ", " + hr + "–" + (hr + 1) + " Uhr", [{ v: H.grid[d][hr] + " Fahrten", c: COL.u }]]; });
-      host.append(s, srTable("Fahrten je Wochentag", ["Tag", "Fahrten"], H.wdCount.map((n, i) => [WDL[i], n])));
-      settle(box);
-    });
-  }
 
   // ------------------------------------------------------------ 7 records
   function renderRecords() {
@@ -951,24 +740,6 @@
     box.append(g);
   }
   let numTimer = 0;
-  function renderNumbers() {
-    const box = clear($("numcard")), y = D.year;
-    box.append(cardHead("In Zahlen", "immer 12 Monate, alle Sportarten"));
-    const tiles = [
-      [nf(y.km / 40075 * 100, 1) + " %", "einer Erdumrundung", "40 075 km"],
-      [nf(y.km / 42.195), "Marathondistanzen", "auf dem Rad"],
-      [y.elevKnown ? nf(y.elev / 8849, 1) + "×" : "–", "Mount Everest", "8 849 m"],
-      [nf(y.allH / 24, 1), "Tage in Bewegung", nf(y.allH) + " Stunden"],
-      [nf(y.revs / 1000) + " Tsd.", "Kurbelumdrehungen", y.revsEst ? "teils geschätzt (85/min)" : "aus der Trittfrequenz"],
-      [y.calN ? nf(y.cal / 800) : "–", "verbrannte Pizzen", y.calN ? "800 kcal je Pizza · " + y.calN + " Einheiten" : "keine Kalorien"]
-    ];
-    const g = el("div", { class: "num-grid" });
-    tiles.forEach((t) => g.append(el("div", { class: "nt" }, big(t[0], "nt-v"), el("b", { text: t[1] }), el("small", { text: t[2] }))));
-    box.append(g);
-    clearInterval(numTimer);
-    let i = 0; const kids = [...g.children]; kids[0].classList.add("on");
-    if (!reduce.matches) numTimer = setInterval(() => { if (document.hidden) return; kids[i].classList.remove("on"); i = (i + 1) % kids.length; kids[i].classList.add("on"); }, 2600);
-  }
 
   // ------------------------------------------------------------ 8 plan and coach
   function renderPlan() {
@@ -1012,90 +783,35 @@
   }
 
   // ------------------------------------------------------------ 9 material and data
-  function renderGear() {
-    const box = clear($("gearcard")), bk = bikeTotals(), y = D.year;
-    box.append(cardHead("Rad und Rolle", "dein Gravelbike, drinnen und draußen"));
-    const rows = el("div", { class: "gear" });
-    const lastOut = D.acts.filter((a) => a.sport === "Rad" && !a.indoor).pop(), lastIn = D.acts.filter((a) => a.sport === "Rad" && a.indoor).pop();
-    if (bk) rows.append(gearRow("Rad gesamt", nf(bk.km) + " km", `${nf(bk.rides)} Fahrten · ${nf(bk.h)} h · laut Strava`, 1));
-    rows.append(gearRow("Draußen, 12 Monate", nf(y.outdoorKm) + " km", `${y.outdoorN} Fahrten · zuletzt ${lastOut ? dS(lastOut.day) : "–"}`, bk ? y.outdoorKm / bk.km : 0));
-    rows.append(gearRow("Rolle (Zwift), 12 Monate", hh(y.indoorH), `${y.indoorN} Fahrten · zuletzt ${lastIn ? dS(lastIn.day) : "–"}`, y.h ? y.indoorH / y.h : 0));
-    box.append(rows);
-  }
-  function gearRow(k, v, sub, p) { const bar = el("div", { class: "gbar" }, el("i")); bar.firstChild.style.width = Math.max(2, Math.min(100, p * 100)) + "%"; return el("div", { class: "grow2" }, el("div", { class: "g-t" }, el("b", { text: k }), el("span", { text: v })), bar, el("small", { text: sub })); }
   const SPORT_ORDER = ["Rad", "Kraft", "Lauf", "Trail", "Wandern", "Schwimmen", "Sonstiges"];
-  function renderSports() {
-    const box = clear($("sportcard")), sp = D.sports;
-    box.append(cardHead("Sportarten", "Stunden · " + rangeLabel()));
-    const max = Math.max(1, ...Object.values(sp));
-    const list = el("div", { class: "sbars" });
-    for (const k of SPORT_ORDER) if (sp[k]) { const b = el("div", { class: "sb" }, el("span", { text: k }), el("div", { class: "sb-t" }, el("i")), el("b", { text: hh(sp[k]) })); b.querySelector("i").style.width = (sp[k] / max * 100) + "%"; list.append(b); }
-    box.append(list);
-  }
-  function renderData() {
-    const box = clear($("datacard"));
-    box.append(cardHead("Daten und Annahmen", null));
-    const first = D.acts.length ? D.acts[0].day : D.T;
-    const kv = [["Quelle", "intervals.icu, live im Browser"], ["Zeitraum", dS(first) + " " + first.slice(0, 4) + " bis " + dS(D.T) + " " + D.T.slice(0, 4)],
-      ["Maximalpuls", D.maxHr ? D.maxHr + " · " + D.maxHrSrc : "–"], ["Ruhepuls", D.rest + " · " + D.restSrc], ["Schwellenpuls", D.lthr + " · " + D.lthrSrc],
-      ["Gewicht", nf(D.weight, 1) + " kg"], ["Belastung", "Stunden × Pulsanteil² × 100; eine Stunde an der Schwelle = 100 Punkte"],
-      ["Ohne Puls", D.estimated + (D.estimated === 1 ? " Einheit" : " Einheiten") + " geschätzt (Kraft 0,55, Rad 0,65)"], ["Testwetter", "drinnen auf der Rolle, kein Wetter"], ["Strecke", "Zwift-Rampe, keine Höhenmeter"]];
-    box.append(el("dl", { class: "kv2" }, ...kv.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])));
-  }
-  let logSport = "Alle", logSort = { k: "day", dir: -1 }, logAll = false;
-  function renderLog() {
-    const box = clear($("logcard")), acts = D.y.slice();
-    box.append(cardHead("Logbuch", acts.length + " Einheiten in zwölf Monaten"));
-    const sports = ["Alle", ...SPORT_ORDER.filter((s) => acts.some((a) => a.sport === s))];
-    box.append(el("div", { class: "fchips" }, ...sports.map((s) => el("button", { type: "button", class: s === logSport ? "on" : null, text: s, on: { click: () => { logSport = s; logAll = false; renderLog(); } } }))));
-    let rows = acts.filter((a) => logSport === "Alle" || a.sport === logSport);
-    const keyF = { day: (a) => a.day + pad(a.hour) + pad(a.minute), name: (a) => a.name.toLowerCase(), sport: (a) => a.sport, km: (a) => a.km || 0, secs: (a) => a.secs, kmh: (a) => a.kmh || 0, hr: (a) => a.hr || 0, elev: (a) => a.elev || 0, load: (a) => a.load };
-    rows.sort((a, b) => { const x = keyF[logSort.k](a), y2 = keyF[logSort.k](b); return (x > y2 ? 1 : x < y2 ? -1 : 0) * logSort.dir; });
-    const n = rows.length; if (!logAll) rows = rows.slice(0, 12);
-    const cols = [["day", "Datum"], ["name", "Einheit"], ["sport", "Sport"], ["km", "Distanz"], ["secs", "Zeit"], ["kmh", "Tempo"], ["hr", "Puls"], ["elev", "Höhe"], ["load", "Last"]];
-    const t = el("table", { class: "log" });
-    t.append(el("thead", null, el("tr", null, ...cols.map(([k, l]) => el("th", { class: ["km", "secs", "kmh", "hr", "elev", "load"].includes(k) ? "r" : null },
-      el("button", { type: "button", class: logSort.k === k ? "on" : null, text: l + (logSort.k === k ? (logSort.dir < 0 ? " ↓" : " ↑") : ""), on: { click: () => { logSort = { k, dir: logSort.k === k ? -logSort.dir : -1 }; renderLog(); } } }))))));
-    const tb = el("tbody");
-    for (const a of rows) {
-      const tr = el("tr", { class: "click", on: { click: () => C.openActivity && C.openActivity(a.id) } },
-        el("td", { text: dS(a.day) + " " + a.day.slice(2, 4) + " · " + pad(a.hour) + ":" + pad(a.minute) }), el("td", { class: "nm", text: a.name }),
-        el("td", null, chip(a.sport, a.sport === "Rad" ? "acc" : "")), el("td", { class: "r", text: a.km ? nf(a.km, 1) + " km" : "–" }),
-        el("td", { class: "r", text: hmin(a.secs / 3600) }), el("td", { class: "r", text: a.kmh && !a.indoor ? nf(a.kmh, 1) + " km/h" : a.watts ? a.watts + " W" : "–" }),
-        el("td", { class: "r", text: a.hr ? String(Math.round(a.hr)) : "–" }), el("td", { class: "r", text: a.elev != null ? nf(a.elev) + " m" : "–" }), el("td", { class: "r", text: nf(a.load) + (a.loadEst ? "*" : "") }));
-      tb.append(tr);
-    }
-    t.append(tb);
-    box.append(el("div", { class: "log-wrap" }, t));
-    if (!logAll && n > 12) box.append(el("button", { type: "button", class: "textbtn", on: { click: () => { logAll = true; renderLog(); } } }, "Alle " + n + " anzeigen", icon("arrow")));
-    box.append(el("p", { class: "star", text: "* Last ohne Puls geschätzt. Tempo nur draußen, auf der Rolle stehen die Watt." }));
-  }
 
   // ------------------------------------------------------------ chrome: nav, header, island, palette, share
-  const SECS = [["s-today", "Übersicht", "home"], ["s-form", "Form und Belastung", "wave"], ["s-recovery", "Erholung", "heart"], ["s-intens", "Intensität", "gauge"],
-    ["s-overview", "Dein Jahr", "spark"], ["s-leistung", "Leistung und Test", "bolt"], ["s-bike", "Dein Rad", "bike"], ["s-umfang", "Umfang und Konstanz", "bars"], ["s-rekorde", "Rekorde", "trophy"],
-    ["s-material", "Material und Daten", "box"], ["s-plan", "Plan", "cal"], ["s-gym", "Gym", "dumbbell"]];
+  const SECS = [["s-today", "Übersicht", "home"], ["s-insights", "Insights", "spark"], ["s-form", "Form", "wave"], ["s-recovery", "Erholung", "heart"],
+    ["s-bike", "Rad", "bike"], ["s-plan", "Plan", "cal"], ["s-gym", "Gym", "dumbbell"]];
   const isMobile = () => window.matchMedia("(max-width: 1023px)").matches;
   function buildNav() {
     const nav = clear($("nav"));
     for (const [id, name, ic] of SECS) {
       const a = el("a", { href: "#" + id, "data-sec": id }, icon(ic), el("span", { text: name }));
-      if (id === "s-insights") a.append(el("i", { class: "cnt", id: "nav-cnt" }));
       a.addEventListener("click", (e) => { e.preventDefault(); jump(id); });
       nav.append(a);
     }
   }
-  let spyObs = null;
   function setupSpy() {
-    const vis = new Map();
-    spyObs = new IntersectionObserver((es) => {
-      for (const e of es) vis.set(e.target.id, e.isIntersecting ? e.intersectionRect.height : 0);
-      let best = null, bh = 0; for (const [id, h] of vis) if (h > bh) { bh = h; best = id; }
-      if (!best) return;
+    let tick = 0;
+    const secs = [...document.querySelectorAll("section.sec")];
+    // the section under the header line; at the very end of the page, the last one that is visible
+    const spy = () => {
+      tick = 0;
+      const shown = secs.filter((s) => s.offsetParent !== null); if (!shown.length) return;
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4 && window.scrollY > 0;
+      const line = end ? window.innerHeight : window.innerHeight * 0.4;
+      let best = shown[0].id; for (const s of shown) if (s.getBoundingClientRect().top <= line) best = s.id;
       document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.sec === best));
-      const sec = $(best); if (sec) $("bar-title").textContent = sec.dataset.title || "";
-    }, { rootMargin: "-80px 0px -40% 0px", threshold: [0, 0.1, 0.3, 0.6] });
-    document.querySelectorAll("section.sec").forEach((s) => spyObs.observe(s));
+      const sec = $(best); if (sec) { const tab = isMobile() && document.querySelector("#tabs button.on span"); $("bar-title").textContent = tab ? tab.textContent : sec.dataset.title || ""; }
+    };
+    window.addEventListener("scroll", () => { if (!tick) tick = requestAnimationFrame(spy); }, { passive: true });
+    spy();
   }
   let islandDone = false;
   function island() {
@@ -1111,7 +827,7 @@
     for (const [id, name, ic] of SECS) items.push({ g: "Springen zu", t: name, ic, run: () => jump(id) });
     items.push({ g: "Aktionen", t: "Teilen-Karte", ic: "share", run: openShare });
     items.push({ g: "Aktionen", t: "Analyse öffnen", ic: "spark", run: () => $("coach-w").click() });
-    items.push({ g: "Aktionen", t: "Race Day", ic: "flag", run: () => jump("s-leistung") });
+    items.push({ g: "Aktionen", t: "Nächster Test", ic: "flag", run: () => jump("s-bike") });
     items.push({ g: "Aktionen", t: "Morgen-Check-in", ic: "sun", run: () => C.openCheckin && C.openCheckin() });
     for (const [v, l] of [[90, "3 Monate"], [180, "6 Monate"], [365, "12 Monate"]]) items.push({ g: "Aktionen", t: "Zeitraum " + l, ic: "cal", run: () => setRange(v) });
     if (J) J.ins.forEach((x) => items.push({ g: "Insights", t: x.t, ic: x.ic, run: () => jump(x.go) }));
@@ -1146,12 +862,10 @@
     const keep = yearMode; drawSkyline($("sh-sky"), false); yearMode = keep;
   }
   function setRange(v) {
-    RANGE = v; localStorage.setItem("os.range", String(v));
-    document.querySelectorAll("#range-seg button, #range-seg-m button").forEach((b) => b.classList.toggle("on", +b.dataset.v === v));
-    knobs();
+    RANGE = v;
     const y = window.scrollY;
     D = K.compute(ctxFor(), RANGE);
-    renderFitness(); renderWeeks(); renderSpeed(); renderIntensity(); renderHabits(); renderSports();
+    renderFitness(); renderWeeks();
     if (C.setRange) C.setRange(v);
     window.scrollTo(0, y);
   }
@@ -1162,8 +876,6 @@
   function wire() {
     if (wired) return; wired = true;
     buildNav(); setupReveal(); setupSpy();
-    segc($("range-seg"), (v) => setRange(+v)); segc($("range-seg-m"), (v) => setRange(+v));
-    document.querySelectorAll("#range-seg button, #range-seg-m button").forEach((b) => b.classList.toggle("on", +b.dataset.v === RANGE));
     $("search-btn").addEventListener("click", openPalette); $("search-m").addEventListener("click", openPalette);
     $("pal-scrim").addEventListener("click", closePalette);
     $("pal-q").addEventListener("input", () => { palSel = 0; drawPal(); });
@@ -1182,7 +894,7 @@
     // press feedback on pointer down, not on release
     document.addEventListener("pointerdown", (e) => { const b = e.target.closest("button, .ins-card, a"); if (b) { b.classList.add("press"); const up = () => { b.classList.remove("press"); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); }; window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up); } });
   }
-  function drawAllCharts() { renderYear(); renderFitness(); renderWeeks(); renderSpeed(); renderHabits(); renderBefund(); renderRaceDay(); }
+  function drawAllCharts() { renderYear(); renderFitness(); renderWeeks(); renderBefund(); }
 
   function render(ctx) {
     C = ctx;
@@ -1191,42 +903,57 @@
       D = K.compute(ctxFor(), RANGE);
       J = judge();
     } catch (e) { console.error("Training OS", e); return; }
-    const parts = [renderYear, renderFormCard, renderFitness, renderAcwr, renderRaceDay, renderPred, renderSpeed,
-      renderWeeks, renderRings, renderCalendar, renderIntensity, renderHabits, renderRecords, renderNumbers, renderGear, renderSports, renderData, renderLog, coachWidget, sums];
+    const parts = [renderInsightList, renderYear, renderFormCard, renderFitness, renderRaceDay, renderWeeks, renderRecords, coachWidget, sums];
     for (const f of parts) { try { f(); } catch (e) { console.error("Training OS", f.name, e); } }
     $("src-n").textContent = D.y.length + " Einheiten · " + nf(D.year.km) + " km";
     $("me-sub").textContent = "FTP-Schätzung " + (D.testInfo ? D.testInfo.way.pred : C.ftp()) + " W";
     $("bar-date").textContent = dL(D.T);
     $("foot-date").textContent = dY(D.T);
-    const cnt = $("nav-cnt"); if (cnt) cnt.textContent = String(J.ins.length);
     island();
     requestAnimationFrame(() => { knobs(); watch(); });
   }
 
   /** the one analysis widget on Übersicht: a headline, opens the full analysis */
+  /** two or three sentences per area; the first sentence of a card carries the weight */
+  function renderInsightList() {
+    const box = clear($("ins-list"));
+    const group = (title, ic, rows, go) => {
+      const card = el("div", { class: "card span-4 il" }, el("div", { class: "il-h" }, icon(ic), el("h3", { text: title })));
+      if (!rows.length) card.append(el("p", { class: "muted", text: "Noch zu wenig Daten." }));
+      for (const r of rows) {
+        const b = el("button", { type: "button", class: "il-r" + (r.warn ? " warn" : "") }, el("b", { text: r.t }), el("span", { text: r.s }));
+        b.addEventListener("click", () => jump(r.go || go)); card.append(b);
+      }
+      return card;
+    };
+    box.append(group("Erholung", "heart", C.bodyInsights(), "s-recovery"), group("Rad", "bike", rideInsights(), "s-bike"), group("Gym", "dumbbell", C.gymInsights(), "s-gym"));
+  }
+  function rideInsights() {
+    const out = [], I = D.intensity, full = D.weeks.filter((x) => !x.current), avg = (l) => l.length ? l.reduce((t, x) => t + x.h, 0) / l.length : 0;
+    if (D.testInfo && D.test && D.test.inDays <= 14) out.push({ t: `Ramp-Test ${D.test.inDays === 0 ? "heute" : D.test.inDays === 1 ? "morgen" : "in " + D.test.inDays + " Tagen"}`, s: `Deine Chance auf ${D.testInfo.target} W liegt bei ${D.testInfo.chance} %.` });
+    if (I.easyN >= 4 && I.easyHigh.length / I.easyN >= 0.4) out.push({ t: "Lockere Fahrten sind zu hart", s: `${I.easyHigh.length} von ${I.easyN} lagen über ${D.bounds[1]} Puls. Fahr sie langsamer, dann hast du an harten Tagen mehr Kraft.`, warn: true });
+    const now = avg(full.slice(-4)), was = avg(full.slice(-8, -4));
+    if (now && was) { const d = Math.round(100 * (now / was - 1));
+      out.push(Math.abs(d) < 10 ? { t: "Dein Umfang ist stabil", s: `Im Schnitt ${hh(now, 1)} pro Woche in den letzten 4 Wochen.` } : { t: d > 0 ? `${d} % mehr Zeit auf dem Rad` : `${-d} % weniger Zeit auf dem Rad`, s: `Zuletzt ${hh(now, 1)} pro Woche, in den 4 Wochen davor ${hh(was, 1)}.`, warn: d <= -30 }); }
+    const b = D.best(1200, D.curves.c84);
+    if (b && b.day && K.diff(b.day, D.T) <= 21) out.push({ t: `20 Minuten mit ${b.w} W`, s: `Dein bester Wert der letzten 12 Wochen, gefahren am ${dS(b.day)}` });
+    out.push({ t: `${D.hits6} von 6 Wochen mit 3 Fahrten`, s: "Regelmäßigkeit bringt dir mehr als einzelne harte Tage." });
+    return out.slice(0, 2);
+  }
+  function sums() {
+    const put = (k, t) => { const n = document.querySelector(`[data-sum="${k}"]`); if (n) n.textContent = t; };
+    put("form", formWord(D.now.form));
+    const r = (C.S.wellness[C.today()] || {}).readiness; put("recovery", r == null ? "" : r < 45 ? "niedrig" : r < 70 ? "normal" : "gut");
+  }
   function coachWidget() {
     $("cw-k").textContent = "Analyse deiner Daten";
     $("cw-h").textContent = J.befund.head.join(" ");
-    const risk = J.ins.filter((x) => x.risk).length;
-    const n = $("cw-n"); n.textContent = risk ? risk + " Achtung" : J.ins.length + " Befunde"; n.classList.toggle("warn", !!risk);
   }
   function renderCoach() {
     if (!D) return;
-    for (const f of [renderBefund, renderInsights, renderPlan, renderAsk]) { try { f(); } catch (e) { console.error("Training OS", f.name, e); } }
+    for (const f of [renderBefund, renderPlan, renderAsk]) { try { f(); } catch (e) { console.error("Training OS", f.name, e); } }
   }
   /** key number on each closed category */
-  function sums() {
-    const put = (k, t) => { const n = document.querySelector(`[data-sum="${k}"]`); if (n) n.textContent = t; };
-    put("form", "Form " + sg(D.now.form));
-    const w = C.S.wellness[C.today()] || {};
-    put("recovery", w.readiness != null ? "Readiness " + Math.round(w.readiness) : "");
-    const rn = document.querySelector('[data-sum="recovery"]'); if (rn) rn.style.color = w.readiness != null ? RG(w.readiness / 100) : "";
-    put("intens", D.intensity && D.intensity.easyN ? Math.round(100 * (1 - D.intensity.easyHigh.length / D.intensity.easyN)) + " % locker" : "");
-    put("year", nf(D.year.km) + " km");
-    put("perf", D.testInfo ? "Test " + dS(D.test.d) : C.ftp() + " W FTP");
-    put("bike", D.year.rides + " Fahrten");
-    const cur = D.weeks[D.weeks.length - 1]; put("vol", cur ? hh(cur.h, 1) + " diese Woche" : "");
-  }
 
   window.OS = { render, renderCoach, knobs, jump, isMobile, nf, placeKnob, segc };
 })();

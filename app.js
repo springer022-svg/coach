@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.16-4";
+  const BUILD = "2026.12.16-6";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -12,6 +12,7 @@
   };
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // ------------------------------------------------------------ helpers
   function el(tag, attrs, ...kids) {
@@ -62,7 +63,7 @@
   };
 
   // ------------------------------------------------------------ state
-  const S = { wellness: {}, activities: [], events: [], avail: [], hrZ2: 159, ftpIntervals: null, weekOffset: 0, range: Math.min(365, +(localStorage.getItem("os.range") || 365)) || 365, loaded: false };
+  const S = { wellness: {}, activities: [], events: [], avail: [], hrZ2: 159, ftpIntervals: null, weekOffset: 0, range: 90, loaded: false };
 
   function ftp() {
     const o = parseInt(localStorage.getItem(LS.ftp) || "", 10);
@@ -340,7 +341,7 @@
   function assess(d) {
     const R = P.rules, w = S.wellness[d] || {}, c = checkin(d) || {};
     const reasons = [], info = [];
-    if (c.sick === "below") return { level: "stop", reasons: ["Fever, chest symptoms or illness below the neck: no training until symptom-free for 24 h."], info };
+    if (c.sick === "below") return { level: "stop", reasons: ["Fieber, Beschwerden in der Brust oder krank unterhalb des Halses: kein Training, bis du 24 Stunden ohne Symptome bist."], info };
     const base = baselineRhr(d);
     let signals = 0;
     // HRV: below your usual range and clearly under your normal
@@ -348,24 +349,24 @@
     const hrvLow = hn && hrv != null && hrv < hn.lo && hrv <= hn.med * (1 - R.hrvDropPct / 100);
     const rhrUp = w.restingHR != null ? w.restingHR - base : null;
     if (w.restingHR != null) {
-      if (rhrUp >= R.rhrAbove) { reasons.push(`Resting HR ${w.restingHR} bpm is ${round(rhrUp)} above your normal ${round(base)}.`); signals++; }
-      else if (rhrUp >= R.rhrWatch && hrvLow) { reasons.push(`Resting HR ${w.restingHR} bpm is ${round(rhrUp)} above your normal ${round(base)}, together with a low HRV.`); signals++; }
-      else if (rhrUp >= 2) info.push(`Resting HR ${w.restingHR} bpm is ${round(rhrUp)} above your normal ${round(base)}: watch it tomorrow (signal from +${R.rhrWatch} with low HRV, or +${R.rhrAbove}).`);
-    } else info.push("No resting HR for today yet.");
+      if (rhrUp >= R.rhrAbove) { reasons.push(`Ruhepuls ${w.restingHR}, das sind ${round(rhrUp)} mehr als normal (${round(base)}).`); signals++; }
+      else if (rhrUp >= R.rhrWatch && hrvLow) { reasons.push(`Ruhepuls ${w.restingHR}, das sind ${round(rhrUp)} mehr als normal (${round(base)}), dazu eine niedrige HRV.`); signals++; }
+      else if (rhrUp >= 2) info.push(`Ruhepuls ${w.restingHR}, das sind ${round(rhrUp)} mehr als normal (${round(base)}). Morgen noch mal schauen: als Signal zählt es ab +${R.rhrAbove}, mit niedriger HRV ab +${R.rhrWatch}.`);
+    } else info.push("Für heute ist noch kein Ruhepuls da.");
     // HRV and readiness count as one signal together (readiness is half HRV)
     let rec = false;
-    if (hrvLow) { reasons.push(`HRV ${Math.round(hrv)} ms is ${Math.round((1 - hrv / hn.med) * 100)}% under your normal ${Math.round(hn.med)} ms.`); rec = true; }
-    if (w.readiness != null && w.readiness < R.readinessMin) { reasons.push(`Readiness ${Math.round(w.readiness)} is low (under ${R.readinessMin}).`); rec = true; }
+    if (hrvLow) { reasons.push(`HRV ${Math.round(hrv)} ms, das sind ${Math.round((1 - hrv / hn.med) * 100)} % unter deinem Normalwert ${Math.round(hn.med)} ms.`); rec = true; }
+    if (w.readiness != null && w.readiness < R.readinessMin) { reasons.push(`Bereitschaft ${Math.round(w.readiness)} ist niedrig (unter ${R.readinessMin}).`); rec = true; }
     if (rec) signals++;
     const sl = sleepH(d), sl1 = sleepH(addDays(d, -1));
     if (sl != null) {
-      if (sl < R.sleepMinH) { reasons.push(`Only ${hm(sl * 60)} sleep (under ${R.sleepMinH} h).`); signals++; }
-      else if (sl < R.twoNightsMinH && sl1 != null && sl1 < R.twoNightsMinH) { reasons.push(`Two short nights in a row (${hm(sl1 * 60)} and ${hm(sl * 60)}).`); signals++; }
-    } else info.push("No sleep data for last night yet.");
-    if (c.sleepFeel != null && c.sleepFeel <= 2 && !reasons.some((x) => /sleep|short nights/i.test(x))) { reasons.push(`Du hast deinen Schlaf mit ${c.sleepFeel}/5 bewertet.`); signals++; }
-    if (c.feel != null && c.feel <= R.feelMax) { reasons.push(`You feel ${c.feel}/10.`); signals++; }
-    if (c.sore) { reasons.push("Legs sore on stairs."); signals++; }
-    if (c.sick === "above") return { level: "rest", reasons: ["Sick above the neck."].concat(reasons), info, signals: signals + 1 };
+      if (sl < R.sleepMinH) { reasons.push(`Nur ${hm(sl * 60)} Schlaf (unter ${String(R.sleepMinH).replace(".", ",")} h).`); signals++; }
+      else if (sl < R.twoNightsMinH && sl1 != null && sl1 < R.twoNightsMinH) { reasons.push(`Zwei kurze Nächte hintereinander (${hm(sl1 * 60)} und ${hm(sl * 60)}).`); signals++; }
+    } else info.push("Für letzte Nacht sind noch keine Schlafdaten da.");
+    if (c.sleepFeel != null && c.sleepFeel <= 2 && !reasons.some((x) => /schlaf|kurze nächte/i.test(x))) { reasons.push(`Du hast deinen Schlaf mit ${c.sleepFeel}/5 bewertet.`); signals++; }
+    if (c.feel != null && c.feel <= R.feelMax) { reasons.push(`Du fühlst dich ${c.feel}/10.`); signals++; }
+    if (c.sore) { reasons.push("Schwere Beine auf der Treppe."); signals++; }
+    if (c.sick === "above") return { level: "rest", reasons: ["Erkältet, aber nur oberhalb des Halses."].concat(reasons), info, signals: signals + 1 };
     if (signals >= 2) return { level: "rest", reasons, info, signals };
     if (signals === 1) return { level: "easy", reasons, info, signals };
     return { level: "go", reasons, info, signals };
@@ -377,17 +378,17 @@
     const a = assess(d);
     let s = plan, changed = false;
     if (a.level === "stop") {
-      s = { kind: "rest", hard: false, title: "No training today", lines: ["Rest until you have been symptom-free for 24 h.", "Missed sessions don't get made up: just carry on with the plan."] }; changed = true;
+      s = { kind: "rest", hard: false, title: "Heute kein Training", lines: ["Ruh dich aus, bis du 24 Stunden ohne Symptome bist.", "Verpasste Einheiten holst du nicht nach, es geht einfach mit dem Plan weiter."] }; changed = true;
     } else if (a.level === "rest" && plan.kind !== "rest") {
-      s = { kind: "rest", hard: false, title: "Full rest day", lines: ["Two warning signals (or sick): rest today.", "Missed sessions don't get made up: just carry on with the plan."] }; changed = true;
+      s = { kind: "rest", hard: false, title: "Ruhetag", lines: ["Zwei Warnsignale oder krank: heute Pause.", "Verpasste Einheiten holst du nicht nach, es geht einfach mit dem Plan weiter."] }; changed = true;
     } else if (a.level === "easy" && plan.hard) {
-      const sleepOnly = a.reasons.length === 1 && /sleep|short nights/i.test(a.reasons[0]);
+      const sleepOnly = a.reasons.length === 1 && /schlaf|kurze nächte/i.test(a.reasons[0]);
       if (plan.kind === "ride" && plan.mins >= 150) {
-        s = { kind: "ride", hard: false, mins: 90, title: "Easy swap: 90 min Zone 2", lines: [`Zone 2 only: ${z2()}. No efforts.`, "Do the long ride on another day this week if you feel good."] };
+        s = { kind: "ride", hard: false, mins: 90, title: "Locker getauscht: 90 min Zone 2", lines: [`Nur Zone 2: ${z2()}. Keine Antritte.`, "Die lange Fahrt machst du an einem anderen Tag dieser Woche, wenn du dich gut fühlst."] };
       } else {
-        s = { kind: "ride", hard: false, mins: 60, title: "Easy swap: 45–60 min Zone 2", lines: [`Zone 2 only: ${z2()}. No intervals.`,
-          plan.kind === "test" ? "Move the FTP test to the next day you feel good." :
-          sleepOnly ? "Alternative after a short night: do the planned workout with a third fewer intervals." : "If you feel worse, rest instead."] };
+        s = { kind: "ride", hard: false, mins: 60, title: "Locker getauscht: 45–60 min Zone 2", lines: [`Nur Zone 2: ${z2()}. Keine Intervalle.`,
+          plan.kind === "test" ? "Verschieb den FTP-Test auf den nächsten Tag, an dem du dich gut fühlst." :
+          sleepOnly ? "Alternative nach einer kurzen Nacht: die geplante Einheit mit einem Drittel weniger Intervallen." : "Wenn es dir schlechter geht, mach stattdessen Pause."] };
       }
       changed = true;
     }
@@ -413,7 +414,7 @@
 
   async function load(quiet) {
     const t = today();
-    if (!quiet) status("Loading from intervals.icu…");
+    if (!quiet) status("Lade Daten von intervals.icu…");
     const oldest = addDays(t, -370);
     try {
       const [well, acts, ath, evs, pc] = await Promise.all([
@@ -439,9 +440,9 @@
       try { localStorage.setItem(LS.cache, JSON.stringify({ at: Date.now(), wellness: S.wellness, activities: S.activities.map(slimAct), ftp: S.ftpIntervals, events: S.events, hrZ2: S.hrZ2, athlete: S.athlete, curves: S.curves })); } catch (e) { /* storage full: fine */ }
       status("");
     } catch (e) {
-      if (e.auth) { localStorage.removeItem(LS.key); showLogin("intervals.icu did not accept the key. Please paste it again."); return false; }
+      if (e.auth) { localStorage.removeItem(LS.key); showLogin("intervals.icu hat den Schlüssel nicht angenommen. Bitte füge ihn noch einmal ein."); return false; }
       const c = readCache();
-      status(c ? `Offline or intervals.icu unreachable. Showing data from ${new Date(c.at).toLocaleString("de-DE")}.` : "Could not reach intervals.icu. Check your connection and tap ↻.");
+      status(c ? `Offline oder intervals.icu nicht erreichbar. Stand der Daten: ${new Date(c.at).toLocaleString("de-DE")}.` : "intervals.icu ist nicht erreichbar. Prüfe deine Verbindung und lade die Daten neu.");
     }
     return true;
   }
@@ -511,7 +512,7 @@
     dn.classList.toggle("hidden", !ds.acts.length);
     for (const a of ds.acts.slice(0, 2)) {
       const mins = (a.moving_time || a.elapsed_time || 0) / 60;
-      const bits = [hm(mins)]; if (a.distance) bits.push(round(a.distance / 1000, 1) + " km"); if (a.icu_training_load) bits.push(a.icu_training_load + " Last");
+      const bits = [hm(mins)]; if (a.distance) bits.push(de(round(a.distance / 1000, 1)) + " km"); if (a.icu_training_load) bits.push(a.icu_training_load + " Last");
       const row = el("button", { type: "button", class: "th-done" }, el("span", { class: "ck", text: "✓" }), el("span", null, el("b", { text: a.name || a.type }), document.createTextNode(" · " + bits.join(" · "))));
       row.addEventListener("click", (e) => { e.stopPropagation(); openActivity(a.id); });
       dn.append(row);
@@ -525,7 +526,7 @@
     else if (r.s.fromCalendar) ul.append(el("li", { class: "muted", text: "Aus deinem intervals.icu-Kalender." }));
     for (const l of r.s.lines) ul.append(el("li", { text: l }));
     for (const i of r.a.info) ul.append(el("li", { class: "muted", text: i }));
-    if (r.plan.hard && !r.changed && r.plan.mins < 150 && r.plan.kind !== "test") ul.append(el("li", { class: "muted", text: "In the session: if you can't hold the target for the first two intervals, stop the intervals and ride Zone 2. That's a good call, not a failure." }));
+    if (r.plan.hard && !r.changed && r.plan.mins < 150 && r.plan.kind !== "test") ul.append(el("li", { class: "muted", text: "In der Einheit: Schaffst du die Zielwatt in den ersten zwei Intervallen nicht, hör auf und fahr Zone 2. Das ist eine gute Entscheidung, kein Scheitern." }));
 
     const box = $("swap-box");
     if (r.a.reasons.length) {
@@ -583,39 +584,55 @@
   // ------------------------------------------------------------ rings and health monitor
   const NS0 = "http://www.w3.org/2000/svg";
   function sv(tag, attrs) { const e = document.createElementNS(NS0, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
-  function ring(label, value, max, unit, shown, tone) {
-    const R = 48, C = 2 * Math.PI * R;
-    const svgEl = sv("svg", { viewBox: "0 0 120 120", role: "img", "aria-label": `${label} ${shown == null ? "no data" : shown + (unit || "")}` });
-    svgEl.append(sv("circle", { cx: 60, cy: 60, r: 56, class: "r-face" }));
-    svgEl.append(sv("circle", { cx: 60, cy: 60, r: R, class: "r-track", "stroke-width": 11 }));
-    const frac = value == null ? 0 : Math.max(0, Math.min(1, value / max));
-    const col = value == null ? null : window.RG(frac);
-    const arc = sv("circle", { cx: 60, cy: 60, r: R, class: "r-val", "stroke-width": 11, "stroke-dasharray": C.toFixed(1), "stroke-dashoffset": C.toFixed(1), transform: "rotate(-90 60 60)" });
-    if (col) { arc.style.stroke = col; }
-    if (frac > 0) svgEl.append(arc);
-    const t = sv("text", { x: 60, y: 66, "text-anchor": "middle" });
-    const n = sv("tspan", { class: "r-num" }); n.textContent = shown == null ? "–" : String(shown); if (col) n.style.fill = col;
-    t.append(n);
-    if (unit && shown != null) { const u = sv("tspan", { class: "r-unit", dx: 2 }); u.textContent = unit; t.append(u); }
-    svgEl.append(t);
-    requestAnimationFrame(() => requestAnimationFrame(() => arc.setAttribute("stroke-dashoffset", (C * (1 - frac)).toFixed(1))));
-    return el("div", { class: "ring " + (tone || "") }, svgEl, el("div", { class: "ring-label", text: label }));
-  }
+  /** Endurance only: the plan has no minutes for the gym, so gym time would make the week look further along than it is. */
   function weekCardio(d) {
-    const mon = mondayOf(d); let plan = 0, done = 0;
-    for (let i = 0; i < 7; i++) { const x = addDays(mon, i); const s = planned(x); if (s.mins) plan += s.mins; for (const a of actsOn(x)) done += (a.moving_time || a.elapsed_time || 0) / 60; }
-    return { plan, done };
+    const mon = mondayOf(d); let plan = 0, done = 0, due = 0;
+    for (let i = 0; i < 7; i++) {
+      const x = addDays(mon, i), s = planned(x);
+      if (s.mins) { plan += s.mins; if (x < d) due += s.mins; }
+      for (const a of actsOn(x)) if (!/Weight|Strength|Yoga|Workout/i.test(a.type || "")) done += (a.moving_time || a.elapsed_time || 0) / 60;
+    }
+    return { plan, done, due };
+  }
+  /** One line of the daily check: what it is, what it means in words, and where the number sits between low and good. */
+  function scoreRow(o) {
+    const row = el("button", { type: "button", class: "dc" + (o.tone ? " " + o.tone : "") });
+    row.append(el("span", { class: "dc-k", text: o.label }), el("span", { class: "dc-v" }, el("b", { text: o.value }), o.unit ? el("small", { text: " " + o.unit }) : ""),
+      el("strong", { class: "dc-w", text: o.word }), el("span", { class: "dc-m", text: o.meaning }));
+    if (o.zones) {
+      const bar = el("span", { class: "dc-scale", "aria-hidden": "true" });
+      o.zones.forEach(([from, to, name], i) => {
+        const z = el("span", { class: "dc-z" + (o.at != null && i === o.at ? " on" : "") }, el("i"), el("small", { text: name })); z.style.flexGrow = String(to - from); bar.append(z);
+      });
+      if (o.pos != null) { const dot = el("i", { class: "dc-dot" }); dot.style.left = Math.max(1, Math.min(99, o.pos)) + "%"; bar.append(dot); }
+      row.append(bar);
+    } else if (o.fill != null) {
+      const bar = el("span", { class: "dc-bar", "aria-hidden": "true" }), f = el("i"); f.style.width = Math.min(100, o.fill) + "%"; bar.append(f);
+      if (o.mark > 0 && o.mark < 100) { const mk = el("i", { class: "dc-mark" }); mk.style.left = o.mark + "%"; bar.append(mk); }
+      row.append(bar);
+    }
+    row.addEventListener("click", () => openInfo(o.info));
+    return row;
   }
   function renderRings(d) {
-    const box = clear($("rings"));
-    const w = S.wellness[d] || {};
-    const rd = num(w.readiness), ss = sleepScoreOf(w);
-    const wk = weekCardio(d);
-    const pct = wk.plan ? Math.round(100 * wk.done / wk.plan) : null;
-    const tone = (v, lo, hi) => v == null ? "" : v < lo ? "t-bad" : v < hi ? "t-warn" : "t-good";
-    box.append(ring("Bereitschaft", rd, 100, "", rd == null ? null : Math.round(rd), tone(rd, P.rules.readinessMin, 65)));
-    box.append(ring("Schlaf", ss, 100, "", ss == null ? null : Math.round(ss), tone(ss, 50, 70)));
-    box.append(ring("Woche", pct, 100, "%", pct, "t-blue"));
+    const box = clear($("rings")), w = S.wellness[d] || {}, lo = P.rules.readinessMin;
+    const rd = num(w.readiness), ss = sleepScoreOf(w), wk = weekCardio(d);
+    const zone = (v, a1, b1) => v < a1 ? 0 : v < b1 ? 1 : 2;
+    const none = { value: "–", word: "Noch keine Daten", meaning: "Kommt mit dem nächsten Abgleich." };
+    const warn = assess(d).reasons.length > 0, zr = rd == null ? null : zone(rd, lo, 70), zs = ss == null ? null : zone(ss, 60, 70);
+    box.append(scoreRow(Object.assign({ label: "Bereitschaft", info: "readiness" }, rd == null ? none : {
+      value: String(Math.round(rd)), unit: "von 100", at: zr, pos: rd, tone: zr === 0 ? "low" : "", zones: [[0, lo, "unter " + lo], [lo, 70, "normal"], [70, 100, "ab 70"]],
+      word: ["Schon dich heute", "Normal erholt", "Gut erholt"][zr],
+      meaning: zr > 0 && warn ? "Insgesamt im Rahmen, aber ein einzelner Wert warnt. Heute lieber nichts Hartes." : ["Dein Körper ist nicht erholt. Heute nur locker.", "Dein Körper ist bereit für das geplante Training.", "Dein Körper ist frisch. Ein guter Tag für Hartes."][zr] })));
+    box.append(scoreRow(Object.assign({ label: "Schlaf letzte Nacht", info: "sleepscore" }, ss == null ? none : {
+      value: String(Math.round(ss)), unit: "von 100", at: zs, pos: ss, tone: zs === 0 ? "low" : "", zones: [[0, 60, "unter 60"], [60, 70, "okay"], [70, 100, "ab 70"]],
+      word: ["Schwache Nacht", "Okay geschlafen", "Gut geschlafen"][zs],
+      meaning: ["Zu kurz oder unruhig. Geh heute früher ins Bett.", "Dauer und Qualität waren in Ordnung.", "Dauer und Qualität haben gepasst."][zs] })));
+    const left = wk.plan - wk.done, behind = wk.done < wk.due * 0.85, full = wk.plan > 0 && left <= 0;
+    box.append(scoreRow(Object.assign({ label: "Ausdauer diese Woche", info: "week" }, !wk.plan ? { value: hm(wk.done), word: "Nichts geplant", meaning: "Für diese Woche steht kein Ausdauertraining im Plan." } : {
+      value: hm(wk.done), unit: "von " + hm(wk.plan), fill: 100 * wk.done / wk.plan, mark: 100 * wk.due / wk.plan, tone: full ? "done" : behind ? "low" : "",
+      word: full ? "Woche geschafft" : behind ? "Etwas hinter dem Plan" : "Im Plan",
+      meaning: full ? "Alles Geplante ist erledigt." : `Noch ${hm(left)} Rad oder Laufen bis Sonntag.` })));
   }
 
   const ICON = {
@@ -648,11 +665,7 @@
   function monitorCard(o) {
     const card = el("div", { class: "mon" + (o.v == null ? " empty" : "") });
     card.append(el("div", { class: "mon-k" }, icon(o.icon), document.createTextNode(o.label)));
-    if (o.v == null) {
-      card.append(el("div", { class: "mon-v", text: "Keine Daten" }), el("div", { class: "mon-s na", text: "noch nicht synchronisiert" }));
-      card.append(el("div", { class: "gauge" }));
-      return card;
-    }
+    if (o.v == null) return ""; // nothing measured: no empty tile
     card.append(el("div", { class: "mon-v" }, document.createTextNode(o.shown), o.unit ? el("small", { text: o.unit }) : null));
     let st = "ok", txt = "Normal", sym = "✓";
     if (o.r) {
@@ -680,12 +693,12 @@
     const w = S.wellness[d] || {};
     const sl = sleepH(d);
     const rhr = num(w.restingHR), hrv = num(w.hrv), rr = num(w.respiration), sp = num(w.spO2), tmp = num(w.SkinTempDev);
-    box.append(monitorCard({ label: "RHR", icon: "heart", v: rhr, shown: rhr == null ? "" : String(Math.round(rhr)), unit: " bpm", r: normalRange(d, "restingHR"), goodLow: true }));
+    box.append(monitorCard({ label: "Ruhepuls", icon: "heart", v: rhr, shown: rhr == null ? "" : String(Math.round(rhr)), unit: " bpm", r: normalRange(d, "restingHR"), goodLow: true }));
     box.append(monitorCard({ label: "HRV", icon: "wave", v: hrv, shown: hrv == null ? "" : String(Math.round(hrv)), unit: " ms", r: normalRange(d, "hrv"), goodHigh: true }));
-    box.append(monitorCard({ label: "Sleep", icon: "moon", v: sl, shown: sl == null ? "" : hm(sl * 60), unit: "", r: { lo: 7.5, hi: 9.5, min: 5, max: 9.5 }, loText: "Short", hiText: "Long" }));
-    box.append(monitorCard({ label: "Breathing", icon: "lungs", v: rr, shown: rr == null ? "" : String(rr), unit: " /min", r: normalRange(d, "respiration") }));
-    box.append(monitorCard({ label: "SpO2", icon: "drop", v: sp, shown: sp == null ? "" : String(sp), unit: " %", r: normalRange(d, "spO2"), goodHigh: true }));
-    box.append(monitorCard({ label: "Skin temp", icon: "temp", v: tmp, shown: tmp == null ? "" : (tmp > 0 ? "+" : "") + String(tmp), unit: " °C", r: normalRange(d, "SkinTempDev") }));
+    box.append(monitorCard({ label: "Schlaf", icon: "moon", v: sl, shown: sl == null ? "" : hm(sl * 60), unit: "", r: { lo: 7.5, hi: 9.5, min: 5, max: 9.5 }, loText: "Kurz", hiText: "Lang" }));
+    box.append(monitorCard({ label: "Atmung", icon: "lungs", v: rr, shown: rr == null ? "" : String(rr), unit: " /min", r: normalRange(d, "respiration") }));
+    box.append(monitorCard({ label: "Sauerstoff", icon: "drop", v: sp, shown: sp == null ? "" : String(sp), unit: " %", r: normalRange(d, "spO2"), goodHigh: true }));
+    box.append(monitorCard({ label: "Hauttemperatur", icon: "temp", v: tmp, shown: tmp == null ? "" : (tmp > 0 ? "+" : "") + String(tmp), unit: " °C", r: normalRange(d, "SkinTempDev") }));
   }
 
   function renderCheckin(d) {
@@ -701,9 +714,9 @@
     const mc = clear($("mini-checkin"));
     mc.append(el("div", { class: "mini-k", text: "Check-in" }));
     if (c.at) mc.append(el("div", { class: "mini-v " + (c.feel != null && c.feel <= P.rules.feelMax ? "v-warn" : "v-good"), text: c.feel != null ? c.feel + "/10" : "✓" }),
-      el("div", { class: "mini-s", text: [c.sore ? "legs sore" : null, c.sick && c.sick !== "no" ? "sick" : null].filter(Boolean).join(" · ") || "feeling noted" }));
+      el("div", { class: "mini-s", text: [c.sore ? "Beine schwer" : null, c.sick && c.sick !== "no" ? "krank" : null].filter(Boolean).join(" · ") || "Gefühl notiert" }));
     else mc.append(el("div", { class: "mini-v v-blue", text: "Tippen" }), el("div", { class: "mini-s", text: "Wie fühlst du dich?" }));
-    $("checkin-saved").textContent = c.at ? "Saved " + new Date(c.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + ". Today's plan already takes it into account." : "Your answers change today's plan straight away.";
+    $("checkin-saved").textContent = c.at ? "Gespeichert " + new Date(c.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + ". Der Plan für heute berücksichtigt es schon." : "Deine Antworten ändern den Plan für heute sofort.";
   }
 
   let pushTimer = null;
@@ -716,7 +729,7 @@
     pushTimer = setTimeout(() => {
       const parts = [];
       if (c.feel != null) parts.push(`feel ${c.feel}/10`);
-      if (c.sore) parts.push("legs sore");
+      if (c.sore) parts.push("Beine schwer");
       if (c.sick && c.sick !== "no") parts.push(c.sick === "above" ? "sick above neck" : "fever/chest");
       api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comments: "Check-in: " + (parts.join(", ") || "ok") }) })
         .catch(() => { $("checkin-saved").textContent += " (Saved on this device only; intervals.icu was not reachable.)"; });
@@ -791,11 +804,11 @@
 
   function renderSleep(d, box) {
     const w = S.wellness[d];
-    if (!w || !w.sleepSecs) { box.append(el("p", { class: "muted", text: "No sleep synced for last night yet. The sync runs at 06:30, 09:30, 13:00 and 22:00." })); return; }
+    if (!w || !w.sleepSecs) { box.append(el("p", { class: "muted", text: "Für letzte Nacht ist noch kein Schlaf da. Abgeglichen wird um 06:30, 09:30, 13:00 und 22:00 Uhr." })); return; }
     const total = (w.DeepSleep || 0) + (w.REMSleep || 0) + (w.LightSleep || 0) + (w.AwakeMin || 0);
     if (total) {
       const bar = el("div", { class: "stack" });
-      for (const [k, name, cls] of [["DeepSleep", "Deep", "s-deep"], ["REMSleep", "REM", "s-rem"], ["LightSleep", "Light", "s-light"], ["AwakeMin", "Awake", "s-awake"]]) {
+      for (const [k, name, cls] of [["DeepSleep", "Tief", "s-deep"], ["REMSleep", "REM", "s-rem"], ["LightSleep", "Leicht", "s-light"], ["AwakeMin", "Wach", "s-awake"]]) {
         if (!w[k]) continue;
         const seg = el("div", { class: "seg-bar " + cls, title: `${name} ${hm(w[k])}` });
         seg.style.flexGrow = String(w[k]);
@@ -803,7 +816,7 @@
       }
       box.append(bar);
       const leg = el("div", { class: "legend" });
-      for (const [k, name, cls] of [["DeepSleep", "Deep", "s-deep"], ["REMSleep", "REM", "s-rem"], ["LightSleep", "Light", "s-light"], ["AwakeMin", "Awake", "s-awake"]])
+      for (const [k, name, cls] of [["DeepSleep", "Tief", "s-deep"], ["REMSleep", "REM", "s-rem"], ["LightSleep", "Leicht", "s-light"], ["AwakeMin", "Wach", "s-awake"]])
         if (w[k] != null) leg.append(el("span", {}, el("i", { class: cls }), document.createTextNode(`${name} ${hm(w[k])}`)));
       box.append(leg);
     }
@@ -838,7 +851,7 @@
     for (const [k, l, u, tgv] of [["kcal", "kcal", "", n.kcal], ["p", "Eiweiß", " g", n.protein], ["c", "Kohlenh.", " g", n.carbs], ["f", "Fett", " g", n.fat]]) {
       const tg = mid(tgv), fr = tg ? Math.min(1, t[k] / tg) : 0;
       const bar = el("div", { class: "fbar" }, el("i")); bar.firstChild.style.width = Math.round(fr * 100) + "%"; bar.firstChild.style.background = window.RG(fr);
-      row.append(el("div", null, el("b", { text: any ? String(t[k]) : "0" }), bar, el("span", { text: l + " / " + tg + u })));
+      row.append(el("div", null, el("b", { text: any ? String(t[k]) : "0" }), bar, el("span", { text: l }), el("span", { text: "von " + tg + u })));
     }
     mf.append(row);
   }
@@ -862,10 +875,11 @@
 
   // ------------------------------------------------------------ activities: last one on Today, toast for new ones
   const isRideAct = (a) => /Ride/.test(a.type || "");
+  const de = (v) => String(v).replace(".", ",");
   const isGymAct = (a) => /Weight|Strength|Workout/.test(a.type || "");
   function actLine(a) {
     const bits = [hm((a.moving_time || a.elapsed_time || 0) / 60)];
-    if (isRideAct(a) && a.distance) bits.push(round(a.distance / 1000, 1) + " km");
+    if (isRideAct(a) && a.distance) bits.push(de(round(a.distance / 1000, 1)) + " km");
     if (a.icu_weighted_avg_watts) bits.push(a.icu_weighted_avg_watts + " W");
     if (isGymAct(a) && a.average_heartrate) bits.push(Math.round(a.average_heartrate) + " bpm");
     return bits.join(" · ");
@@ -916,18 +930,15 @@
     clear($("cyc-tiles")).append(
       tile("Diese Woche", hm(sum(wk, (a) => a.moving_time) / 60), "", `${round(sum(wk, (a) => a.distance) / 1000, 0)} km · Last ${sum(wk, (a) => a.icu_training_load)}`, "v-blue"),
       tile("Letzte 4 Wochen", hm(sum(r28, (a) => a.moving_time) / 60), "", `${r28.length} Fahrten · ${round(sum(r28, (a) => a.distance) / 1000, 0)} km`, "v-white"),
-      tile("FTP", ftp(), "W", round(ftp() / kg, 2) + " W/kg", "v-blue"),
+      tile("FTP", ftp(), "W", de(round(ftp() / kg, 2)) + " W/kg", "v-blue"),
       tile("Längste (4 Wo.)", r28.length ? hm(Math.max(...r28.map((a) => a.moving_time || 0)) / 60) : "–", "", "Ziel: 4 h+", "v-good"));
     const box = clear($("ride-list"));
     if (!rides.length) box.append(el("p", { class: "muted card", text: "Keine Fahrten in den letzten 4 Monaten." }));
-    let curMonth = "";
-    for (const a of rides.slice(0, 12)) {
+    for (const a of rides.slice(0, 6)) {
       const d = (a.start_date_local || "").slice(0, 10);
-      const m = parse(d).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
-      if (m !== curMonth) { curMonth = m; box.append(el("div", { class: "list-h", text: m })); }
       const row = el("button", { type: "button", class: "card ride-row" },
-        el("span", { class: "rr-d" }, el("b", { text: String(parse(d).getDate()) }), el("span", { text: parse(d).toLocaleDateString("de-DE", { weekday: "short" }) })),
-        el("span", { class: "rr-t" }, el("b", { text: a.name || a.type }), el("span", { class: "mini-s", text: [hm((a.moving_time || 0) / 60), a.distance ? round(a.distance / 1000, 1) + " km" : null, a.trainer || /Virtual/.test(a.type) ? "Rolle" : "draußen"].filter(Boolean).join(" · ") })),
+        el("span", { class: "rr-d" }, el("b", { text: String(parse(d).getDate()) }), el("span", { text: parse(d).toLocaleDateString("de-DE", { month: "short" }) })),
+        el("span", { class: "rr-t" }, el("b", { text: a.name || a.type }), el("span", { class: "mini-s", text: [hm((a.moving_time || 0) / 60), a.distance ? de(round(a.distance / 1000, 1)) + " km" : null, a.trainer || /Virtual/.test(a.type) ? "Rolle" : "draußen"].filter(Boolean).join(" · ") })),
         el("span", { class: "rr-n" }, el("b", { class: "v-blue", text: a.icu_weighted_avg_watts ? a.icu_weighted_avg_watts + " W" : "–" }), el("span", { text: a.icu_training_load != null ? "Last " + a.icu_training_load : "" })));
       row.addEventListener("click", () => openRide(a));
       box.append(row);
@@ -1023,18 +1034,18 @@
     const f = A.icu_ftp || ftp();
     const grid = el("div", { class: "stats" });
     grid.append(
-      stat("Time", hm((A.moving_time || 0) / 60), "", "v-white"),
-      stat("Distance", A.distance ? round(A.distance / 1000, 1) : null, "km", "v-white"),
-      stat("Load", A.icu_training_load, "", "v-blue"),
-      stat("Avg power", A.icu_average_watts, "W", "v-blue"),
-      stat("Norm. power", A.icu_weighted_avg_watts, "W", "v-blue"),
-      stat("Intensity", A.icu_intensity != null ? Math.round(A.icu_intensity) : null, "%", A.icu_intensity > 90 ? "v-warn" : "v-blue"),
-      stat("Avg HR", A.average_heartrate != null ? Math.round(A.average_heartrate) : null, "bpm", "v-hr"),
-      stat("Max HR", A.max_heartrate, "bpm", "v-hr"),
-      stat("Cadence", A.average_cadence != null ? Math.round(A.average_cadence) : null, "rpm", "v-white"),
-      stat("Calories", A.calories, "kcal", "v-warn"),
-      stat("Climbing", A.total_elevation_gain != null ? Math.round(A.total_elevation_gain) : null, "m", "v-white"),
-      stat("Carbs used", A.carbs_used, "g", "v-warn"));
+      stat("Zeit", hm((A.moving_time || 0) / 60), "", "v-white"),
+      stat("Strecke", A.distance ? round(A.distance / 1000, 1) : null, "km", "v-white"),
+      stat("Last", A.icu_training_load, "", "v-blue"),
+      stat("Ø Leistung", A.icu_average_watts, "W", "v-blue"),
+      stat("Norm. Leistung", A.icu_weighted_avg_watts, "W", "v-blue"),
+      stat("Intensität", A.icu_intensity != null ? Math.round(A.icu_intensity) : null, "%", A.icu_intensity > 90 ? "v-warn" : "v-blue"),
+      stat("Ø Puls", A.average_heartrate != null ? Math.round(A.average_heartrate) : null, "bpm", "v-hr"),
+      stat("Max. Puls", A.max_heartrate, "bpm", "v-hr"),
+      stat("Trittfrequenz", A.average_cadence != null ? Math.round(A.average_cadence) : null, "rpm", "v-white"),
+      stat("Kalorien", A.calories, "kcal", "v-warn"),
+      stat("Höhenmeter", A.total_elevation_gain != null ? Math.round(A.total_elevation_gain) : null, "m", "v-white"),
+      stat("Kohlenhydrate", A.carbs_used, "g", "v-warn"));
     body.append(grid);
     const tags = el("div", { class: "chips" });
     if (A.decoupling != null) tags.append(el("span", { class: "chip " + (A.decoupling > 5 ? "c-adj" : "c-good"), text: `HR drift ${round(A.decoupling, 1)} %` }));
@@ -1059,9 +1070,9 @@
     // zones
     const pz = (A.icu_zone_times || []).filter((z) => /^Z\d$/.test(z.id));
     const pzl = ["Recovery", "Zone 2", "Tempo", "Threshold", "VO2max", "Anaerobic", "Sprint"];
-    if (pz.some((z) => z.secs)) body.append(zoneBars("Time in power zones", pz.map((z, i) => ({ k: pzl[i] || z.id, s: z.secs })), "pz"));
+    if (pz.some((z) => z.secs)) body.append(zoneBars("Zeit in Leistungszonen", pz.map((z, i) => ({ k: pzl[i] || z.id, s: z.secs })), "pz"));
     const hz = A.icu_hr_zone_times || [];
-    if (hz.some((x) => x)) body.append(zoneBars("Time in heart rate zones", hz.map((x, i) => ({ k: "Z" + (i + 1), s: x })), "hz"));
+    if (hz.some((x) => x)) body.append(zoneBars("Zeit in Pulszonen", hz.map((x, i) => ({ k: "Z" + (i + 1), s: x })), "hz"));
 
     // best efforts in this ride
     const c = R.curve;
@@ -1069,7 +1080,7 @@
       const best = (sec) => { const i = c.secs.indexOf(sec); return i >= 0 ? c.watts[i] : null; };
       const row = el("div", { class: "stats bests" });
       for (const [lab, sec] of [["5 s", 5], ["1 min", 60], ["5 min", 300], ["20 min", 1200], ["60 min", 3600]]) { const v = best(sec); if (v) row.append(stat(lab, v, "W", sec >= 1200 ? "v-blue" : sec >= 300 ? "v-good" : "v-warn")); }
-      if (row.childNodes.length) body.append(el("h3", { class: "gh", text: "Best power in this ride" }), row);
+      if (row.childNodes.length) body.append(el("h3", { class: "gh", text: "Beste Leistung in dieser Fahrt" }), row);
     }
 
     // intervals / laps
@@ -1082,7 +1093,7 @@
         el("td", { text: iv.type === "WORK" ? "Work" : iv.type === "RECOVERY" ? "Easy" : String(k + 1) }), el("td", { text: mmss(iv.moving_time) }),
         el("td", { class: "num", text: iv.average_watts != null ? String(iv.average_watts) : "–" }), el("td", { class: "num", text: iv.average_watts && f ? Math.round(100 * iv.average_watts / f) + "%" : "–" }),
         el("td", { class: "num", text: iv.average_heartrate != null ? String(Math.round(iv.average_heartrate)) : "–" }), el("td", { class: "num", text: iv.average_cadence != null ? String(Math.round(iv.average_cadence)) : "–" }))));
-      t.append(tb); body.append(el("h3", { class: "gh", text: "Intervals" }), t);
+      t.append(tb); body.append(el("h3", { class: "gh", text: "Intervalle" }), t);
     }
 
     // route outline for outdoor rides (drawn from GPS points, no map service needed)
@@ -1101,10 +1112,10 @@
         const dstr = pts.map((p, i) => (i ? "L" : "M") + ((p[0] - x0) * sc + 10).toFixed(1) + "," + ((y1 - p[1]) * sc + 10).toFixed(1)).join("");
         const sv2 = svg("svg", { viewBox: `0 0 ${W.toFixed(0)} ${H.toFixed(0)}`, class: "route", role: "img", "aria-label": "Route outline" });
         sv2.append(svg("path", { d: dstr, class: "route-ln" }));
-        body.append(el("h3", { class: "gh", text: "Route" }), sv2);
+        body.append(el("h3", { class: "gh", text: "Strecke" }), sv2);
       }
     }
-    if (A.description && !/^\s*$/.test(A.description)) body.append(el("h3", { class: "gh", text: "Notes" }), el("p", { class: "small pre", text: A.description }));
+    if (A.description && !/^\s*$/.test(A.description)) body.append(el("h3", { class: "gh", text: "Notizen" }), el("p", { class: "small pre", text: A.description }));
   }
   function zoneBars(title, rows, cls) {
     const tot = rows.reduce((x, r) => x + (r.s || 0), 0) || 1;
@@ -1122,11 +1133,11 @@
       const d = (a.start_date_local || "").slice(0, 10);
       b.append(el("p", { class: "muted small", text: fmtDate(d, { weekday: "long", day: "numeric", month: "long" }) + " · " + (a.start_date_local || "").slice(11, 16) }));
       b.append(el("div", { class: "stats" },
-        stat("Time", hm((a.moving_time || a.elapsed_time || 0) / 60), "", "v-white"),
-        stat("Avg HR", a.average_heartrate != null ? Math.round(a.average_heartrate) : null, "bpm", "v-hr"),
-        stat("Max HR", a.max_heartrate, "bpm", "v-hr"),
-        stat("Load", a.icu_training_load, "", "v-blue"),
-        stat("Calories", a.calories, "kcal", "v-warn")));
+        stat("Zeit", hm((a.moving_time || a.elapsed_time || 0) / 60), "", "v-white"),
+        stat("Ø Puls", a.average_heartrate != null ? Math.round(a.average_heartrate) : null, "bpm", "v-hr"),
+        stat("Max. Puls", a.max_heartrate, "bpm", "v-hr"),
+        stat("Last", a.icu_training_load, "", "v-blue"),
+        stat("Kalorien", a.calories, "kcal", "v-warn")));
       const sets = parseBevel(a.description || "");
       if (sets.length) {
         for (const ex of sets) {
@@ -1154,8 +1165,8 @@
   function renderGymRecent() {
     const box = $("gym-recent"); if (!box) return;
     clear(box);
-    const list = S.activities.filter(isGymAct).slice(0, 6);
-    if (!list.length) { box.append(el("p", { class: "muted small", text: "No gym sessions in intervals.icu in the last 4 months." })); return; }
+    const list = S.activities.filter(isGymAct).slice(0, 3);
+    if (!list.length) { box.append(el("p", { class: "muted small", text: "Keine Gym-Einheiten in den letzten 4 Monaten." })); return; }
     for (const a of list) {
       const d = (a.start_date_local || "").slice(0, 10);
       const sets = parseBevel(a.description || "");
@@ -1163,7 +1174,7 @@
       const row = el("button", { type: "button", class: "ride-row gym-row" },
         el("span", { class: "rr-d" }, el("b", { text: String(parse(d).getDate()) }), el("span", { text: parse(d).toLocaleDateString("de-DE", { month: "short" }) })),
         el("span", { class: "rr-t" }, el("b", { text: a.name || "Gym" }), el("span", { class: "mini-s", text: `${hm((a.moving_time || 0) / 60)} · ${sets.length} Übungen` })),
-        el("span", { class: "rr-n" }, el("b", { class: "v-blue", text: vol ? (vol >= 1000 ? round(vol / 1000, 1) + " t" : Math.round(vol) + " kg") : "–" }), el("span", { text: "Volumen" })));
+        el("span", { class: "rr-n" }, el("b", { class: "v-blue", text: vol ? (vol >= 1000 ? de(round(vol / 1000, 1)) + " t" : Math.round(vol) + " kg") : "–" }), el("span", { text: "Volumen" })));
       row.addEventListener("click", () => openOtherAct(a));
       box.append(row);
     }
@@ -1226,7 +1237,7 @@
     clear($("gym-targets")).append(...targets.map((t) => el("span", { class: "chip c-watt", text: MUSCLE_NAME[t] })));
     ensureAthlete(targets);
     // session card
-    $("tc-name").textContent = f ? f.G.name + (f.s.sets ? ` · ${f.s.sets} sets` : "") : "Free session";
+    $("tc-name").textContent = f ? f.G.name + (f.s.sets ? ` · ${f.s.sets} Sätze` : "") : "Freie Einheit";
     const saved = gymWeights();
     let sets = 0, vol = 0;
     if (f) for (const [name, reps, start, n] of f.G.items) {
@@ -1238,7 +1249,7 @@
     clear($("tc-stats")).append(
       statMini("Übungen", f ? f.G.items.length : "–", "v-white"),
       statMini("Sätze", sets || "–", "v-blue"),
-      statMini("Geplantes Volumen", vol ? (vol >= 1000 ? round(vol / 1000, 1) + " t" : Math.round(vol) + " kg") : "–", "v-good"));
+      statMini("Geplantes Volumen", vol ? (vol >= 1000 ? de(round(vol / 1000, 1)) + " t" : Math.round(vol) + " kg") : "–", "v-good"));
     renderTimer();
   }
   function statMini(k, v, c) { return el("div", { class: "tcs" }, el("b", { class: c, text: String(v) }), el("span", { text: k })); }
@@ -1246,12 +1257,14 @@
   // session timer (kept on this device, survives closing the app)
   const TK = "coach.gymTimer";
   const timerState = () => { try { return JSON.parse(localStorage.getItem(TK) || "null") || { acc: 0, start: null }; } catch (e) { return { acc: 0, start: null }; } };
+  const ICONS = { play: "M8 5.5v13l10.5-6.5z", pause: "M7.5 6h3v12h-3zM13.5 6h3v12h-3z", stop: "M7 7h10v10H7z" };
+  function setIcon(id, name) { const p = $(id).querySelector("path"); if (p.getAttribute("d") !== ICONS[name]) p.setAttribute("d", ICONS[name]); }
   let timerTick = null;
   function renderTimer() {
     const t = timerState(), ms = t.acc + (t.start ? Date.now() - t.start : 0), sec = Math.floor(ms / 1000);
     $("tc-time").textContent = `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`;
-    $("tc-go").textContent = t.start ? "❚❚" : "▶"; $("tc-go").setAttribute("aria-label", t.start ? "Pause" : "Start");
-    $("tc-state").textContent = t.start ? "running" : ms ? "paused" : "";
+    setIcon("tc-go", t.start ? "pause" : "play"); $("tc-go").setAttribute("aria-label", t.start ? "Pause" : "Start");
+    $("tc-state").textContent = t.start ? "läuft" : ms ? "angehalten" : "";
     clearInterval(timerTick);
     if (t.start) timerTick = setInterval(() => { if (visible("tab-gym")) renderTimer(); }, 1000);
   }
@@ -1283,9 +1296,9 @@
     const running = !!r.end && left > 0;
     if (r.end && left <= 0) { const late = Date.now() - r.end; r.end = null; saveRest(r); if (late < 60000) { flashRest(); beep(); } }
     $("rest-time").textContent = mmss(running ? left : r.len);
-    $("rest-go").textContent = running ? "■" : "▶"; $("rest-go").setAttribute("aria-label", running ? "Stop rest" : "Start rest");
-    $("rest-state").textContent = running ? "resting" : "";
-    $("rest-bar").style.width = running ? (100 * left / r.len).toFixed(1) + "%" : "0%";
+    setIcon("rest-go", running ? "stop" : "play"); $("rest-go").setAttribute("aria-label", running ? "Pause beenden" : "Pause starten");
+    $("rest-state").textContent = running ? "läuft" : "";
+    $("rest-bar").style.transform = `scaleX(${running ? (left / r.len).toFixed(3) : 0})`;
     $("rest-card").classList.toggle("running", running);
     for (const b of $("rest-presets").children) b.classList.toggle("on", Number(b.dataset.s) === r.len);
     const pill = $("rest-pill");
@@ -1296,7 +1309,7 @@
   }
   function flashRest() {
     const c = $("rest-card"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
-    showToast("Rest is over. Next set!", null);
+    showToast("Pause vorbei. Nächster Satz!", null);
   }
   function restToggle() {
     const r = restState();
@@ -1346,28 +1359,6 @@
       return { a, d: (a.start_date_local || "").slice(0, 10), ex, vol: ex.reduce((x, e) => x + e.sets.reduce((y, s2) => y + (s2.kg || 0) * (s2.reps || 0), 0), 0) };
     });
   }
-  function renderGymStats() {
-    const ss = gymSessions(), mon = mondayOf(today());
-    const pts = [];
-    for (let w = 7; w >= 0; w--) {
-      const m = addDays(mon, -7 * w), e = addDays(m, 6);
-      const v = ss.filter((x) => x.d >= m && x.d <= e).reduce((t, x) => t + x.vol, 0);
-      pts.push({ d: m, v: v / 1000 });
-    }
-    lineChart("gym-chart", [{ name: "Volume", cls: "c1", pts }], { min: 0, area: true, h: 140, fmt: (v) => round(v, 1) + " t", xl: (p) => fmtDate(p.d, { day: "numeric", month: "short" }), xt: (p) => "Week of " + fmtDate(p.d, { day: "numeric", month: "short" }) });
-    // sets per muscle group in the last 4 weeks
-    const cnt = {}; for (const k in MUSCLE_NAME) cnt[k] = 0;
-    for (const x of ss.filter((x) => x.d >= addDays(today(), -27))) for (const e of x.ex) for (const m of musclesOf(e.name)) cnt[m] += e.sets.length;
-    const rows = Object.keys(MUSCLE_NAME).map((k) => ({ k: MUSCLE_NAME[k], s: cnt[k] })).sort((a, b) => b.s - a.s);
-    const box = clear($("gym-muscles"));
-    if (!rows.some((r) => r.s)) { box.append(el("p", { class: "muted small", text: "No gym sets in the last 4 weeks." })); return; }
-    const max = Math.max(...rows.map((r) => r.s));
-    rows.forEach((r) => {
-      const bar = el("span", { class: "zb-bar mz" }); bar.style.width = (100 * r.s / max).toFixed(1) + "%";
-      box.append(el("div", { class: "zb" }, el("span", { class: "zb-k", text: r.k }), el("span", { class: "zb-track" }, bar), el("span", { class: "zb-v", text: r.s ? r.s + " Sätze" : "–" })));
-    });
-  }
-
   // ------------------------------------------------------------ render: week
   const isRide = (a) => /Ride/.test(a.type || "");
   function actsOn(d) { return S.activities.filter((a) => (a.start_date_local || "").slice(0, 10) === d); }
@@ -1395,7 +1386,7 @@
       const s = isT ? decide(d).s : planned(d);
       if (s.mins) plannedMin += s.mins;
       const acts = actsOn(d);
-      for (const a of acts) { doneMin += (a.moving_time || a.elapsed_time || 0) / 60; load += a.icu_training_load || 0; }
+      for (const a of acts) { if (!isGymAct(a)) doneMin += (a.moving_time || a.elapsed_time || 0) / 60; load += a.icu_training_load || 0; }
       const ds = doneState(d, s), mv = movable(d);
       if (swapOf(d) && d >= today()) changed++;
       if (mv) canMove++;
@@ -1427,8 +1418,8 @@
     if (canMove > 1 && !localStorage.getItem("coach.dragHint")) hint.append(document.createTextNode("Halte den Griff ⠿ links und zieh die Einheit auf einen anderen Tag."));
     if (changed) { const r = el("button", { type: "button", class: "wk-reset", text: "Woche wie geplant" }); r.addEventListener("click", () => { for (const d of days) if (d >= today()) localStorage.removeItem(LS.swap(d)); showToast("Woche zurück auf den Plan."); renderAll(); }); hint.append(r); }
     clear($("week-sum")).append(
-      el("span", {}, el("b", { text: hm(plannedMin) }), document.createTextNode("geplant")),
-      el("span", {}, el("b", { text: hm(doneMin) }), document.createTextNode("erledigt")),
+      el("span", {}, el("b", { text: hm(plannedMin) }), document.createTextNode("Ausdauer geplant")),
+      el("span", {}, el("b", { text: hm(doneMin) }), document.createTextNode("davon erledigt")),
       el("span", {}, el("b", { text: String(Math.round(load)) }), document.createTextNode("Last")));
     renderAvail();
     renderRecent();
@@ -1491,10 +1482,10 @@
         el("div", {}, el("strong", { text: `${fmtDate(a.from)} – ${fmtDate(a.to)}` }), el("div", { class: "small", text: MODES[a.mode] + (a.name && !/^Coach:/.test(a.name) ? ` · ${a.name}` : "") })));
       const del = el("button", { type: "button", class: "av-del", text: "Entfernen" });
       del.addEventListener("click", async () => {
-        if (!del.classList.contains("arm")) { del.classList.add("arm"); del.textContent = "Tap again to remove"; return; }
+        if (!del.classList.contains("arm")) { del.classList.add("arm"); del.textContent = "Zum Entfernen noch mal tippen"; return; }
         del.disabled = true; del.textContent = "Removing…";
         try { await api(`/events/${a.id}`, { method: "DELETE" }); await load(); renderAll(); }
-        catch (e) { del.disabled = false; del.textContent = "Entfernen"; $("av-err").textContent = "Couldn't remove it: intervals.icu not reachable."; }
+        catch (e) { del.disabled = false; del.textContent = "Entfernen"; $("av-err").textContent = "Entfernen hat nicht geklappt: intervals.icu ist nicht erreichbar."; }
       });
       row.append(del); box.append(row);
     }
@@ -1504,8 +1495,8 @@
   async function saveAvail() {
     const from = $("av-from").value, to = $("av-to").value, err = $("av-err");
     err.textContent = "";
-    if (!from || !to) { err.textContent = "Please pick both dates."; return; }
-    if (to < from) { err.textContent = "The last day is before the first day."; return; }
+    if (!from || !to) { err.textContent = "Bitte wähle beide Tage aus."; return; }
+    if (to < from) { err.textContent = "Der letzte Tag liegt vor dem ersten."; return; }
     const body = {
       category: "HOLIDAY",
       start_date_local: from + "T00:00:00",
@@ -1519,8 +1510,8 @@
       await api("/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       $("av-from").value = "";
       await load(); renderAll();
-    } catch (e) { err.textContent = "Couldn't save: intervals.icu not reachable. Try again."; }
-    bt.disabled = false; bt.textContent = "Save";
+    } catch (e) { err.textContent = "Speichern hat nicht geklappt: intervals.icu ist nicht erreichbar. Versuch es noch einmal."; }
+    bt.disabled = false; bt.textContent = "Speichern";
   }
 
   function renderRecent() {
@@ -1559,7 +1550,7 @@
     opt = opt || {};
     const host = clear($(id));
     const all = lines.flatMap((l) => l.pts.filter((p) => p.v != null).map((p) => p.v));
-    if (!all.length) { host.append(el("p", { class: "muted small", text: "No data in this range yet." })); return; }
+    if (!all.length) { host.append(el("p", { class: "muted small", text: "In diesem Zeitraum gibt es noch keine Daten." })); return; }
     const Wd = Math.max(260, host.clientWidth || 320), H = opt.h || 150, m = { l: 34, r: lines.length > 1 ? 58 : 12, t: 10, b: 22 };
     let lo = Math.min(...all, opt.min != null ? opt.min : Infinity), hi = Math.max(...all, opt.max != null ? opt.max : -Infinity);
     if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
@@ -1592,10 +1583,11 @@
       if (xb.label) { const tx = svg("text", { x: Math.min(x1, x2) - 6, y: m.t + 10, class: "hl-lbl", "text-anchor": "end" }); tx.textContent = xb.label; s.append(tx); }
     }
     // reference lines (your normal, thresholds)
+    const refLabels = [];
     for (const r of opt.refs || []) {
       if (r.v < lo || r.v > hi) continue;
       s.append(svg("line", { x1: m.l, x2: Wd - m.r, y1: y(r.v), y2: y(r.v), class: "ref" }));
-      if (r.label) { const tx = svg("text", { x: m.l + 4, y: y(r.v) - 4, class: "ref-lbl" }); tx.textContent = r.label; s.append(tx); }
+      if (r.label) { const tx = svg("text", { x: m.l + 4, y: y(r.v) - 4, class: "ref-lbl" }); tx.textContent = r.label; refLabels.push(tx); }
     }
     // lines
     lines.forEach((L) => {
@@ -1639,6 +1631,7 @@
         if (li >= 0) { const tx = svg("text", { x: x(li) + 6, y: y(L.pts[li].v) + 3, class: "lbl" }); tx.textContent = L.name; s.append(tx); }
       }
     });
+    s.append(...refLabels);
     // hover layer
     const cross = svg("line", { y1: m.t, y2: H - m.b, class: "cross hidden" }); s.append(cross);
     const marks = lines.map((L) => { const c = svg("circle", { r: 4, class: "hov " + L.cls + " hidden" }); s.append(c); return c; });
@@ -1682,11 +1675,11 @@
   // Each chart gets a rule-based insight: tag (recover / watch / push / ok), a short text,
   // which points to highlight in luminous blue, and the numbers for the info sheet.
   const TAGS = {
-    recover: { label: "Recover", prio: 3 },
-    watch: { label: "Watch", prio: 2 },
-    push: { label: "Push", prio: 2 },
-    ok: { label: "On track", prio: 1 },
-    none: { label: "No data", prio: 0 }
+    recover: { label: "Erholen", prio: 3 },
+    watch: { label: "Beobachten", prio: 2 },
+    push: { label: "Mehr geht", prio: 2 },
+    ok: { label: "Im Rahmen", prio: 1 },
+    none: { label: "Keine Daten", prio: 0 }
   };
   const wv = (d, f) => { const w = S.wellness[d]; if (!w) return null; const v = typeof f === "function" ? f(w) : num(w[f]); return v == null || isNaN(v) ? null : v; };
   function latest(f) { for (let i = 0; i <= 2; i++) { const d = addDays(today(), -i); const v = wv(d, f); if (v != null) return { d, v }; } return null; }
@@ -1707,129 +1700,139 @@
     // Fitness ramp
     {
       const L = latest("ctl");
-      if (!L) out.fitness = { tag: "none", text: "No fitness data yet." };
+      if (!L) out.fitness = { tag: "none", text: "Noch keine Fitnessdaten." };
       else {
         const prev = wv(addDays(L.d, -7), "ctl"), ramp = prev != null ? L.v - prev : null;
         const brk = availOn(today());
         let tag = "ok", text;
-        if (ramp == null) text = `Fitness ${Math.round(L.v)}. Not enough history for a ramp rate yet.`;
-        else if (ramp > 8) { tag = "recover"; text = `Fitness ${sgn(ramp)} in 7 days. That is faster than your body adapts: keep the easy days truly easy this week.`; }
-        else if (ramp >= 3) text = `Fitness ${sgn(ramp)} in 7 days: a productive build. Keep going as planned.`;
-        else if (brk) text = `Fitness ${sgn(ramp)} in 7 days during planned time off. That is expected and comes back quickly.`;
-        else if (ramp >= 1) { tag = "push"; text = `Fitness ${sgn(ramp)} in 7 days: gentle. Longer Zone 2 rides are the cheapest way to add more.`; }
-        else { tag = "push"; text = `Fitness ${sgn(ramp)} in 7 days: flat or falling. Consistency moves it: hit the planned rides, especially the long one.`; }
-        out.fitness = { tag, text, xband: true, ramp, numbers: `Fitness now ${Math.round(L.v)}${ramp != null ? `, ramp ${sgn(ramp)} per week` : ""}. Productive ramp: +3 to +7 per week.` };
+        if (ramp == null) text = `Fitness ${Math.round(L.v)}. Für einen Anstieg pro Woche fehlen noch Daten.`;
+        else if (ramp > 8) { tag = "recover"; text = `Fitness ${sgn(ramp)} in 7 Tagen. Das ist schneller, als dein Körper mitkommt: Halte die lockeren Tage diese Woche wirklich locker.`; }
+        else if (ramp >= 3) text = `Fitness ${sgn(ramp)} in 7 Tagen, ein guter Aufbau. Mach weiter nach Plan.`;
+        else if (brk) text = `Fitness ${sgn(ramp)} in 7 Tagen während deiner Auszeit. Das ist normal und kommt schnell zurück.`;
+        else if (ramp >= 1) { tag = "push"; text = `Fitness ${sgn(ramp)} in 7 Tagen, ein sanfter Anstieg. Mehr holst du am leichtesten mit längeren Fahrten in Zone 2.`; }
+        else { tag = "push"; text = `Fitness ${sgn(ramp)} in 7 Tagen, kaum Bewegung. Regelmäßigkeit hilft: Fahr die geplanten Einheiten, vor allem die lange.`; }
+        out.fitness = { tag, text, xband: true, ramp, numbers: `Fitness jetzt ${Math.round(L.v)}${ramp != null ? `, Anstieg ${sgn(ramp)} pro Woche` : ""}. Gut sind +3 bis +7 pro Woche.` };
       }
     }
     // Form
     {
       const L = latest(formOf);
-      if (!L) out.form = { tag: "none", text: "No form data yet." };
+      if (!L) out.form = { tag: "none", text: "Noch keine Formdaten." };
       else {
         const f = L.v, zone = (v) => v < -30 ? 0 : v < -10 ? 1 : v <= 5 ? 2 : 3, z = zone(f);
         const pts = series(null, formOf), k = streakBack(pts, (v) => zone(v) === z);
         let tag, text;
-        if (z === 0) { tag = "recover"; text = `Form ${sgn(f)}: deep fatigue. Make the next 1–2 days easy or off before the next hard session.`; }
-        else if (z === 1) { tag = "ok"; text = `Form ${sgn(f)}: productive training zone${k > 1 ? ` for ${k} days` : ""}. This is where fitness is built.`; }
-        else if (z === 2) { tag = "push"; text = `Form ${sgn(f)}: neutral. You can take the planned hard sessions at full intensity.`; }
-        else if (k >= 7 && !availOn(today())) { tag = "push"; text = `Fresh for ${k} days (form ${sgn(f)}). Fitness starts to slip: time to load again.`; }
-        else { tag = "push"; text = `Form ${sgn(f)}: fresh. A good day for a hard session or a test.`; }
+        if (z === 0) { tag = "recover"; text = `Form ${sgn(f)}: stark ermüdet. Mach 1 bis 2 Tage locker oder frei, bevor es wieder hart wird.`; }
+        else if (z === 1) { tag = "ok"; text = `Form ${sgn(f)}: im Aufbaubereich${k > 1 ? `, seit ${k} Tagen` : ""}. Hier entsteht Fitness.`; }
+        else if (z === 2) { tag = "push"; text = `Form ${sgn(f)}: ausgeglichen. Die geplanten harten Einheiten kannst du voll fahren.`; }
+        else if (k >= 7 && !availOn(today())) { tag = "push"; text = `Seit ${k} Tagen frisch (Form ${sgn(f)}). Die Fitness lässt langsam nach: Zeit für neue Belastung.`; }
+        else { tag = "push"; text = `Form ${sgn(f)}: frisch. Ein guter Tag für eine harte Einheit oder einen Test.`; }
         const firstStreak = pts.length - k;
-        out.form = { tag, text, hl: (p, i) => p.v < -30 || i >= firstStreak, hlLabel: z === 0 ? "Deep fatigue" : "Current stretch",
-          numbers: `Form today ${sgn(f)}. Productive: −10 to −30. Fresh: above +5.` };
+        out.form = { tag, text, hl: (p, i) => p.v < -30 || i >= firstStreak, hlLabel: z === 0 ? "Stark ermüdet" : "Aktuelle Phase",
+          numbers: `Form heute ${sgn(f)}. Aufbau: −10 bis −30. Frisch: über +5.` };
       }
     }
     // Readiness
     {
       const L = latest("readiness");
-      if (!L) out.readiness = { tag: "none", text: "No readiness score yet." };
+      if (!L) out.readiness = { tag: "none", text: "Noch kein Readiness-Wert." };
       else {
         const r = L.v, a7 = mean(windowVals(L.d, "readiness", 0, 6)), a28 = mean(windowVals(L.d, "readiness", 7, 34));
-        let tag = "ok", text = `Readiness ${Math.round(r)}: in your normal range.`;
-        if (r < R.readinessMin) { tag = "recover"; text = `Readiness ${Math.round(r)} is under ${R.readinessMin}. Hard sessions swap to Zone 2 today.`; }
-        else if (a28 != null && a7 < a28 - 5) { tag = "watch"; text = `7-day average ${Math.round(a7)} is below your usual ${Math.round(a28)}. Protect sleep and keep easy days easy.`; }
-        else if (r >= 70) { tag = "push"; text = `Readiness ${Math.round(r)}: well recovered. Go full on today's hard session.`; }
-        out.readiness = { tag, text, hl: (p) => p.v < R.readinessMin, hlLabel: `Under ${R.readinessMin}`, refs: [{ v: R.readinessMin, label: String(R.readinessMin) }],
-          numbers: `Today ${Math.round(r)}, 7-day average ${a7 != null ? Math.round(a7) : "–"}${a28 != null ? `, before that ${Math.round(a28)}` : ""}.` };
+        let tag = "ok", text = `Bereitschaft ${Math.round(r)}: in deinem normalen Bereich.`;
+        if (r < R.readinessMin) { tag = "recover"; text = `Bereitschaft ${Math.round(r)} liegt unter ${R.readinessMin}. Harte Einheiten werden heute zu Zone 2.`; }
+        else if (a28 != null && a7 < a28 - 5) { tag = "watch"; text = `Dein 7-Tage-Schnitt ${Math.round(a7)} liegt unter deinen üblichen ${Math.round(a28)}. Achte auf Schlaf und halte lockere Tage locker.`; }
+        else if (r >= 70) { tag = "push"; text = `Bereitschaft ${Math.round(r)}: gut erholt. Wenn heute etwas Hartes ansteht, fahr es voll.`; }
+        out.readiness = { tag, text, hl: (p) => p.v < R.readinessMin, hlLabel: `Unter ${R.readinessMin}`, refs: [{ v: R.readinessMin, label: String(R.readinessMin) }],
+          numbers: `Heute ${Math.round(r)}, 7-Tage-Schnitt ${a7 != null ? Math.round(a7) : "–"}${a28 != null ? `, davor ${Math.round(a28)}` : ""}.` };
       }
     }
     // HRV
     {
       const L = latest("hrv"), N = L && hrvNorm(L.d);
-      if (!L) out.hrv = { tag: "none", text: "No HRV yet." };
-      else if (!N) out.hrv = { tag: "ok", text: `HRV ${Math.round(L.v)} ms. A week of data is needed to know your normal.` };
+      if (!L) out.hrv = { tag: "none", text: "Noch keine HRV." };
+      else if (!N) out.hrv = { tag: "ok", text: `HRV ${Math.round(L.v)} ms. Für deinen Normalwert braucht es eine Woche Daten.` };
       else {
         const isLow = (v, d) => { const n = hrvNorm(d); return n && v < n.lo; };
         const k = streakBack(series("hrv"), isLow);
-        let tag = "ok", text = `HRV ${Math.round(L.v)} ms: within your normal ${Math.round(N.lo)}–${Math.round(N.hi)} ms.`;
-        if (k >= 3) { tag = "recover"; text = `HRV below your normal ${k} days in a row. Recovery first: easy rides and an early night until it bounces back.`; }
-        else if (L.v < N.lo && L.v <= N.med * (1 - R.hrvDropPct / 100)) { tag = "recover"; text = `HRV ${Math.round(L.v)} ms is ${Math.round((1 - L.v / N.med) * 100)}% under your normal ${Math.round(N.med)} ms. That is a swap signal: hard sessions become Zone 2 today.`; }
-        else if (L.v < N.lo) { tag = "watch"; text = `HRV ${Math.round(L.v)} ms is below your normal (${Math.round(N.lo)}–${Math.round(N.hi)}). One low day is fine; watch tomorrow.`; }
-        else if (L.v > N.hi) { tag = "push"; text = `HRV ${Math.round(L.v)} ms is above your normal: your body is well recovered.`; }
-        out.hrv = { tag, text, hl: (p) => isLow(p.v, p.d), hlLabel: "Below your normal", refs: [{ v: N.med, label: "normal" }],
-          numbers: `Last ${Math.round(L.v)} ms. Your normal right now: ${Math.round(N.lo)}–${Math.round(N.hi)} ms (middle ${Math.round(N.med)}).` };
+        let tag = "ok", text = `HRV ${Math.round(L.v)} ms: in deinem normalen Bereich von ${Math.round(N.lo)} bis ${Math.round(N.hi)} ms.`;
+        if (k >= 3) { tag = "recover"; text = `HRV seit ${k} Tagen unter deinem Normalwert. Erholung geht vor: locker fahren und früh ins Bett, bis sie wieder steigt.`; }
+        else if (L.v < N.lo && L.v <= N.med * (1 - R.hrvDropPct / 100)) { tag = "recover"; text = `HRV ${Math.round(L.v)} ms, das sind ${Math.round((1 - L.v / N.med) * 100)} % unter deinem Normalwert ${Math.round(N.med)} ms. Das ist ein Warnsignal: Harte Einheiten werden heute zu Zone 2.`; }
+        else if (L.v < N.lo) { tag = "watch"; text = `HRV ${Math.round(L.v)} ms liegt unter deinem normalen Bereich (${Math.round(N.lo)} bis ${Math.round(N.hi)}). Ein niedriger Tag ist in Ordnung, schau morgen noch mal.`; }
+        else if (L.v > N.hi) { tag = "push"; text = `HRV ${Math.round(L.v)} ms liegt über deinem normalen Bereich: Dein Körper ist gut erholt.`; }
+        out.hrv = { tag, text, hl: (p) => isLow(p.v, p.d), hlLabel: "Unter deinem Normalwert", refs: [{ v: N.med, label: "normal" }],
+          numbers: `Zuletzt ${Math.round(L.v)} ms. Normal sind gerade ${Math.round(N.lo)} bis ${Math.round(N.hi)} ms (Mitte ${Math.round(N.med)}).` };
       }
     }
     // Resting HR
     {
       const L = latest("restingHR");
-      if (!L) out.rhr = { tag: "none", text: "No resting HR yet." };
+      if (!L) out.rhr = { tag: "none", text: "Noch kein Ruhepuls." };
       else {
         const base = baselineRhr(L.d), diff = L.v - base;
-        let tag = "ok", text = `Resting HR ${Math.round(L.v)} bpm: at your normal (${Math.round(base)}).`;
-        if (diff >= R.rhrAbove) { tag = "recover"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above your normal ${Math.round(base)}. Fatigue, stress or a cold coming: take it easy.`; }
-        else if (diff >= R.rhrWatch) { tag = "watch"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above normal. With a low HRV this counts as a swap signal; otherwise watch it tomorrow.`; }
-        else if (diff >= 2) { tag = "watch"; text = `Resting HR ${Math.round(L.v)} is ${Math.round(diff)} above your normal ${Math.round(base)}. Small rise: on its own just normal day-to-day noise, but watch it.`; }
-        else if (diff <= -2) text = `Resting HR ${Math.round(L.v)} bpm, below your normal ${Math.round(base)}. Well recovered.`;
-        out.rhr = { tag, text, hl: (p) => p.v >= baselineRhr(p.d) + R.rhrAbove, hlLabel: `${R.rhrAbove}+ above normal`, refs: [{ v: base, label: "normal" }],
-          numbers: `Last ${Math.round(L.v)} bpm. Your normal (28-day middle): ${Math.round(base)} bpm. Swap signal from ${Math.round(base + R.rhrAbove)} bpm.` };
+        let tag = "ok", text = `Ruhepuls ${Math.round(L.v)}: normal für dich (${Math.round(base)}).`;
+        if (diff >= R.rhrAbove) { tag = "recover"; text = `Ruhepuls ${Math.round(L.v)}, das sind ${Math.round(diff)} mehr als normal (${Math.round(base)}). Müdigkeit, Stress oder eine Erkältung: Mach langsam.`; }
+        else if (diff >= R.rhrWatch) { tag = "watch"; text = `Ruhepuls ${Math.round(L.v)}, das sind ${Math.round(diff)} mehr als normal. Mit niedriger HRV ist das ein Warnsignal, sonst schau morgen noch mal.`; }
+        else if (diff >= 2) { tag = "watch"; text = `Ruhepuls ${Math.round(L.v)}, das sind ${Math.round(diff)} mehr als normal (${Math.round(base)}). Allein ist das eine übliche Schwankung, behalte es im Blick.`; }
+        else if (diff <= -2) text = `Ruhepuls ${Math.round(L.v)}, niedriger als normal (${Math.round(base)}). Gut erholt.`;
+        out.rhr = { tag, text, hl: (p) => p.v >= baselineRhr(p.d) + R.rhrAbove, hlLabel: `${R.rhrAbove}+ über normal`, refs: [{ v: base, label: "normal" }],
+          numbers: `Zuletzt ${Math.round(L.v)}. Normal (Mitte der letzten 28 Tage): ${Math.round(base)}. Warnsignal ab ${Math.round(base + R.rhrAbove)}.` };
       }
     }
     // Sleep
     {
       const L = latest(sleepHOf);
-      if (!L) out.sleep = { tag: "none", text: "No sleep data yet." };
+      if (!L) out.sleep = { tag: "none", text: "Noch keine Schlafdaten." };
       else {
         const week = windowVals(L.d, sleepHOf, 0, 6), avg = mean(week), debt = week.reduce((t, h) => t + Math.max(0, 8 - h), 0);
         const prev = wv(addDays(L.d, -1), sleepHOf);
-        let tag = "ok", text = `Averaging ${hm(avg * 60)} this week. Sleep is doing its job.`;
-        if (L.v < R.sleepMinH) { tag = "recover"; text = `Only ${hm(L.v * 60)} last night. That is a swap signal: aim for bed before midnight tonight.`; }
-        else if (L.v < R.twoNightsMinH && prev != null && prev < R.twoNightsMinH) { tag = "recover"; text = `Two short nights in a row. Recovery is limited: an early night matters more than any session.`; }
-        else if (debt >= 3) { tag = "watch"; text = `Sleep debt ${hm(debt * 60)} this week vs 8 h a night. Bed 30 min earlier for 4 nights clears most of it.`; }
-        else if (avg < 7.5) { tag = "watch"; text = `Averaging ${hm(avg * 60)}. Another 30 min a night is the easiest recovery gain you have.`; }
-        out.sleep = { tag, text, hl: (p) => p.v < 7, hlLabel: "Under 7 h", refs: [{ v: 7, label: "7 h" }],
-          numbers: `Last night ${hm(L.v * 60)}. 7-night average ${hm(avg * 60)}, debt vs 8 h: ${hm(debt * 60)}.` };
+        let tag = "ok", text = `Im Schnitt ${hm(avg * 60)} diese Woche. Dein Schlaf passt.`;
+        if (L.v < R.sleepMinH) { tag = "recover"; text = `Letzte Nacht nur ${hm(L.v * 60)}. Das ist ein Warnsignal: Geh heute vor Mitternacht ins Bett.`; }
+        else if (L.v < R.twoNightsMinH && prev != null && prev < R.twoNightsMinH) { tag = "recover"; text = `Zwei kurze Nächte hintereinander. Deine Erholung leidet: Früh schlafen bringt jetzt mehr als jede Einheit.`; }
+        else if (debt >= 3) { tag = "watch"; text = `Dir fehlen diese Woche ${hm(debt * 60)} Schlaf bei 8 h pro Nacht. Ein paar Nächte 30 min früher ins Bett holen einen Teil auf.`; }
+        else if (avg < 7.5) { tag = "watch"; text = `Im Schnitt ${hm(avg * 60)}. 30 min mehr pro Nacht sind deine einfachste Verbesserung.`; }
+        out.sleep = { tag, text, hl: (p) => p.v < 7, hlLabel: "Unter 7 h", refs: [{ v: 7, label: "7 h" }],
+          numbers: `Letzte Nacht ${hm(L.v * 60)}. Schnitt über 7 Nächte ${hm(avg * 60)}, es fehlen ${hm(debt * 60)} bis 8 h pro Nacht.` };
       }
     }
     // Sleep score
     {
       const L = latest(sleepScoreOf);
-      if (!L) out.sleepscore = { tag: "none", text: "No sleep score yet." };
+      if (!L) out.sleepscore = { tag: "none", text: "Noch kein Schlafwert." };
       else {
         const a7 = mean(windowVals(L.d, sleepScoreOf, 0, 6)), h = wv(L.d, sleepHOf);
-        let tag = "ok", text = `Sleep score ${Math.round(L.v)}, 7-day average ${Math.round(a7)}.`;
-        if (L.v < 60) { tag = "watch"; text = h != null && h >= 7 ? `Score ${Math.round(L.v)} although you slept ${hm(h * 60)}: quality was low. Late meals, screens or a warm room are the usual causes.` : `Score ${Math.round(L.v)}: a short or restless night. Go to bed earlier tonight.`; }
-        else if (a7 < 65) { tag = "watch"; text = `7-day average ${Math.round(a7)}. Your sleep is the weak spot of recovery right now.`; }
-        out.sleepscore = { tag, text, hl: (p) => p.v < 60, hlLabel: "Under 60", refs: [{ v: 60, label: "60" }],
-          numbers: `Last night ${Math.round(L.v)}, 7-day average ${Math.round(a7)}. Aim for 70+.` };
+        let tag = "ok", text = `Schlafwert ${Math.round(L.v)}, 7-Tage-Schnitt ${Math.round(a7)}.`;
+        if (L.v < 60) { tag = "watch"; text = h != null && h >= 7 ? `Schlafwert ${Math.round(L.v)}, obwohl du ${hm(h * 60)} geschlafen hast: Die Qualität war niedrig. Meist liegt es an spätem Essen, Bildschirmen oder einem warmen Zimmer.` : `Schlafwert ${Math.round(L.v)}: kurze oder unruhige Nacht. Geh heute früher ins Bett.`; }
+        else if (a7 < 65) { tag = "watch"; text = `7-Tage-Schnitt ${Math.round(a7)}. Schlaf ist gerade der Schwachpunkt deiner Erholung.`; }
+        out.sleepscore = { tag, text, hl: (p) => p.v < 60, hlLabel: "Unter 60", refs: [{ v: 60, label: "60" }],
+          numbers: `Letzte Nacht ${Math.round(L.v)}, 7-Tage-Schnitt ${Math.round(a7)}. Ziel: 70 oder mehr.` };
       }
     }
     return out;
   }
 
-  const CHART_NAMES = { fitness: "Fitness", form: "Form", readiness: "Readiness", hrv: "HRV", rhr: "Resting HR", sleep: "Sleep", sleepscore: "Sleep score" };
+  const CHART_NAMES = { fitness: "Fitness", form: "Form", readiness: "Readiness", hrv: "HRV", rhr: "Ruhepuls", sleep: "Schlaf", sleepscore: "Schlafwert" };
   function tagPill(tag) { return el("span", { class: "tag t-" + tag, text: TAGS[tag].label }); }
-  function renderFocus(I) {
-    const box = clear($("focus-list"));
+  /** the two things about your body that matter most today */
+  function bodyInsights() {
+    const I = lastInsights = insights();
     const keys = Object.keys(I).filter((k) => I[k].tag !== "ok" && I[k].tag !== "none")
-      .sort((a, b) => TAGS[I[b].tag].prio - TAGS[I[a].tag].prio || (I[b].tag === "recover") - (I[a].tag === "recover"));
-    if (!keys.length) { box.append(el("p", { class: "muted", text: "Everything is in your normal range. Train as planned and keep the long rides long." })); return; }
-    for (const k of keys.slice(0, 3)) {
-      const row = el("button", { type: "button", class: "focus-row" }, tagPill(I[k].tag),
-        el("span", { class: "fr-t" }, el("b", { text: CHART_NAMES[k] + ". " }), document.createTextNode(I[k].text)));
-      row.addEventListener("click", () => $("cc-" + k).scrollIntoView({ behavior: "smooth", block: "center" }));
-      box.append(row);
-    }
+      .sort((x, y) => TAGS[I[y].tag].prio - TAGS[I[x].tag].prio || (I[y].tag === "watch") - (I[x].tag === "watch")).slice(0, 2);
+    if (!keys.length) return [{ t: "Alles im Normalbereich", s: "Trainiere nach Plan und lass die langen Fahrten lang." }];
+    return keys.map((k) => ({ t: CHART_NAMES[k] + ": " + TAGS[I[k].tag].label, s: I[k].text, warn: I[k].tag === "recover", go: k === "fitness" || k === "form" ? "s-form" : "s-recovery" }));
+  }
+  /** Gym: where you got stronger, what gets too little, or how regularly you went */
+  function gymInsights() {
+    const t = today(), ss = gymSessions(), recent = ss.filter((x) => x.d >= addDays(t, -27)), before = ss.filter((x) => x.d < addDays(t, -27) && x.d >= addDays(t, -69)), out = [];
+    const top = (l) => { const m = {}; for (const x of l) for (const e of x.ex) for (const s of e.sets) if (s.kg && s.kg > (m[e.name] || 0)) m[e.name] = s.kg; return m; };
+    const now = top(recent), was = top(before), kg = (v) => String(v).replace(".", ",") + " kg";
+    const up = Object.keys(now).filter((n) => was[n] && now[n] > was[n]).sort((x, y) => now[y] / was[y] - now[x] / was[x])[0];
+    if (up) out.push({ t: `${up}: ${kg(was[up])} auf ${kg(now[up])}`, s: "Dein schwerster Satz der letzten 4 Wochen, verglichen mit den 6 Wochen davor." });
+    const cnt = {}; for (const k in MUSCLE_NAME) cnt[k] = 0;
+    for (const x of recent) for (const e of x.ex) for (const m of musclesOf(e.name)) cnt[m] += e.sets.length;
+    const keys = Object.keys(cnt).sort((x, y) => cnt[x] - cnt[y]), lo = keys[0], hi = keys[keys.length - 1];
+    if (cnt[hi] >= 12 && cnt[lo] < cnt[hi] / 3) out.push({ t: `Zu kurz gekommen: ${MUSCLE_NAME[lo]}`, s: `${cnt[lo]} Sätze in 4 Wochen, bei ${MUSCLE_NAME[hi]} waren es ${cnt[hi]}.` });
+    if (ss.length) out.push({ t: `${recent.length} Gym-Einheiten in 4 Wochen`, s: "Dein Plan sieht 3 pro Woche vor, also 12.", warn: recent.length < 6 });
+    return out.slice(0, 2);
   }
   function renderFocusLine(key, ins) {
     const box = clear($("fx-" + key));
@@ -1840,52 +1843,42 @@
   function renderTrends() {
     if (!visible("tab-trends")) return;
     const I = lastInsights = insights();
-    renderFocus(I);
-    for (const k in I) renderFocusLine(k, I[k]);
-    const n = S.range, hlOpt = (ins) => ins && ins.hl ? { hl: ins.hl, hlLabel: ins.hlLabel, refs: ins.refs } : { refs: ins && ins.refs };
-    lineChart("ch-fitness", [
-      { name: "Fitness", cls: "c1", pts: series("ctl") },
-      { name: "Fatigue", cls: "c2", pts: series("atl") }
-    ], { min: 0, xband: I.fitness.xband ? { from: n - 8, to: n - 1, label: I.fitness.ramp != null ? `${sgn(I.fitness.ramp)} / 7 days` : "last 7 days" } : null });
-    lineChart("ch-form", [{ name: "Form", cls: "c1", pts: series(null, formOf) }],
-      Object.assign({ zero: true, fmt: (v) => sgn(v), bands: [{ from: -30, to: -10, cls: "b-good" }] }, hlOpt(I.form)));
-    lineChart("ch-readiness", [{ name: "Readiness", cls: "c1", pts: series("readiness") }], { min: 30, max: 100, fmt: (v) => Math.round(v), rg: true, refs: I.readiness && I.readiness.refs });
+    for (const k in I) if ($("fx-" + k)) renderFocusLine(k, I[k]);
+    const hlOpt = (ins) => ins && ins.hl ? { hl: ins.hl, hlLabel: ins.hlLabel, refs: ins.refs } : { refs: ins && ins.refs };
     lineChart("ch-hrv", [{ name: "HRV", cls: "c1", pts: series("hrv") }], Object.assign({ fmt: (v) => Math.round(v) + " ms" }, hlOpt(I.hrv)));
-    lineChart("ch-rhr", [{ name: "Resting HR", cls: "c1", pts: series("restingHR") }], Object.assign({ fmt: (v) => Math.round(v) + " bpm" }, hlOpt(I.rhr)));
-    lineChart("ch-sleep", [{ name: "Sleep", cls: "c1", pts: series(null, sleepHOf) }],
+    lineChart("ch-sleep", [{ name: "Schlaf", cls: "c1", pts: series(null, sleepHOf) }],
       Object.assign({ min: 5, max: 9, fmt: (v) => hm(v * 60), bands: [{ from: 7.5, to: 9, cls: "b-good" }] }, hlOpt(I.sleep)));
-    lineChart("ch-sleepscore", [{ name: "Schlafwert", cls: "c1", pts: series(null, sleepScoreOf) }], { fmt: (v) => Math.round(v), rg: true, refs: I.sleepscore && I.sleepscore.refs });
   }
 
   // ------------------------------------------------------------ info sheet (tap the i on a chart)
   const INFO = {
-    gym: { t: "How to progress", what: "Stop each set 1–2 reps before failure. When you reach the top of the rep range on all sets, add weight next time: +2.5 kg on presses, rows and pulldowns, +1–1.25 kg on isolation moves.",
-      read: "Rest 2–3 min on the first two exercises, 60–90 s on the rest. Tap a weight in your program to change it; it is saved on this device. Recent sessions come from Bevel via intervals.icu: tap one to see every set.",
-      good: "Easy weeks: 2 sets per exercise. Legs stay on the bike; the gym is upper body and core only." },
-    focus: { t: "Focus now", what: "A short list of what matters most today for getting fitter and recovering fast. It is built from the same rules that swap your hard sessions.",
-      read: "Recover: your body needs rest first. Watch: something is drifting, keep an eye on it. Push: you have room to train harder or more. On track items are left out. Tap a row to jump to its chart.",
-      good: "An empty list means everything is in your normal range: just follow the plan." },
-    fitness: { t: "Fitness and fatigue", what: "Fitness (CTL) is your average daily training load over roughly the last 6 weeks. Fatigue (ATL) is the same over roughly the last 7 days. intervals.icu calculates both from the load of every ride.",
-      read: "Fitness rises slowly when you train consistently and falls slowly when you stop. Fatigue jumps after hard days and drops quickly with rest. The highlighted window is the last 7 days; the number on it is how much Fitness changed (your ramp rate).",
-      good: "A ramp of +3 to +7 per week builds fitness safely. Above +8 per week raises the risk of overreaching or getting sick. Over months, a rising Fitness line is what lifts your FTP." },
-    form: { t: "Form", what: "Fitness minus fatigue. It tells you how fresh or tired you are compared with what you are used to.",
-      read: "Negative means you trained more than usual lately, which is what makes you adapt. Positive means you are rested. The blue part is the stretch you are in now, plus any days of deep fatigue.",
-      good: "−10 to −30 (shaded) is the productive zone in build weeks. Below −30 is deep fatigue: back off. Around 0 to +10 is fresh: ideal for the ramp test and key sessions. Easy weeks should bring you back toward 0." },
-    readiness: { t: "Readiness", what: "Your own daily score from 0 to 100, made by the sync: HRV counts 50 %, resting HR 25 % and sleep 25 %, each compared with your last 6 weeks.",
-      read: "Above 70 means well recovered, 45 to 70 is normal. Highlighted days are under 45: that counts as a recovery signal and can turn a hard day into Zone 2.",
-      good: "Stable or rising from week to week. One low day is normal; several in a row means sleep, stress or training load needs attention." },
-    hrv: { t: "HRV", what: "Heart rate variability: the tiny variation in time between heartbeats, measured overnight by your Fitbit. Higher means your nervous system is relaxed and recovered.",
-      read: "Only compare it with yourself, never with other people. The dashed line is your normal (middle of the last 28 days). Highlighted days are clearly below your normal, by more than your usual day-to-day swing.",
-      good: "Staying inside your normal band, or slowly rising over months as you get fitter. Three or more low days in a row means recovery first. Alcohol, late meals, illness, stress and very hard sessions push it down." },
-    rhr: { t: "Resting heart rate", what: "Your lowest heart rate while asleep, measured by your Fitbit.",
-      read: "The dashed line is your normal (middle of the last 28 days). Highlighted days are 5 or more beats above it, a classic sign of fatigue, stress, heat or a cold coming. It is one of the swap rules.",
-      good: "At or a little below your normal. A resting HR that slowly falls over months shows better aerobic fitness." },
-    sleep: { t: "Sleep", what: "Time actually asleep (not time in bed), from your Fitbit.",
-      read: "The shaded band, 7.5 to 9 hours, is your target. Highlighted nights are under 7 hours. Under 6.5 hours, or two nights in a row under 7, counts as a swap signal.",
-      good: "About 8 hours on average. Sleep is when training turns into fitness and muscle, so it is the cheapest performance boost you have. Since you go to bed after midnight, an earlier bedtime is the main lever." },
-    sleepscore: { t: "Sleep score", what: "The coach sleep score from 0 to 100, made by the sync: duration counts 50, deep and REM sleep 25, sleep efficiency 15 and sleeping heart rate 10.",
-      read: "Highlighted nights are under 60. Look at the trend more than at a single night.",
-      good: "70 or more on most nights. If the score is low while the hours were fine, the cause is usually quality: late meals, screens, a warm room or a hard late session." }
+    gym: { t: "So steigerst du dich", what: "Hör bei jedem Satz 1 bis 2 Wiederholungen vor dem Versagen auf. Schaffst du in allen Sätzen die höchste Wiederholungszahl, nimm nächstes Mal mehr Gewicht: +2,5 kg beim Drücken, Rudern und Latzug, +1 bis 1,25 kg bei Einzelübungen.",
+      read: "Pause: 2 bis 3 min bei den ersten zwei Übungen, 60 bis 90 s bei den anderen. Tippe im Programm auf ein Gewicht, um es zu ändern; es wird auf diesem Gerät gespeichert. Die letzten Einheiten kommen von Bevel über intervals.icu. Tippe auf eine, um jeden Satz zu sehen.",
+      good: "Leichte Wochen: 2 Sätze je Übung. Beine trainierst du auf dem Rad, im Gym nur Oberkörper und Rumpf." },
+    fitness: { t: "Fitness und Ermüdung", what: "Fitness (CTL) ist deine durchschnittliche Trainingslast pro Tag über etwa 6 Wochen. Ermüdung (ATL) ist dasselbe über etwa 7 Tage. Beides berechnet intervals.icu aus der Last jeder Einheit.",
+      read: "Fitness steigt langsam, wenn du regelmäßig trainierst, und fällt langsam, wenn du aufhörst. Ermüdung springt nach harten Tagen hoch und sinkt mit Ruhe schnell. Markiert sind die letzten 7 Tage; die Zahl zeigt, wie stark sich die Fitness verändert hat.",
+      good: "+3 bis +7 pro Woche bauen sicher Fitness auf. Über +8 pro Woche steigt das Risiko, dich zu überlasten oder krank zu werden. Eine über Monate steigende Linie hebt deine FTP." },
+    form: { t: "Form", what: "Fitness minus Ermüdung. Sie zeigt, wie frisch oder müde du bist, verglichen mit dem, was du gewohnt bist.",
+      read: "Negativ heißt: Du hast zuletzt mehr trainiert als sonst, und genau daran passt du dich an. Positiv heißt: Du bist ausgeruht. Farbig ist die Phase, in der du gerade bist, dazu Tage mit starker Ermüdung.",
+      good: "−10 bis −30 ist der Aufbaubereich. Unter −30 bist du stark ermüdet: Nimm Tempo raus. Etwa 0 bis +10 ist frisch und ideal für den Ramp-Test und wichtige Einheiten. Leichte Wochen bringen dich zurück Richtung 0." },
+    readiness: { t: "Bereitschaft", what: "Dein eigener Tageswert von 0 bis 100: Wie erholt ist dein Körper heute? Er besteht zu 50 % aus HRV, zu 25 % aus Ruhepuls und zu 25 % aus Schlaf, jeweils verglichen mit deinen letzten 6 Wochen.",
+      read: "Ab 70 bist du gut erholt, 45 bis 70 ist normal. Unter 45 zählt als Warnsignal und kann einen harten Tag zu Zone 2 machen.",
+      good: "Von Woche zu Woche stabil oder steigend. Ein niedriger Tag ist normal. Mehrere hintereinander heißen: Achte auf Schlaf, Stress oder Trainingslast." },
+    hrv: { t: "HRV", what: "Herzratenvariabilität: die winzigen Zeitunterschiede zwischen deinen Herzschlägen, nachts von deinem Fitbit gemessen. Höher heißt, dein Nervensystem ist entspannt und erholt.",
+      read: "Vergleiche sie nur mit dir selbst, nie mit anderen. Die gestrichelte Linie ist dein Normalwert (Mitte der letzten 28 Tage). Markierte Tage liegen deutlich darunter, mehr als deine übliche Schwankung.",
+      good: "In deinem normalen Bereich bleiben oder über Monate langsam steigen. Drei oder mehr niedrige Tage hintereinander heißen: Erholung geht vor. Alkohol, spätes Essen, Krankheit, Stress und sehr harte Einheiten drücken sie." },
+    rhr: { t: "Ruhepuls", what: "Dein niedrigster Puls im Schlaf, gemessen von deinem Fitbit.",
+      read: "Die gestrichelte Linie ist dein Normalwert (Mitte der letzten 28 Tage). Markierte Tage liegen 5 oder mehr Schläge darüber, ein typisches Zeichen für Müdigkeit, Stress, Hitze oder eine beginnende Erkältung. Danach werden auch Einheiten getauscht.",
+      good: "Bei oder etwas unter deinem Normalwert. Ein Ruhepuls, der über Monate langsam sinkt, zeigt bessere Ausdauer." },
+    sleep: { t: "Schlaf", what: "Die Zeit, die du wirklich geschlafen hast (nicht die Zeit im Bett), von deinem Fitbit.",
+      read: "Das schattierte Band von 7,5 bis 9 Stunden ist dein Ziel. Markierte Nächte sind kürzer als 7 Stunden. Unter 6,5 Stunden oder zwei Nächte hintereinander unter 7 zählen als Warnsignal.",
+      good: "Im Schnitt etwa 8 Stunden. Im Schlaf wird aus Training Fitness und Muskulatur, also ist er deine günstigste Leistungssteigerung. Weil du nach Mitternacht ins Bett gehst, ist eine frühere Schlafenszeit der größte Hebel." },
+    sleepscore: { t: "Schlafwert", what: "Dein Schlafwert von 0 bis 100: Wie gut war die letzte Nacht? Die Dauer zählt 50 Punkte, Tief- und REM-Schlaf 25, wenig Wachzeit 15 und der Puls im Schlaf 10.",
+      read: "Ab 70 war die Nacht gut, 60 bis 70 geht in Ordnung, unter 60 war sie schwach. Der Verlauf sagt mehr als eine einzelne Nacht.",
+      good: "An den meisten Nächten 70 oder mehr. Ist der Wert trotz genug Stunden niedrig, liegt es meist an der Qualität: spätes Essen, Bildschirme, ein warmes Zimmer oder eine harte späte Einheit." },
+    week: { t: "Ausdauer diese Woche", what: "Wie viel Ausdauertraining (Rad und Laufen) du seit Montag geschafft hast, verglichen mit dem, was der Plan für die ganze Woche vorsieht. Gym zählt hier nicht mit, weil der Plan dafür keine Minuten hat.",
+      read: "Der Balken ist die ganze Woche. Der Strich zeigt, wie viel bis gestern geplant war. Liegt der Balken am Strich oder darüber, bist du im Plan.",
+      good: "Am Sonntag nahe am Wochenziel sein. Verpasste Einheiten holst du nicht nach, es geht einfach mit dem Plan weiter." }
   };
   function openInfo(key) {
     const X = INFO[key]; if (!X) return;
@@ -1893,8 +1886,8 @@
     const body = clear($("info-body"));
     const ins = lastInsights[key];
     if (ins && ins.tag !== "none") body.append(el("div", { class: "focus info-now" }, tagPill(ins.tag), el("span", { text: ins.text })));
-    for (const [h, txt] of [["What it is", X.what], ["How to read it", X.read], ["What's good for you", X.good]]) body.append(el("h3", { text: h }), el("p", { text: txt }));
-    if (ins && ins.numbers) body.append(el("h3", { text: "Your numbers" }), el("p", { text: ins.numbers }));
+    for (const [h, txt] of [["Was es ist", X.what], ["So liest du es", X.read], ["Was gut für dich ist", X.good]]) body.append(el("h3", { text: h }), el("p", { text: txt }));
+    if (ins && ins.numbers) body.append(el("h3", { text: "Deine Zahlen" }), el("p", { text: ins.numbers }));
     openSheet("info");
   }
 
@@ -1902,7 +1895,6 @@
   function gymWeights() { try { return JSON.parse(localStorage.getItem(LS.gym) || "{}"); } catch (e) { return {}; } }
   function renderGym() {
     renderGymHero();
-    renderGymStats();
     renderGymRecent();
     const box = clear($("gym-list"));
     const saved = gymWeights();
@@ -1918,9 +1910,9 @@
       orderedItems(g).forEach(([name, reps, start, sets]) => {
         const k = g + ":" + name;
         const cur = saved[k] != null ? saved[k] : start;
-        const btn = el("button", { type: "button", class: "wbtn", text: typeof cur === "number" ? cur + " kg" : String(cur) });
+        const btn = el("button", { type: "button", class: "wbtn", text: typeof cur === "number" ? de(cur) + " kg" : String(cur) });
         btn.addEventListener("click", () => editWeight(btn, k, cur));
-        tb.append(el("tr", { "data-n": name }, el("td", { class: "drag", "aria-label": "Drag to move " + name, text: "≡" }), el("td", { text: name }), el("td", { text: `${sets || 3} × ${reps}` }), el("td", { class: "num" }, btn)));
+        tb.append(el("tr", { "data-n": name }, el("td", { class: "drag", "aria-label": name + " verschieben", text: "≡" }), el("td", { text: name }), el("td", { text: `${sets || 3} × ${reps}` }), el("td", { class: "num" }, btn)));
       });
       dragRows(tb, g);
       t.append(tb); card.append(t);
@@ -1964,39 +1956,39 @@
   function renderGuide() {
     const R = P.rules;
     const rb = clear($("rules"));
-    rb.append(el("p", { class: "small", text: "The page checks these every morning before a hard day (Tue, Thu, Sat, tests) and swaps the session for you." }));
-    rb.append(table(["Signal", "Threshold", "Action"], [
-      ["Resting HR", `${R.rhrAbove}+ bpm above your normal (28-day median), or ${R.rhrWatch}+ with low HRV`, "Hard ride → 45–60 min Zone 2"],
-      ["HRV", `${R.hrvDropPct}%+ under your normal and below your usual range (counts together with readiness)`, "Hard ride → Zone 2"],
-      ["Sleep", `Under ${R.sleepMinH} h, or two nights under ${R.twoNightsMinH} h`, "Zone 2, or cut intervals by a third"],
-      ["Readiness", `Own score under ${R.readinessMin}`, "Hard ride → Zone 2"],
-      ["How you feel", `${R.feelMax}/10 or lower, or legs sore on stairs`, "Zone 2 or rest"],
-      ["Two signals, or sick above the neck", "–", "Full rest day"],
-      ["Fever, chest, illness below the neck", "–", "No training until symptom-free for 24 h"]
+    rb.append(el("p", { class: "small", text: "Das prüft die App jeden Morgen vor einem harten Tag (Di, Do, Sa, Tests) und tauscht die Einheit für dich." }));
+    rb.append(table(["Signal", "Ab wann", "Was passiert"], [
+      ["Ruhepuls", `${R.rhrAbove}+ über deinem Normalwert (Mitte der letzten 28 Tage), oder ${R.rhrWatch}+ bei niedriger HRV`, "Statt hart: 45–60 min Zone 2"],
+      ["HRV", `${R.hrvDropPct} %+ unter deinem Normalwert und unter deinem üblichen Bereich (zählt zusammen mit der Bereitschaft)`, "Statt hart: Zone 2"],
+      ["Schlaf", `Unter ${String(R.sleepMinH).replace(".", ",")} h, oder zwei Nächte unter ${R.twoNightsMinH} h`, "Zone 2, oder ein Drittel weniger Intervalle"],
+      ["Bereitschaft", `Wert unter ${R.readinessMin}`, "Statt hart: Zone 2"],
+      ["Dein Gefühl", `${R.feelMax}/10 oder weniger, oder schwere Beine auf der Treppe`, "Zone 2 oder Pause"],
+      ["Zwei Signale, oder erkältet oberhalb des Halses", "–", "Ruhetag"],
+      ["Fieber, Brust, krank unterhalb des Halses", "–", "Kein Training, bis du 24 h ohne Symptome bist"]
     ]));
-    rb.append(el("p", { class: "small", text: "In a session: if you can't hold target watts for the first two intervals, stop the intervals and ride the rest in Zone 2. Missed sessions don't get made up." }));
-    rb.append(el("p", { class: "small", text: "Time off (Week tab → Time off and limits, or a Holiday / Sick / Injured entry in intervals.icu): rides become easy runs or gym cardio (heart rate in Zone 2), gym stays. A week that loses 3 of its 4 ride days moves the rest of the plan back a week, tests included. The first hard ride after 7+ days off the bike is cut to two thirds of the intervals. Workouts you plan in the intervals.icu calendar replace the page's own session for that day." }));
+    rb.append(el("p", { class: "small", text: "In der Einheit: Schaffst du die Zielwatt in den ersten zwei Intervallen nicht, hör mit den Intervallen auf und fahr den Rest in Zone 2. Verpasste Einheiten holst du nicht nach." }));
+    rb.append(el("p", { class: "small", text: "Auszeit (unter Plan, oder als Eintrag für Urlaub, krank oder verletzt in intervals.icu): Aus Fahrten werden lockere Läufe oder Cardio im Gym mit Puls in Zone 2, das Krafttraining bleibt. Fallen in einer Woche 3 von 4 Radtagen aus, rückt der Plan samt Tests eine Woche nach hinten. Die erste harte Fahrt nach 7 oder mehr Tagen ohne Rad hat ein Drittel weniger Intervalle. Trainings aus deinem intervals.icu-Kalender ersetzen die Einheit an diesem Tag." }));
     const rm = clear($("roadmap"));
     const ul = el("ul", { class: "lines" });
     for (const p of P.phases) ul.append(el("li", { text: `${fmtDate(p.from, { day: "numeric", month: "short" })} – ${fmtDate(p.to, { day: "numeric", month: "short" })}: ${p.name}. ${p.note}` }));
-    rm.append(ul, el("p", { class: "small", text: "Targets by 14 March: FTP 220–230 W, a strong 4.5 h ride, +2.5 kg on main lifts at the same reps, body weight 78–80 kg." }));
-    clear($("std-week")).append(table(["Day", "Session"], [
-      ["Mon", "Gym A · Push (evening), 60 min"], ["Tue", "Sweet spot / threshold ride, 90 min"], ["Wed", "Zone 2 ride 90 min + Gym B · Pull"],
-      ["Thu", "VO2max ride, 75 min"], ["Fri", "Rest (optional 15 min mobility)"], ["Sat", "Long Zone 2 ride, 3–4.5 h"], ["Sun", "Gym C · Upper + core (optional recovery spin)"]
-    ]), el("p", { class: "small", text: "Swapping days is fine. Keep one easy day between Tuesday's and Thursday's rides, and a full rest day each week." }));
+    rm.append(ul, el("p", { class: "small", text: "Ziele bis 14. März: FTP 220–230 W, eine starke Fahrt über 4,5 h, +2,5 kg bei den Hauptübungen mit gleichen Wiederholungen, Körpergewicht 78–80 kg." }));
+    clear($("std-week")).append(table(["Tag", "Einheit"], [
+      ["Mo", "Gym A · Push (abends), 60 min"], ["Di", "Sweet Spot oder Schwelle, 90 min"], ["Mi", "Zone 2, 90 min, und Gym B · Pull"],
+      ["Do", "VO2max, 75 min"], ["Fr", "Pause (wenn du magst 15 min Mobilität)"], ["Sa", "Lange Fahrt in Zone 2, 3–4,5 h"], ["So", "Gym C · Oberkörper und Rumpf (wenn du magst locker ausrollen)"]
+    ]), el("p", { class: "small", text: "Tage tauschen ist in Ordnung. Lass einen lockeren Tag zwischen den Fahrten am Dienstag und Donnerstag und halte einen ganzen Ruhetag pro Woche." }));
     const N = P.nutrition;
-    clear($("nutrition")).append(table(["Day", "kcal", "Protein", "Carbs", "Fat"],
+    clear($("nutrition")).append(table(["Tag", "kcal", "Eiweiß", "Kohlenh.", "Fett"],
       ["rest", "ride", "long"].map((k) => [N[k].label, N[k].kcal, N[k].protein + " g", N[k].carbs + " g", N[k].fat + " g"])),
       el("ul", { class: "lines" },
-        el("li", { text: "Under 75 min ride: water + electrolytes. 75 min–2 h: 30–60 g carbs/h. Over 2 h: 70–90 g carbs/h." }),
-        el("li", { text: "Within 2 h after a ride: 40 g protein plus a proper carb portion." }),
-        el("li", { text: "Weigh yourself 3 mornings a week. If the weekly average moves more than 0.5 kg for 2 weeks, adjust by 200 kcal/day." }),
-        el("li", { text: "Ask your doctor about vitamin D for the German winter." })));
+        el("li", { text: "Fahrt unter 75 min: Wasser und Elektrolyte. 75 min bis 2 h: 30–60 g Kohlenhydrate pro Stunde. Über 2 h: 70–90 g pro Stunde." }),
+        el("li", { text: "In den 2 h nach einer Fahrt: 40 g Eiweiß und eine ordentliche Portion Kohlenhydrate." }),
+        el("li", { text: "Wieg dich an 3 Morgen pro Woche. Ändert sich der Wochenschnitt 2 Wochen lang um mehr als 0,5 kg, passe um 200 kcal pro Tag an." }),
+        el("li", { text: "Frag deinen Arzt nach Vitamin D für den Winter." })));
     clear($("sleep-rules")).append(el("ul", { class: "lines" },
-      el("li", { text: "Keep 8 hours. On early ride days move bedtime earlier rather than cutting sleep." }),
-      el("li", { text: "Finish evening gym by 22:00 when you can; eat dinner within 1–2 h after." }),
-      el("li", { text: "Keep wake-up time within 1 h every day, weekends included." }),
-      el("li", { text: "No caffeine after 15:00 on days you train late." })));
+      el("li", { text: "Bleib bei 8 Stunden. Vor frühen Fahrten gehst du früher ins Bett, statt kürzer zu schlafen." }),
+      el("li", { text: "Sei abends möglichst bis 22:00 mit dem Gym fertig und iss 1 bis 2 h danach." }),
+      el("li", { text: "Steh jeden Tag ungefähr zur gleichen Zeit auf (höchstens 1 h Unterschied), auch am Wochenende." }),
+      el("li", { text: "Kein Koffein nach 15:00 an Tagen, an denen du spät trainierst." })));
   }
 
   // ------------------------------------------------------------ guided routines: morning (before the page opens) and good night
@@ -2403,7 +2395,7 @@
     box.append(el("div", { class: "card-h" }, el("div", null, el("h3", { text: "Routinen" }), el("p", { text: open.length ? "Übersprungen heute Morgen, jetzt nachholen?" : moDone(d) ? "Morgenroutine erledigt" : "Morgenroutine noch offen" }))));
     if (open.length) { const row = el("div", { class: "rc-open" }); for (const it of open) row.append(btn((it.ic ? it.ic + " " : "") + it.t, "rc-chip", () => openFlow("morning", { d, at: it.id, single: true }))); box.append(row); }
     const nd = nightOf(d), nightDone = !!(nd && nd.bed);
-    box.append(btn(nightDone ? "Gute Nacht ✓ · nochmal öffnen" : h >= 18 || h < 4 ? "🌙 Gute-Nacht-Routine starten" : "🌙 Gute-Nacht-Routine", h >= 18 || h < 4 ? "primary" : "sheet-btn", () => openFlow("night")));
+    box.append(btn(nightDone ? "Gute Nacht ✓ · nochmal öffnen" : h >= 18 || h < 4 ? "Gute-Nacht-Routine starten" : "Gute-Nacht-Routine", h >= 18 || h < 4 ? "primary" : "sheet-btn", () => openFlow("night")));
   }
 
   function gateMorning() {
@@ -2417,7 +2409,7 @@
     const c = checkin(d) || {}, parts = [];
     if (c.sleepFeel != null) parts.push(`sleep ${c.sleepFeel}/5`);
     if (c.feel != null) parts.push(`feel ${c.feel}/10`);
-    if (c.sore) parts.push("legs sore");
+    if (c.sore) parts.push("Beine schwer");
     if (c.sick && c.sick !== "no") parts.push(c.sick === "above" ? "sick above neck" : "fever/chest");
     const J = c.journal || {}, yes = [["device", "phone in bed"]].concat(EVENING.map(([k, , t]) => [k, t.replace("?", "")])).filter(([k]) => J[k] === "yes").map(([, t]) => t);
     if (yes.length) parts.push("last night: " + yes.join(", "));
@@ -2490,6 +2482,7 @@
   function showLogin(msg) {
     $("login").classList.remove("hidden");
     $("login-error").textContent = msg || "";
+    if (msg) $("key-input").setAttribute("aria-invalid", "true"); else $("key-input").removeAttribute("aria-invalid");
     document.body.classList.add("login-only");
     renderHeader();
     status("");
@@ -2505,10 +2498,10 @@
   const wide = () => window.matchMedia("(min-width: 1024px)").matches;
   function switchTab(name, force) {
     name = GROUP[name] || name;
-    if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); return; }
     scrollPos[currentTab] = window.scrollY;
     currentTab = name;
-    document.body.dataset.tab = name;
+    document.body.dataset.tab = name; { const l = document.querySelector(`#tabs button[data-tab="${name}"] span`); if (l && window.OS && window.OS.isMobile()) $("bar-title").textContent = l.textContent; }
     for (const b of $("tabs").querySelectorAll("button")) { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
     for (const sec of document.querySelectorAll("section.sec")) {
       const on = wide() || sec.dataset.group === name;
@@ -2532,14 +2525,14 @@
     for (const x of document.querySelectorAll(`section.sec.acc[data-group="${sec.dataset.group}"]`)) { x.classList.toggle("open", false); x.querySelector(".acc-h").setAttribute("aria-expanded", "false"); }
     sec.classList.toggle("open", open); sec.querySelector(".acc-h").setAttribute("aria-expanded", open ? "true" : "false");
     renderAll();
-    if (open) requestAnimationFrame(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (open) requestAnimationFrame(() => sec.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }));
   }
   function reveal(id) {
     const sec = $(id); if (!sec) return;
     closeSheets();
     if (!wide() && sec.dataset.group !== currentTab) switchTab(sec.dataset.group, true);
     if (sec.classList.contains("acc") && !wide()) toggleAcc(sec, true);
-    else requestAnimationFrame(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }));
+    else requestAnimationFrame(() => sec.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }));
   }
   function openCoach() { if (window.OS && window.OS.renderCoach) window.OS.renderCoach(); openSheet("coach-sheet"); $("coach-sheet").scrollTop = 0; }
   function renderAll() {
@@ -2550,12 +2543,34 @@
     if (visible("tab-trends")) renderTrends();
     if (visible("tab-gym")) renderGym();
     if (visible("tab-cycling")) renderCycling();
-    if (window.OS) window.OS.render({ S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, reveal, setRange: (v) => { S.range = v; if (visible("tab-trends")) renderTrends(); }, targetFtp: P.planFtp });
+    if (window.OS) window.OS.render({ bodyInsights, gymInsights, S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, reveal, setRange: (v) => { S.range = v; if (visible("tab-trends")) renderTrends(); }, targetFtp: P.planFtp });
   }
 
   function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
   function openSheet(id) { $("scrim").classList.remove("hidden"); $(id).classList.remove("hidden"); }
   function closeSheets() { $("scrim").classList.add("hidden"); for (const sh of document.querySelectorAll(".sheet")) sh.classList.add("hidden"); }
+
+  // every dialog: focus moves in, Tab stays inside, focus goes back to what opened it
+  const DIALOGS = [...document.querySelectorAll(".sheet, #palette, #share")];
+  const openDialog = () => DIALOGS.filter((d) => !d.classList.contains("hidden")).sort((x, y) => (+getComputedStyle(x).zIndex || 0) - (+getComputedStyle(y).zIndex || 0)).pop() || null;
+  let opener = null;
+  for (const d of DIALOGS) { d.tabIndex = -1; d.setAttribute("aria-modal", "true"); }
+  const dialogObs = new MutationObserver(() => {
+    const d = openDialog(), now = document.activeElement;
+    if (d) { if (!DIALOGS.some((x) => x.contains(now)) && now !== document.body) opener = now; if (!d.contains(now)) d.focus({ preventScroll: true }); }
+    else if (opener) { const o = opener; opener = null; if (o.isConnected) o.focus({ preventScroll: true }); }
+  });
+  for (const d of DIALOGS) dialogObs.observe(d, { attributes: true, attributeFilter: ["class"] });
+  document.addEventListener("keydown", (e) => {
+    const d = openDialog(); if (!d) return;
+    if (e.key === "Escape" && d.classList.contains("sheet")) { e.preventDefault(); if (d.id === "swap-sheet") closeSwap(); else closeSheets(); return; }
+    if (e.key !== "Tab") return;
+    const f = [...d.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex='0']")].filter((n) => !n.disabled && n.getClientRects().length);
+    if (!f.length) { e.preventDefault(); d.focus(); return; }
+    const first = f[0], last = f[f.length - 1], at = document.activeElement;
+    if (e.shiftKey && (at === first || at === d)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || !d.contains(at))) { e.preventDefault(); first.focus(); }
+  });
 
   /** iPhone (especially the home-screen app) keeps old files cached. Check for a new version and reload. */
   // Update check. A navigation to a URL the phone has never loaded (?v=<version>) can't come
@@ -2622,7 +2637,7 @@
         since = Date.now() - 15000;
         await gh("/actions/workflows/447421487/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
       }
-      syncLine("Syncing health data…", true);
+      syncLine("Gleiche Gesundheitsdaten ab…", true);
       let run = null;
       for (let i = 0; i < 24; i++) {
         await wait(i ? 10000 : 5000);
@@ -2631,10 +2646,10 @@
       }
       if (!run || run.status !== "completed") throw new Error("sync timeout");
       if (await load(true)) { renderAll(); announceNew(); }
-      syncLine(run.conclusion === "success" ? "Updated " + hhmm(run.updated_at) : "Sync had a problem. Last sync " + hhmm(run.updated_at));
+      syncLine(run.conclusion === "success" ? "Aktualisiert " + hhmm(run.updated_at) : "Abgleich fehlgeschlagen. Letzter Stand " + hhmm(run.updated_at));
     } catch (e) {
       if (e.auth) syncLine("GitHub token not accepted. Check it in Settings (⋯).");
-      else syncLine(last ? "Could not sync now. Last sync " + hhmm(last.updated_at) : "Could not sync now.");
+      else syncLine(last ? "Abgleich gerade nicht möglich. Letzter Stand " + hhmm(last.updated_at) : "Abgleich gerade nicht möglich.");
     } finally { syncBusy = false; }
   }
 
@@ -2650,10 +2665,13 @@
   }
 
   // events
+  if (wide()) document.querySelector("#tab-week .list-card").open = true;
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchTab(b.dataset.tab); });
+  $("key-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("key-save").click(); } });
+  $("key-input").addEventListener("input", () => { $("login-error").textContent = ""; $("key-input").removeAttribute("aria-invalid"); });
   $("key-save").addEventListener("click", async () => {
     const k = $("key-input").value.trim();
-    if (!k) { $("login-error").textContent = "Please paste the key first."; return; }
+    if (!k) { $("login-error").textContent = "Bitte füge zuerst den Schlüssel ein."; $("key-input").setAttribute("aria-invalid", "true"); $("key-input").focus(); return; }
     localStorage.setItem(LS.key, k); $("key-input").value = "";
     hideLogin();
     if (await load()) renderAll();
@@ -2696,7 +2714,7 @@
   $("gh-save").addEventListener("click", () => {
     const t = $("gh-token").value.trim();
     if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) { $("gh-token").focus(); return; }
-    localStorage.setItem(GHK, t); $("gh-token").value = "••••••••"; $("gh-save").textContent = "Saved ✓";
+    localStorage.setItem(GHK, t); $("gh-token").value = "••••••••"; $("gh-save").textContent = "Gespeichert ✓";
     closeSheets(); syncOnOpen();
   });
   $("gh-forget").addEventListener("click", () => { localStorage.removeItem(GHK); $("gh-token").value = ""; syncLine(""); });
@@ -2717,11 +2735,11 @@
   $("rest-go").addEventListener("click", restToggle);
   $("rest-plus").addEventListener("click", restPlus);
   $("rest-presets").addEventListener("click", (e) => { const b = e.target.closest("button[data-s]"); if (b) restPreset(Number(b.dataset.s)); });
-  $("rest-pill").addEventListener("click", () => $("rest-card").scrollIntoView({ behavior: "smooth", block: "center" }));
+  $("rest-pill").addEventListener("click", () => $("rest-card").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" }));
   new IntersectionObserver((es) => { restCardVisible = es.some((x) => x.isIntersecting); renderRest(); }, { threshold: 0.3 }).observe($("rest-card"));
   renderRest();
   $("toast").addEventListener("click", () => { const id = $("toast").dataset.id; hideToast(); if (id) openActivity(id); });
-  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
+  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
     const v = parseInt($("ftp-input").value, 10);
     if (v > 0) localStorage.setItem(LS.ftp, String(v)); else localStorage.removeItem(LS.ftp);
@@ -2730,7 +2748,7 @@
   $("key-forget").addEventListener("click", () => {
     for (const k of Object.keys(localStorage)) if (k === LS.key || k === LS.cache) localStorage.removeItem(k);
     S.loaded = false; S.wellness = {}; S.activities = [];
-    closeSheets(); showLogin("Key removed from this device.");
+    closeSheets(); showLogin("Der Schlüssel wurde von diesem Gerät entfernt.");
   });
   $("sore").addEventListener("click", () => { const d = today(); saveCheckin(d, { sore: !((checkin(d) || {}).sore) }); });
   $("sick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) saveCheckin(today(), { sick: b.dataset.v }); });
