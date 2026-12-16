@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.16-1";
+  const BUILD = "2026.12.16-2";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -35,6 +35,22 @@
   const median = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); if (!s.length) return null; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const mean = (a) => { const s = a.filter((x) => x != null); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : null; };
   const round = (x, d) => x == null ? null : Math.round(x * Math.pow(10, d || 0)) / Math.pow(10, d || 0);
+  // Mornings finished before coach.state existed (older versions): take the newest finished check-in as the last morning.
+  (function seedDayState() {
+    try {
+      const st = JSON.parse(localStorage.getItem("coach.state") || "{}");
+      if (st.lastMorning) return;
+      let best = null;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k.indexOf("coach.checkin.") !== 0) continue;
+        const d = k.slice(14), c = JSON.parse(localStorage.getItem(k) || "null");
+        if (!c || !c.morning || !c.morning.done || !/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+        if (!best || d > best.d) best = { d, at: c.morning.at || c.at || new Date(d + "T08:00:00").getTime() };
+      }
+      if (best) { st.lastMorning = best; localStorage.setItem("coach.state", JSON.stringify(st)); }
+    } catch (e) { /* ignore */ }
+  })();
   // Your day ends when you tap "Schlafen gehen" (good-night routine), not at midnight: until then "today" stays the day of your last morning.
   const today = () => {
     const r = ymd(new Date());
