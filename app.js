@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.16-3";
+  const BUILD = "2026.12.16-4";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -62,7 +62,7 @@
   };
 
   // ------------------------------------------------------------ state
-  const S = { wellness: {}, activities: [], events: [], avail: [], hrZ2: 159, ftpIntervals: null, weekOffset: 0, range: 42, loaded: false };
+  const S = { wellness: {}, activities: [], events: [], avail: [], hrZ2: 159, ftpIntervals: null, weekOffset: 0, range: Math.min(365, +(localStorage.getItem("os.range") || 365)) || 365, loaded: false };
 
   function ftp() {
     const o = parseInt(localStorage.getItem(LS.ftp) || "", 10);
@@ -316,7 +316,9 @@
   }
   function setSwap(d, code) {
     const prev = swapOf(d);
-    if (prev && prev.to.startsWith("day:")) localStorage.removeItem(LS.swap(prev.to.slice(4)));
+    if (prev && prev.moved) { const m = swapOf(prev.moved); if (m && m.auto === d) localStorage.removeItem(LS.swap(prev.moved)); }
+    if (prev && prev.auto) { const o = swapOf(prev.auto); if (o && o.moved === d) localStorage.setItem(LS.swap(prev.auto), JSON.stringify(Object.assign({}, o, { moved: undefined }))); localStorage.removeItem(LS.swap(d)); if (!code) return; }
+    else if (prev && prev.to.startsWith("day:")) localStorage.removeItem(LS.swap(prev.to.slice(4)));
     if (!code) { localStorage.removeItem(LS.swap(d)); return; }
     localStorage.setItem(LS.swap(d), JSON.stringify({ to: code, at: Date.now() }));
     if (code.startsWith("day:")) { const o = code.slice(4), po = swapOf(o); if (po && po.to.startsWith("day:") && po.to.slice(4) !== d) localStorage.removeItem(LS.swap(po.to.slice(4))); localStorage.setItem(LS.swap(o), JSON.stringify({ to: "day:" + d, at: Date.now() })); }
@@ -412,7 +414,7 @@
   async function load(quiet) {
     const t = today();
     if (!quiet) status("Loading from intervals.icu…");
-    const oldest = addDays(t, -120);
+    const oldest = addDays(t, -370);
     try {
       const [well, acts, ath, evs, pc] = await Promise.all([
         api(`/wellness?oldest=${oldest}&newest=${t}`),
@@ -475,10 +477,8 @@
     const w = weekRow(d);
     const off = d >= P.weeks[0].mon ? missedBefore(mondayOf(d)) : 0;
     const av = availOn(d);
-    $("phase").textContent = av ? "Time off · " + MODES[av.mode]
-      : ph ? ph.name + (w && w.easy ? " · easy week" : "") + (off ? ` · moved back ${off} week${off > 1 ? "s" : ""}` : "")
-      : (d < P.start ? "Plan starts Fri 11 Dec" : "Plan finished");
-    $("today-date").textContent = fmtDate(d, { weekday: "long", day: "numeric", month: "long" });
+    $("phase").textContent = av ? "Auszeit" : ph ? ph.name + (w && w.easy ? " · leichte Woche" : "") : "";
+    $("today-date").textContent = "Heute · " + fmtDate(d, { weekday: "long", day: "numeric", month: "long" });
     renderRings(d);
     renderMonitor(d);
 
@@ -498,7 +498,25 @@
     const wm = (r.s.lines.join(" ").match(/(\d{2,3})(?:–(\d{2,3}))? W/) || []);
     if (wm[0] && hasBike(r.s)) chip(wm[0], "c-watt");
     if (r.s.kind === "gym" || r.s.kind === "ride+gym") chip("Gym", "c-gym");
-    if (r.s.adjusted) chip("Angepasst", "c-adj"); else if (r.s.fromCalendar) chip("Aus dem Kalender");
+    if (r.s.adjusted) chip("Angepasst", "c-adj");
+    // done or still open: the activity of the day counts when it matches the planned kind
+    const ds = doneState(d, r.s), hero = $("verdict");
+    hero.classList.toggle("isdone", ds.state === "ok");
+    hero.classList.toggle("isrest", ds.state === "rest");
+    const st = $("today-status");
+    st.textContent = ds.state === "ok" ? "✓ Erledigt" : ds.state === "part" ? "Teilweise erledigt" : ds.state === "rest" ? "Ruhetag" : "Offen";
+    st.className = "th-st " + ds.state;
+    clear($("today-ic")).append(icon(kindIcon(r.s)));
+    const dn = clear($("today-done"));
+    dn.classList.toggle("hidden", !ds.acts.length);
+    for (const a of ds.acts.slice(0, 2)) {
+      const mins = (a.moving_time || a.elapsed_time || 0) / 60;
+      const bits = [hm(mins)]; if (a.distance) bits.push(round(a.distance / 1000, 1) + " km"); if (a.icu_training_load) bits.push(a.icu_training_load + " Last");
+      const row = el("button", { type: "button", class: "th-done" }, el("span", { class: "ck", text: "✓" }), el("span", null, el("b", { text: a.name || a.type }), document.createTextNode(" · " + bits.join(" · "))));
+      row.addEventListener("click", (e) => { e.stopPropagation(); openActivity(a.id); });
+      dn.append(row);
+    }
+    $("today-change").classList.toggle("hidden", ds.state === "ok");
     const mini = $("swap-mini");
     if (r.a.reasons.length) { mini.classList.remove("hidden"); mini.textContent = (r.changed ? "Geändert: " : "Achtung: ") + r.a.signals + (r.a.signals > 1 ? " Erholungssignale" : " Erholungssignal"); }
     else mini.classList.add("hidden");
@@ -523,6 +541,19 @@
     renderRoutineCard();
     renderMinis(d, r.s);
     renderLastAct();
+  }
+
+  /** Is today's training done? Rides count for ride days, gym sessions for gym days, both for ride+gym. */
+  function doneState(d, s) {
+    const acts = actsOn(d);
+    if (s.kind === "rest" || s.kind === "free") return { state: acts.length ? "ok" : "rest", acts };
+    const need = [];
+    if (hasBike(s)) need.push(isRideAct);
+    if (s.kind === "gym" || s.kind === "ride+gym") need.push(isGymAct);
+    if (s.kind === "run") need.push((a) => /Run|Walk/.test(a.type || ""));
+    if (!need.length) need.push(() => true);
+    const hit = need.filter((f) => acts.some(f)).length;
+    return { state: hit === need.length ? "ok" : hit || acts.length ? "part" : "open", acts };
   }
 
   function tile(label, value, unit, sub, tone) {
@@ -558,10 +589,12 @@
     svgEl.append(sv("circle", { cx: 60, cy: 60, r: 56, class: "r-face" }));
     svgEl.append(sv("circle", { cx: 60, cy: 60, r: R, class: "r-track", "stroke-width": 11 }));
     const frac = value == null ? 0 : Math.max(0, Math.min(1, value / max));
+    const col = value == null ? null : window.RG(frac);
     const arc = sv("circle", { cx: 60, cy: 60, r: R, class: "r-val", "stroke-width": 11, "stroke-dasharray": C.toFixed(1), "stroke-dashoffset": C.toFixed(1), transform: "rotate(-90 60 60)" });
+    if (col) { arc.style.stroke = col; }
     if (frac > 0) svgEl.append(arc);
     const t = sv("text", { x: 60, y: 66, "text-anchor": "middle" });
-    const n = sv("tspan", { class: "r-num" }); n.textContent = shown == null ? "–" : String(shown);
+    const n = sv("tspan", { class: "r-num" }); n.textContent = shown == null ? "–" : String(shown); if (col) n.style.fill = col;
     t.append(n);
     if (unit && shown != null) { const u = sv("tspan", { class: "r-unit", dx: 2 }); u.textContent = unit; t.append(u); }
     svgEl.append(t);
@@ -596,7 +629,8 @@
     gym: '<svg viewBox="0 0 24 24"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     run: '<svg viewBox="0 0 24 24"><circle cx="14" cy="4.5" r="2" fill="currentColor"/><path d="M8 20l3-5 3 2v4M6 11l3-3h4l2 3 3 1M11 8l1 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     rest: '<svg viewBox="0 0 24 24"><path d="M5 8h5l-5 6h5M13 5h4l-4 5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    test: '<svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z" fill="currentColor"/></svg>'
+    test: '<svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z" fill="currentColor"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
   function icon(name) { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; } // constant markup only
 
@@ -689,23 +723,69 @@
     }, 1200);
   }
 
+  // ------------------------------------------------------------ food log: describe what you ate, the page counts it
+  const foodKey = (d) => "coach.food." + d;
+  function foodOf(d) { try { return JSON.parse(localStorage.getItem(foodKey(d)) || "[]"); } catch (e) { return []; } }
+  function foodTotals(d) {
+    const t = { kcal: 0, p: 0, c: 0, f: 0 };
+    for (const e of foodOf(d)) for (const i of e.items) { t.kcal += i.kcal; t.p += i.p; t.c += i.c; t.f += i.f; }
+    return t;
+  }
+  const mid = (v) => { const n = String(v).replace(/,/g, "").split(/[–-]/).map(Number).filter((x) => x > 0); return n.length ? Math.round(n.reduce((a, b) => a + b, 0) / n.length) : 0; };
+  let foodPush = null;
+  function pushFood(d) {
+    clearTimeout(foodPush);
+    foodPush = setTimeout(() => {
+      const t = foodTotals(d);
+      api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kcalConsumed: t.kcal, carbohydrates: t.c, protein: t.p, fatTotal: t.f }) }).catch(() => { /* kept on this device */ });
+    }, 1500);
+  }
   function renderFuel(s, box) {
-    const longDay = (s.kind === "ride" || s.kind === "ride+gym") && s.mins >= 150;
-    const rideDay = s.kind === "ride" || s.kind === "ride+gym" || s.kind === "test";
-    const n = P.nutrition[longDay ? "long" : rideDay ? "ride" : "rest"];
-    box.append(el("p", { class: "muted small", text: n.label }));
-    const g = el("div", { class: "macro" },
-      macro("Calories", n.kcal, "kcal"), macro("Protein", n.protein, "g"), macro("Carbs", n.carbs, "g"), macro("Fat", n.fat, "g"));
-    box.append(g);
+    const d = today(), n = fuelFor(s), t = foodTotals(d), list = foodOf(d);
+    const tg = { kcal: mid(n.kcal), p: mid(n.protein), c: mid(n.carbs), f: mid(n.fat) };
+    const tot = el("div", { class: "food-tot" });
+    for (const [k, l, u] of [["kcal", "Kalorien", ""], ["p", "Eiweiß", " g"], ["c", "Kohlenh.", " g"], ["f", "Fett", " g"]]) {
+      const fr = tg[k] ? Math.min(1, t[k] / tg[k]) : 0;
+      const bar = el("div", { class: "fbar" }, el("i")); bar.firstChild.style.width = Math.round(fr * 100) + "%"; bar.firstChild.style.background = window.RG(fr);
+      tot.append(el("div", null, el("span", { text: l }), el("b", { text: t[k] + u }), bar, el("small", { text: "Ziel " + tg[k] + u })));
+    }
+    box.append(el("p", { class: "muted small first", text: "Ziel heute: " + n.label }), tot);
+    const ta = el("textarea", { class: "food-in", placeholder: "Was hast du gegessen?", "aria-label": "Was hast du gegessen?", rows: "2" });
+    const miss = el("p", { class: "food-miss hidden" });
+    const add = el("button", { type: "button", class: "primary", text: "Eintragen" });
+    add.addEventListener("click", () => {
+      const r = window.FOOD.parse(ta.value);
+      if (r.items.length) {
+        const all = foodOf(d); all.push({ at: Date.now(), text: ta.value.trim(), items: r.items });
+        localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d);
+      }
+      if (r.miss.length) { ta.value = r.miss.join(", "); }
+      clear(box); renderFuel(s, box);
+      if (r.miss.length) { const m = box.querySelector(".food-miss"); m.textContent = "Nicht erkannt: " + r.miss.join(", ") + ". Schreib es mit Menge, z. B. „150 g Reis“, oder als bekanntes Lebensmittel."; m.classList.remove("hidden"); box.querySelector(".food-in").value = r.miss.join(", "); }
+      renderMinis(d, todaySession || planned(d));
+    });
+    box.append(ta);
+    if (!list.length) box.append(el("p", { class: "food-ex", text: "Zum Beispiel: 2 Eier, 80 g Haferflocken, 1 Banane, 300 ml Milch" }));
+    box.append(miss, add);
+    if (list.length) {
+      const ul = el("ul", { class: "food-list" });
+      list.forEach((e, i) => {
+        const k = e.items.reduce((a, x) => a + x.kcal, 0), pr = e.items.reduce((a, x) => a + x.p, 0);
+        const del = el("button", { type: "button", class: "food-del", text: "×", "aria-label": "Eintrag löschen" });
+        del.addEventListener("click", () => { const all = foodOf(d); all.splice(i, 1); localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d); clear(box); renderFuel(s, box); renderMinis(d, todaySession || planned(d)); });
+        ul.append(el("li", null, el("div", null, document.createTextNode(e.text), el("small", { text: e.items.map((x) => x.food + " " + x.g + " g").join(" · ") })), el("span", { class: "fk", text: k + " kcal · " + pr + " g P" }), del));
+      });
+      box.append(el("h3", { class: "gh", text: "Heute gegessen" }), ul);
+    }
     const ul = el("ul", { class: "lines" });
-    ul.append(el("li", { text: "Protein: 4 portions of 35–45 g (breakfast, lunch, shake, dinner). 3 meals plus a shake." }));
+    const rideDay = s.kind === "ride" || s.kind === "ride+gym" || s.kind === "test";
     if (rideDay && s.mins) {
       const m = s.mins;
-      ul.append(el("li", { text: m < 75 ? "On the bike: water + electrolytes; carbs are fine on interval days." : m <= 120 ? "On the bike: 30–60 g carbs per hour." : "On the bike: 70–90 g carbs per hour (drink mix, gels, bananas, rice cakes)." }));
-      ul.append(el("li", { text: "Indoors: 500–750 ml per hour with electrolytes, fan on. Within 2 h after: 40 g protein plus a proper carb portion." }));
+      ul.append(el("li", { text: m < 75 ? "Auf dem Rad: Wasser + Elektrolyte; an Intervalltagen sind Kohlenhydrate gut." : m <= 120 ? "Auf dem Rad: 30–60 g Kohlenhydrate pro Stunde." : "Auf dem Rad: 70–90 g Kohlenhydrate pro Stunde (Drink, Gels, Bananen, Reiskuchen)." }));
+      ul.append(el("li", { text: "Danach innerhalb von 2 h: 40 g Eiweiß plus eine ordentliche Portion Kohlenhydrate." }));
     }
-    ul.append(el("li", { text: "Creatine 3–5 g, any time." }));
-    box.append(ul);
+    ul.append(el("li", { text: "Eiweiß auf 4 Portionen à 35–45 g verteilen. Kreatin 3–5 g, egal wann." }));
+    box.append(el("h3", { class: "gh", text: "Tipps" }), ul);
   }
   function macro(l, v, u) { return el("div", { class: "macro-i" }, el("div", { class: "tile-label", text: l }), el("div", { class: "macro-v", text: v + " " + u })); }
 
@@ -752,10 +832,15 @@
       const bar = sleepBar(w); if (bar) ms.append(bar); else ms.append(el("div", { class: "mini-s", text: "geschlafen" }));
     } else ms.append(el("div", { class: "mini-v", text: "–" }), el("div", { class: "mini-s", text: "noch nicht synchronisiert" }));
     const mf = clear($("mini-fuel"));
-    const n = fuelFor(s);
-    mf.append(el("div", { class: "mini-k", text: "Essen heute · " + n.label }),
-      el("div", { class: "macros" },
-        macroBig("kcal", String(n.kcal).replace(/(\d),?(\d)\d\d/g, (m0, a1, b1) => a1 + "." + b1).replace(/(\d\.\d)$/, "$1k"), "v-white"), macroBig("Eiweiß", n.protein + " g", "v-blue"), macroBig("Kohlenh.", n.carbs + " g", "v-warn"), macroBig("Fett", n.fat + " g", "v-muted")));
+    const n = fuelFor(s), t = foodTotals(d), any = foodOf(d).length;
+    mf.append(el("div", { class: "mini-k", text: any ? "Essen heute" : "Essen heute · tippen zum Eintragen" }));
+    const row = el("div", { class: "mini-fuel-bar" });
+    for (const [k, l, u, tgv] of [["kcal", "kcal", "", n.kcal], ["p", "Eiweiß", " g", n.protein], ["c", "Kohlenh.", " g", n.carbs], ["f", "Fett", " g", n.fat]]) {
+      const tg = mid(tgv), fr = tg ? Math.min(1, t[k] / tg) : 0;
+      const bar = el("div", { class: "fbar" }, el("i")); bar.firstChild.style.width = Math.round(fr * 100) + "%"; bar.firstChild.style.background = window.RG(fr);
+      row.append(el("div", null, el("b", { text: any ? String(t[k]) : "0" }), bar, el("span", { text: l + " / " + tg + u })));
+    }
+    mf.append(row);
   }
   function macroBig(l, v, c) { return el("div", { class: "mb" }, el("b", { class: c, text: String(v) }), el("span", { text: l })); }
   function fuelFor(s) {
@@ -771,8 +856,8 @@
     return bar;
   }
   function openDetail(title, fill) { $("detail-title").textContent = title; fill(clear($("detail-body"))); openSheet("detail"); }
-  function openSleep() { openDetail("Last night", (b) => renderSleep(today(), b)); }
-  function openFuel() { openDetail("Fuel today", (b) => renderFuel(todaySession || planned(today()), b)); }
+  function openSleep() { openDetail("Letzte Nacht", (b) => renderSleep(today(), b)); }
+  function openFuel() { openDetail("Essen heute", (b) => renderFuel(todaySession || planned(today()), b)); }
   function openGuide() { renderGuide(); openSheet("guide"); }
 
   // ------------------------------------------------------------ activities: last one on Today, toast for new ones
@@ -1294,62 +1379,106 @@
   function pillText(s) {
     return s.kind === "test" ? "test" : s.hard && s.mins >= 150 ? "long" : s.hard ? "key ride" : s.kind === "rest" ? "rest" : s.kind === "gym" ? "gym" : s.kind === "run" ? "run / cardio" : s.kind === "free" ? "free" : "easy";
   }
+  // ------------------------------------------------------------ plan: the week as a list, drag a row by its grip to swap two days
+  let openRow = null;
+  const GRIP = '<svg viewBox="0 0 10 16"><circle cx="2.5" cy="2.5" r="1.6"/><circle cx="7.5" cy="2.5" r="1.6"/><circle cx="2.5" cy="8" r="1.6"/><circle cx="7.5" cy="8" r="1.6"/><circle cx="2.5" cy="13.5" r="1.6"/><circle cx="7.5" cy="13.5" r="1.6"/></svg>';
+  function weekDays() { const mon = addDays(mondayOf(today()), 7 * S.weekOffset); return Array.from({ length: 7 }, (_, i) => addDays(mon, i)); }
+  const movable = (d) => d >= today() && !actsOn(d).length;
   function renderWeek() {
-    const mon = addDays(mondayOf(today()), 7 * S.weekOffset);
+    const days = weekDays(), mon = days[0];
     const w = weekRow(mon);
-    $("week-label").textContent = `${fmtDate(mon, { day: "numeric", month: "short" })} – ${fmtDate(addDays(mon, 6), { day: "numeric", month: "short" })}` + (w && w.easy ? " · easy week" : "");
-    if (!selDay || selDay < mon || selDay > addDays(mon, 6)) selDay = S.weekOffset === 0 ? today() : mon;
-    const strip = clear($("strip"));
-    let plannedMin = 0, doneMin = 0, load = 0;
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(mon, i);
-      const s = d === today() ? decide(d).s : planned(d);
+    $("week-label").textContent = `${fmtDate(mon, { day: "numeric", month: "short" })} – ${fmtDate(days[6], { day: "numeric", month: "short" })}` + (w && w.easy ? " · leichte Woche" : "");
+    const list = clear($("wk-list"));
+    let plannedMin = 0, doneMin = 0, load = 0, changed = 0, canMove = 0;
+    for (const d of days) {
+      const isT = d === today();
+      const s = isT ? decide(d).s : planned(d);
       if (s.mins) plannedMin += s.mins;
       const acts = actsOn(d);
       for (const a of acts) { doneMin += (a.moving_time || a.elapsed_time || 0) / 60; load += a.icu_training_load || 0; }
-      const cls = ["daypill", acts.length ? "isdone" : "", s.hard ? "hard" : "", s.adjusted ? "adj" : "", d === today() ? "today" : "", d === selDay ? "sel" : ""].filter(Boolean).join(" ");
-      const bt = el("button", { type: "button", class: cls, role: "tab", "aria-selected": d === selDay ? "true" : "false", "aria-label": fmtDate(d) + ": " + s.title },
-        el("span", { class: "dp-w", text: parse(d).toLocaleDateString("de-DE", { weekday: "narrow" }) }),
-        el("span", { class: "dp-d", text: String(parse(d).getDate()) }),
-        el("span", { class: "dp-i" }, icon(acts.length ? kindIcon(s) : kindIcon(s))));
-      bt.addEventListener("click", () => { selDay = d; renderWeek(); });
-      strip.append(bt);
+      const ds = doneState(d, s), mv = movable(d);
+      if (swapOf(d) && d >= today()) changed++;
+      if (mv) canMove++;
+      const row = el("div", { class: ["wk-row", isT ? "today" : "", ds.state === "ok" ? "isdone" : "", d < today() ? "past" : "", s.hard ? "hard" : ""].filter(Boolean).join(" "), "data-d": d });
+      if (mv) row.dataset.mv = "1";
+      const grip = el("button", { type: "button", class: "wk-grip", "aria-label": "Ziehen zum Verschieben: " + s.title });
+      grip.innerHTML = GRIP; // constant markup only
+      if (!mv) grip.disabled = true;
+      const a0 = acts.find(isRideAct) || acts[0];
+      const sub = a0 ? "Ist: " + (a0.distance ? round(a0.distance / 1000, 1) + " km · " : "") + hm((a0.moving_time || a0.elapsed_time || 0) / 60)
+        : s.swapped ? (s.mins ? hm(s.mins) + " · " : "") + "geändert" : s.mins ? hm(s.mins) : "";
+      const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: s.title }), sub ? el("small", { class: s.swapped && !a0 ? "mv" : "", text: sub }) : null);
+      t.addEventListener("click", () => { openRow = openRow === d ? null : d; renderWeek(); });
+      const c = el("span", { class: "wk-c" + (ds.state === "ok" ? " on" : "") }); if (ds.state === "ok") c.append(icon("check"));
+      row.append(grip, el("div", { class: "wk-d" }, el("b", { text: parse(d).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "") }), el("span", { text: parse(d).getDate() + "." + (parse(d).getMonth() + 1) + "." })), t, c);
+      if (openRow === d) {
+        const x = el("div", { class: "wk-x" });
+        const ul = el("ul", { class: "lines" });
+        if (s.adjusted) ul.append(el("li", { class: "adj", text: s.adjusted }));
+        for (const l of s.lines) ul.append(el("li", { text: l }));
+        x.append(ul);
+        for (const a of acts) x.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${hm((a.moving_time || a.elapsed_time || 0) / 60)}${a.icu_training_load ? " · " + a.icu_training_load + " Last" : ""}` })));
+        if (d >= today() && ds.state !== "ok") x.append(moBtn("Training ändern", "sheet-btn", () => openSwap(d)));
+        row.append(x);
+      }
+      list.append(row);
     }
-    renderDay(selDay);
+    const hint = clear($("wk-hint"));
+    if (canMove > 1 && !localStorage.getItem("coach.dragHint")) hint.append(document.createTextNode("Halte den Griff ⠿ links und zieh die Einheit auf einen anderen Tag."));
+    if (changed) { const r = el("button", { type: "button", class: "wk-reset", text: "Woche wie geplant" }); r.addEventListener("click", () => { for (const d of days) if (d >= today()) localStorage.removeItem(LS.swap(d)); showToast("Woche zurück auf den Plan."); renderAll(); }); hint.append(r); }
     clear($("week-sum")).append(
-      el("span", {}, el("b", { text: hm(plannedMin) }), document.createTextNode("Ausdauer geplant")),
+      el("span", {}, el("b", { text: hm(plannedMin) }), document.createTextNode("geplant")),
       el("span", {}, el("b", { text: hm(doneMin) }), document.createTextNode("erledigt")),
       el("span", {}, el("b", { text: String(Math.round(load)) }), document.createTextNode("Last")));
     renderAvail();
     renderRecent();
   }
-
-  function renderDay(d) {
-    const box = clear($("day-detail"));
-    const isToday = d === today();
-    const r = isToday ? decide(d) : null;
-    const s = r ? r.s : planned(d);
-    const acts = actsOn(d);
-    const card = el("div", { class: "card day" });
-    card.append(el("div", { class: "day-head" }, el("span", { text: isToday ? "Heute · " + fmtDate(d) : fmtDate(d, { weekday: "long", day: "numeric", month: "short" }) }), el("span", { class: "pill " + (s.hard ? "hard" : ""), text: pillText(s) })));
-    card.append(el("div", { class: "day-title", text: (r && r.changed ? "⚠︎ " : "") + s.title }));
-    const ul = el("ul", { class: "lines" });
-    if (s.adjusted) ul.append(el("li", { class: "adj", text: "Angepasst: " + s.adjusted }));
-    else if (s.fromCalendar) ul.append(el("li", { class: "muted", text: "Aus deinem intervals.icu-Kalender." }));
-    for (const l of s.lines) ul.append(el("li", { text: l }));
-    card.append(ul);
-    for (const a of acts) {
-      const mins = (a.moving_time || a.elapsed_time || 0) / 60;
-      const bits = [hm(mins)];
-      if (a.distance) bits.push(round(a.distance / 1000, 1) + " km");
-      if (a.icu_weighted_avg_watts) bits.push(a.icu_weighted_avg_watts + " W NP");
-      if (a.icu_training_load) bits.push("load " + a.icu_training_load);
-      card.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${bits.join(" · ")}` })));
-    }
-    if (!acts.length && d < today() && hasBike(s)) card.append(el("p", { class: "muted small", text: "Keine Fahrt in intervals.icu." }));
-    if (d >= today()) { const cb = el("button", { type: "button", class: "sheet-btn day-swap", text: s.swapped ? "Tag ändern · deine Änderung" : "Tag ändern" }); cb.addEventListener("click", () => openSwap(d)); card.append(cb); }
-    box.append(card);
+  /** swap whatever two days currently show (works with earlier changes too) */
+  function exchange(a, b) {
+    const code = (d) => { const o = swapOf(d); return o ? o.to : "day:" + d; };
+    const ca = code(a), cb = code(b);
+    const put = (d, c) => { if (c === "day:" + d) localStorage.removeItem(LS.swap(d)); else localStorage.setItem(LS.swap(d), JSON.stringify({ to: c, at: Date.now() })); };
+    put(a, cb); put(b, ca);
   }
+  (function dragWeek() {
+    const list = $("wk-list");
+    let dr = null;
+    list.addEventListener("pointerdown", (e) => {
+      const g = e.target.closest(".wk-grip"); if (!g || g.disabled) return;
+      e.preventDefault();
+      const row = g.closest(".wk-row");
+      dr = { row, y0: e.clientY, over: null };
+      row.classList.add("dragging");
+      try { g.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    });
+    list.addEventListener("pointermove", (e) => {
+      if (!dr) return;
+      e.preventDefault();
+      dr.row.style.transform = `translateY(${e.clientY - dr.y0}px)`;
+      let over = null;
+      for (const r of list.querySelectorAll(".wk-row[data-mv]")) {
+        if (r === dr.row) continue;
+        const b = r.getBoundingClientRect();
+        if (e.clientY >= b.top && e.clientY <= b.bottom) over = r;
+      }
+      if (over !== dr.over) { if (dr.over) dr.over.classList.remove("drop"); if (over) over.classList.add("drop"); dr.over = over; }
+    });
+    const end = () => {
+      if (!dr) return;
+      const { row, over } = dr; dr = null;
+      row.classList.remove("dragging"); row.style.transform = "";
+      if (!over) return;
+      over.classList.remove("drop");
+      const a = row.dataset.d, b = over.dataset.d;
+      exchange(a, b);
+      localStorage.setItem("coach.dragHint", "1");
+      openRow = null;
+      showToast(`Getauscht: ${fmtDate(a, { weekday: "long" })} und ${fmtDate(b, { weekday: "long" })}.`);
+      renderAll();
+    };
+    list.addEventListener("pointerup", end);
+    list.addEventListener("pointercancel", end);
+  })();
 
   // ------------------------------------------------------------ time off: list, add, remove
   let avMode = "nobike";
@@ -1388,7 +1517,7 @@
     const bt = $("av-save"); bt.disabled = true; bt.textContent = "Saving…";
     try {
       await api("/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      $("avail-add").open = false; $("av-from").value = "";
+      $("av-from").value = "";
       await load(); renderAll();
     } catch (e) { err.textContent = "Couldn't save: intervals.icu not reachable. Try again."; }
     bt.disabled = false; bt.textContent = "Save";
@@ -1477,7 +1606,14 @@
         const yb = y(Math.max(lo, Math.min(hi, 0)));
         s.append(svg("path", { d: dstr.replace(/^M/, "M" + x(fi).toFixed(1) + "," + yb.toFixed(1) + "L") + "L" + x(la).toFixed(1) + "," + yb.toFixed(1) + "Z", class: "area " + L.cls }));
       }
-      s.append(svg("path", { d: dstr, class: "ln " + L.cls + (opt.hl ? " base" : "") }));
+      const pth = svg("path", { d: dstr, class: "ln " + L.cls + (opt.hl ? " base" : "") });
+      if (opt.rg) {
+        // 0–100 scores: the line itself runs from red (low) to green (high)
+        const gid = "rg-" + id, defs = svg("defs", {}), g = svg("linearGradient", { id: gid, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: y(lo), y2: y(hi) });
+        for (let k = 0; k <= 10; k++) { const v = lo + (hi - lo) * k / 10; g.append(svg("stop", { offset: k / 10, "stop-color": window.RG(Math.max(0, Math.min(1, v / 100))) })); }
+        defs.append(g); s.append(defs); pth.style.stroke = `url(#${gid})`; pth.style.strokeWidth = "2.4";
+      }
+      s.append(pth);
       if (opt.hl) {
         // highlighted stretches in luminous blue on top of the muted line
         let hd = "";
@@ -1713,12 +1849,12 @@
     ], { min: 0, xband: I.fitness.xband ? { from: n - 8, to: n - 1, label: I.fitness.ramp != null ? `${sgn(I.fitness.ramp)} / 7 days` : "last 7 days" } : null });
     lineChart("ch-form", [{ name: "Form", cls: "c1", pts: series(null, formOf) }],
       Object.assign({ zero: true, fmt: (v) => sgn(v), bands: [{ from: -30, to: -10, cls: "b-good" }] }, hlOpt(I.form)));
-    lineChart("ch-readiness", [{ name: "Readiness", cls: "c1", pts: series("readiness") }], Object.assign({ min: 30, max: 100, fmt: (v) => Math.round(v) }, hlOpt(I.readiness)));
+    lineChart("ch-readiness", [{ name: "Readiness", cls: "c1", pts: series("readiness") }], { min: 30, max: 100, fmt: (v) => Math.round(v), rg: true, refs: I.readiness && I.readiness.refs });
     lineChart("ch-hrv", [{ name: "HRV", cls: "c1", pts: series("hrv") }], Object.assign({ fmt: (v) => Math.round(v) + " ms" }, hlOpt(I.hrv)));
     lineChart("ch-rhr", [{ name: "Resting HR", cls: "c1", pts: series("restingHR") }], Object.assign({ fmt: (v) => Math.round(v) + " bpm" }, hlOpt(I.rhr)));
     lineChart("ch-sleep", [{ name: "Sleep", cls: "c1", pts: series(null, sleepHOf) }],
       Object.assign({ min: 5, max: 9, fmt: (v) => hm(v * 60), bands: [{ from: 7.5, to: 9, cls: "b-good" }] }, hlOpt(I.sleep)));
-    lineChart("ch-sleepscore", [{ name: "Sleep score", cls: "c1", pts: series(null, sleepScoreOf) }], Object.assign({ fmt: (v) => Math.round(v) }, hlOpt(I.sleepscore)));
+    lineChart("ch-sleepscore", [{ name: "Schlafwert", cls: "c1", pts: series(null, sleepScoreOf) }], { fmt: (v) => Math.round(v), rg: true, refs: I.sleepscore && I.sleepscore.refs });
   }
 
   // ------------------------------------------------------------ info sheet (tap the i on a chart)
@@ -1968,6 +2104,7 @@
   }
   function back() { stopTimer(); if (F.i > 0) { F.i--; draw(); } }
   const btn = (text, cls, fn, dis) => { const b = el("button", { type: "button", class: cls || "primary", text }); if (dis) b.disabled = true; b.addEventListener("click", fn); return b; };
+  const moBtn = btn;
   const mmss2 = (s) => { s = Math.ceil(s); return Math.floor(s / 60) + ":" + pad(s % 60); };
   function countdown(secs, label, onEnd, onTick) {
     const t = el("div", { class: "mo-time", text: mmss2(secs) }), wrap = el("div", { class: "mo-timer" }, t, el("div", { class: "mo-tl muted", text: label || "" }));
@@ -2132,7 +2269,7 @@
       if (s) body.append(el("div", { class: "mo-sess new" }, el("small", { text: "Morgen · " + fmtDate(t, { weekday: "long" }) }), el("b", { text: s.title }), s.mins ? el("span", { class: "muted", text: hm(s.mins) }) : null),
         el("p", { class: "muted small", text: hasBike(s) ? "Rad: 2 volle Flaschen, Gel oder Riegel, Ventilator, Pulsgurt bereitlegen." : s.kind === "gym" || s.kind === "ride+gym" ? "Gym: Tasche, Schuhe, Shaker bereitlegen." : "Ruhetag: einfach ausschlafen." }));
       body.append(btn("Erledigt", "primary", () => { answer("tomorrow", { routine: Object.assign({}, store().routine, { tomorrow: true }) }); next(); }));
-      if (s && s.kind !== "rest") body.append(btn("Morgen passt das nicht? Tag ändern", "sheet-btn ghost", () => openSwap(t, () => F && draw())));
+      if (s && s.kind !== "rest") body.append(btn("Training morgen ändern", "sheet-btn ghost", () => openSwap(t, () => F && draw())));
       foot(it, body); return;
     }
     if (k === "sleep") {
@@ -2235,7 +2372,7 @@
       body.append(el("p", { class: "muted", text: res.plan.kind === "rest" ? "Heute ist Ruhetag." : res.a.signals ? `${res.a.signals} Erholungssignal${res.a.signals > 1 ? "e" : ""}, aber heute ist keine harte Einheit geplant. Sie bleibt so; hör auf deinen Körper.` : "Deine Werte passen. Die Einheit bleibt so." }),
         sCard("Heute", res.s, "new"), btn("Annehmen", "primary", () => finish("accept")));
     }
-    body.append(btn("Passt heute nicht? Tag ändern", "sheet-btn ghost", () => openSwap(d, () => { if (F) draw(); })));
+    body.append(btn("Training ändern", "sheet-btn ghost", () => openSwap(d, () => { if (F) draw(); })));
     if (res.s.swapped) body.append(btn("Eigene Änderung zurücknehmen", "sheet-btn ghost", () => { setSwap(d, null); draw(); }));
   }
 
@@ -2289,30 +2426,62 @@
   }
 
   // ------------------------------------------------------------ "Tag ändern": pick, preview, accept
+  /** When a hard session is replaced, it moves to the next easy day of the same week, so the week keeps its key work. */
+  function moveTarget(d) {
+    const sun = addDays(mondayOf(d), 6);
+    for (let e = addDays(d, 1); e <= sun; e = addDays(e, 1)) {
+      if (swapOf(e) || actsOn(e).length || availOn(e)) continue;
+      const s = planned(e);
+      if (s.hard || s.kind === "test" || !(s.kind === "ride" || s.kind === "rest")) continue;
+      const nx = addDays(e, 1), pv = addDays(e, -1);
+      if (nx <= sun && (planned(nx).hard || planned(nx).kind === "test")) continue;
+      if (pv !== d && planned(pv).hard) continue;
+      return e;
+    }
+    return null;
+  }
+  function applyChange(d, code) {
+    setSwap(d, null);
+    const orig = plannedRaw(d), e = orig.hard ? moveTarget(d) : null;
+    localStorage.setItem(LS.swap(d), JSON.stringify({ to: code, at: Date.now(), moved: e || undefined }));
+    if (e) localStorage.setItem(LS.swap(e), JSON.stringify({ to: "day:" + d, at: Date.now(), auto: d }));
+    return e;
+  }
+  const SWAP_GROUPS = [["Leichter oder kürzer", ["indoor60", "indoor90", "run", "rest"]], ["Stattdessen Gym", ["gymA", "gymB", "gymC"]]];
   function openSwap(d, after) {
     const box = clear($("swap-body")), cur = swapOf(d), orig = plannedRaw(d);
-    $("swap-title").textContent = "Tag ändern · " + fmtDate(d, { weekday: "long", day: "numeric", month: "short" });
+    $("swap-title").textContent = "Training ändern · " + fmtDate(d, { weekday: "long", day: "numeric", month: "short" });
     let pickCode = null;
     const prev = el("div", { class: "mo-card hidden" });
     const ok = el("button", { type: "button", class: "primary", text: "Übernehmen", disabled: "" });
-    const opts = el("div", { class: "seg col swap-opts" });
-    const choices = SWAPS.map(([code, label]) => [code, label]);
-    const mon = mondayOf(d);
-    for (let i = 0; i < 7; i++) { const o = addDays(mon, i); if (o !== d && o >= today()) choices.push(["day:" + o, `Mit ${fmtDate(o, { weekday: "long" })} tauschen (${plannedRaw(o).title})`]); }
-    for (const [code, label] of choices) {
-      const b = el("button", { type: "button", class: cur && cur.to === code ? "on" : "", text: label });
-      b.addEventListener("click", () => {
-        pickCode = code; [...opts.children].forEach((x) => x.classList.toggle("on", x === b));
-        const n = swapSession(d, code);
-        clear(prev).append(...[el("small", { class: "muted", text: "Statt: " + orig.title }), el("p", { class: "mo-big", text: n.title }), el("ul", { class: "lines" }, ...n.lines.slice(0, 3).map((l) => el("li", { text: l }))),
-          code.startsWith("day:") ? el("p", { class: "muted small", text: `${fmtDate(code.slice(4), { weekday: "long" })} bekommt dafür: ${orig.title}` }) : null].filter(Boolean));
-        prev.classList.remove("hidden"); ok.disabled = false;
-      });
-      opts.append(b);
+    box.append(el("p", { class: "muted small first", text: "Geplant: " + orig.title }));
+    const all = [];
+    for (const [g, codes] of SWAP_GROUPS) {
+      const opts = el("div", { class: "sw-opts" });
+      for (const code of codes) {
+        const o = SWAPS.find((x) => x[0] === code); if (!o) continue;
+        const b = el("button", { type: "button", class: cur && cur.to === code ? "cur" : "", text: o[1] });
+        all.push(b);
+        b.addEventListener("click", () => {
+          pickCode = code; all.forEach((x) => x.classList.toggle("on", x === b));
+          const n = swapSession(d, code);
+          const e = orig.hard && !(cur && cur.moved) ? moveTarget(d) : cur && cur.moved ? cur.moved : null;
+          clear(prev).append(el("p", { class: "mo-big", text: n.title }), el("ul", { class: "lines" }, ...n.lines.slice(0, 2).map((l) => el("li", { text: l }))),
+            orig.hard ? el("p", { class: "sw-move", text: e ? `Der Plan passt sich an: „${orig.title}“ wandert auf ${fmtDate(e, { weekday: "long" })}.` : `„${orig.title}“ fällt diese Woche aus, es gibt keinen freien leichten Tag mehr.` }) : null);
+          prev.classList.remove("hidden"); ok.disabled = false;
+        });
+        opts.append(b);
+      }
+      box.append(el("p", { class: "sw-g", text: g }), opts);
     }
-    ok.addEventListener("click", () => { if (!pickCode) return; setSwap(d, pickCode); closeSwap(); showToast("Tag geändert."); if (after) after(); renderAll(); });
-    box.append(el("p", { class: "muted small first", text: "Geplant: " + orig.title + ". Wähle, was heute passt. Nichts ändert sich, bevor du auf Übernehmen tippst." }), opts, prev, ok);
-    if (cur) box.append(moBtn("Zurück zum ursprünglichen Plan", "sheet-btn", () => { setSwap(d, null); closeSwap(); showToast("Ursprünglicher Plan wiederhergestellt."); if (after) after(); renderAll(); }));
+    ok.addEventListener("click", () => {
+      if (!pickCode) return;
+      const e = applyChange(d, pickCode); closeSwap();
+      showToast(e ? `Geändert. ${orig.title} jetzt am ${fmtDate(e, { weekday: "long" })}.` : "Geändert.");
+      if (after) after(); renderAll();
+    });
+    box.append(prev, ok);
+    if (cur) box.append(moBtn("Wie geplant", "sheet-btn", () => { setSwap(d, null); closeSwap(); showToast("Zurück auf den Plan."); if (after) after(); renderAll(); }));
     $("swap-sheet").classList.remove("hidden"); $("swap-scrim").classList.remove("hidden");
   }
   function closeSwap() { $("swap-sheet").classList.add("hidden"); $("swap-scrim").classList.add("hidden"); }
@@ -2350,7 +2519,29 @@
     renderRest();
     if (!wide()) window.scrollTo(0, scrollPos[name] || 0);
   }
-  const visible = (id) => { const n = $(id); return n && !n.closest("section.sec.off"); };
+  const visible = (id) => {
+    const n = $(id); if (!n) return false;
+    const sec = n.closest("section.sec"); if (!sec) return true;
+    if (sec.classList.contains("off")) return false;
+    return wide() || !sec.classList.contains("acc") || sec.classList.contains("open");
+  };
+  // Insights and Rad: one category open at a time (iPhone). Charts are drawn when their category opens.
+  function toggleAcc(sec, force) {
+    if (!sec || wide()) return;
+    const open = force != null ? force : !sec.classList.contains("open");
+    for (const x of document.querySelectorAll(`section.sec.acc[data-group="${sec.dataset.group}"]`)) { x.classList.toggle("open", false); x.querySelector(".acc-h").setAttribute("aria-expanded", "false"); }
+    sec.classList.toggle("open", open); sec.querySelector(".acc-h").setAttribute("aria-expanded", open ? "true" : "false");
+    renderAll();
+    if (open) requestAnimationFrame(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+  function reveal(id) {
+    const sec = $(id); if (!sec) return;
+    closeSheets();
+    if (!wide() && sec.dataset.group !== currentTab) switchTab(sec.dataset.group, true);
+    if (sec.classList.contains("acc") && !wide()) toggleAcc(sec, true);
+    else requestAnimationFrame(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+  function openCoach() { if (window.OS && window.OS.renderCoach) window.OS.renderCoach(); openSheet("coach-sheet"); $("coach-sheet").scrollTop = 0; }
   function renderAll() {
     renderHeader();
     if (!S.loaded) return;
@@ -2359,7 +2550,7 @@
     if (visible("tab-trends")) renderTrends();
     if (visible("tab-gym")) renderGym();
     if (visible("tab-cycling")) renderCycling();
-    if (window.OS) window.OS.render({ S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, targetFtp: P.planFtp });
+    if (window.OS) window.OS.render({ S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, reveal, setRange: (v) => { S.range = v; if (visible("tab-trends")) renderTrends(); }, targetFtp: P.planFtp });
   }
 
   function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
@@ -2379,7 +2570,7 @@
       const v = (await r.json()).v;
       if (!v || v === BUILD) return;
       if (asked === v) return; // already tried this version on a fresh URL: don't loop
-      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
+      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "food.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
       freshLoad(v);
     } catch (e) { /* offline: keep running */ }
   }
@@ -2482,7 +2673,10 @@
   $("close-info").addEventListener("click", closeSheets);
   $("swap-scrim").addEventListener("click", closeSwap);
   $("swap-cancel").addEventListener("click", closeSwap);
-  $("ss-swap").addEventListener("click", () => { closeSheets(); openSwap(today()); });
+  $("today-change").addEventListener("click", (e) => { e.stopPropagation(); openSwap(today()); });
+  $("today-details").addEventListener("click", (e) => { e.stopPropagation(); openSheet("session-sheet"); });
+  $("coach-w").addEventListener("click", openCoach);
+  document.addEventListener("click", (e) => { const h = e.target.closest(".acc-h"); if (h) toggleAcc(h.closest("section.sec")); });
   document.addEventListener("click", (e) => { const b = e.target.closest(".info-btn"); if (b) openInfo(b.dataset.info); });
   $("scrim").addEventListener("click", closeSheets);
   $("plus").addEventListener("click", () => { closeSheets(); openSheet("quick"); });
@@ -2527,7 +2721,7 @@
   new IntersectionObserver((es) => { restCardVisible = es.some((x) => x.isIntersecting); renderRest(); }, { threshold: 0.3 }).observe($("rest-card"));
   renderRest();
   $("toast").addEventListener("click", () => { const id = $("toast").dataset.id; hideToast(); if (id) openActivity(id); });
-  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail-add").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
+  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
     const v = parseInt($("ftp-input").value, 10);
     if (v > 0) localStorage.setItem(LS.ftp, String(v)); else localStorage.removeItem(LS.ftp);
@@ -2540,11 +2734,10 @@
   });
   $("sore").addEventListener("click", () => { const d = today(); saveCheckin(d, { sore: !((checkin(d) || {}).sore) }); });
   $("sick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) saveCheckin(today(), { sick: b.dataset.v }); });
-  $("range").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.range = Number(b.dataset.v); for (const x of $("range").querySelectorAll("button")) x.classList.toggle("on", x === b); renderTrends(); });
   $("av-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; avMode = b.dataset.v; for (const x of $("av-mode").querySelectorAll("button")) x.classList.toggle("on", x === b); });
   $("av-save").addEventListener("click", saveAvail);
-  $("week-prev").addEventListener("click", () => { S.weekOffset--; selDay = null; renderWeek(); });
-  $("week-next").addEventListener("click", () => { S.weekOffset++; selDay = null; renderWeek(); });
+  $("week-prev").addEventListener("click", () => { S.weekOffset--; openRow = null; renderWeek(); });
+  $("week-next").addEventListener("click", () => { S.weekOffset++; openRow = null; renderWeek(); });
   let rz, wasWide = wide(); window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (wide() !== wasWide) { wasWide = wide(); switchTab(currentTab, true); } else if (visible("tab-trends")) renderTrends(); }, 200); });
   // Auto-refresh: a ride from Zwift lands in intervals.icu within a minute or two of saving it.
   // The page reloads data when you open it or come back to it (after 2 min), and every 3 min while it is open.

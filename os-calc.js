@@ -1,5 +1,5 @@
 /* Training OS: all numbers for the dashboard, computed in the browser from intervals.icu data.
-   Formulas follow the "Training OS" prompt by felsr.com, adapted from running to cycling:
+   Formulas adapted for cycling:
    load from heart rate, fitness/fatigue 42/7 days, acute:chronic, monotony, weekly volume,
    test-day chance (Zwift Ramp Test instead of a race), speed at the same heart rate, records. */
 (function () {
