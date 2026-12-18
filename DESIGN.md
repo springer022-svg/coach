@@ -202,3 +202,11 @@ Each of the 10 navigation patterns, done the Apple way:
 | 10 Push-down drawer | Bell = Notification Center: big clock, notification cards (kept in `coach.notes`), Clear, page pushed down |
 
 Rules: glass falls back to solid with prefers-reduced-transparency; transforms off with prefers-reduced-motion. Class hooks set by motion.js: `lprep`/`layered`/`pushed`/`sheet-drag` on body, `--lt`/`--ltz`/`--drag` vars, `scrub` + `button.hover` on the tab bar, `nav-compact`.
+
+## 60 fps rules (v 2026.12.18-4)
+- Animate only `transform` and `opacity`. No transitions on `filter`, `clip-path`, `box-shadow`, `border-radius` or mask on big surfaces; the scrim does the dimming.
+- No live `backdrop-filter` on a surface that slides over a moving page (phone sheets, drawer, Notification Center are near-opaque). Glass stays on the small, still bars.
+- Scroll and drag write CSS variables on the element that uses them (`#bar`, `#lt`, `#app`), never on `body`, and only when the value changes.
+- Tabs are drawn once per data change (`renderGen` in app.js); switching back to a tab doesn't redraw it.
+- Endless animations (pulse, orb, aurora) are transform/opacity only.
+- Check with the Playwright perf scenario: 4× CPU slowdown, rAF frame times per animation.

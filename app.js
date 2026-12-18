@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.18-3";
+  const BUILD = "2026.12.18-4";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -2805,10 +2805,12 @@
       sec.classList.toggle("off", !on);
       if (on && !wide()) { sec.classList.remove("enter"); void sec.offsetWidth; sec.classList.add("enter"); }
     }
-    renderAll();
+    // 60 fps: a tab that is already drawn and has nothing new is not drawn again, so the switch animation starts at once
+    if (wide() || tabGen[name] !== renderGen + "|" + todayKey()) { switching = true; try { renderAll(); } finally { switching = false; } }
     renderRest();
     if (!wide()) window.scrollTo(0, scrollPos[name] || 0);
   }
+  const todayKey = () => new Date().toDateString();
   const visible = (id) => {
     const n = $(id); if (!n) return false;
     const sec = n.closest("section.sec"); if (!sec) return true;
@@ -2832,7 +2834,11 @@
     else requestAnimationFrame(() => sec.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }));
   }
   function openCoach() { if (window.OS && window.OS.renderCoach) window.OS.renderCoach(); openSheet("coach-sheet"); $("coach-sheet").scrollTop = 0; }
+  // renderGen counts changes to the data; drawing a tab only because you opened it is not a change
+  let renderGen = 0, switching = false; const tabGen = {};
   function renderAll() {
+    if (!switching) renderGen++;
+    tabGen[currentTab] = renderGen + "|" + todayKey();
     renderHeader();
     if (!S.loaded) return;
     renderToday();

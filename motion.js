@@ -233,7 +233,9 @@
     const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 8;
     const w = mk("div", "wipe"); w.style.background = color; w.setAttribute("aria-hidden", "true");
     document.body.append(w);
-    const a = w.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${r}px at ${x}px ${y}px)` }], { duration: 620, easing: "cubic-bezier(.65, 0, .35, 1)", fill: "forwards" });
+    // 60 fps: a round disc that scales up (GPU) instead of a growing clip-path (repainted every frame)
+    Object.assign(w.style, { left: x - r + "px", top: y - r + "px", width: 2 * r + "px", height: 2 * r + "px", right: "auto", bottom: "auto", borderRadius: "50%", willChange: "transform" });
+    const a = w.animate([{ transform: "scale(0.001)" }, { transform: "scale(1)" }], { duration: 620, easing: "cubic-bezier(.65, 0, .35, 1)", fill: "forwards" });
     return a.finished.then(() => w, () => w);
   }
   function unwipe(w) {
@@ -403,13 +405,13 @@
       let dy = e.clientY - d.y0; if (d.up) dy = -dy;
       d.dy = dy > 0 ? dy : dy / 4; // rubber band the wrong way
       d.sh.style.transform = `translateY(${(d.up ? -1 : 1) * d.dy}px)`;
-      document.body.style.setProperty("--drag", String(Math.max(0, Math.min(1, d.dy / 400))));
+      $("app").style.setProperty("--drag", String(Math.max(0, Math.min(1, d.dy / 400))));
     });
     const end = (e) => {
       if (!d || (e && e.pointerId !== d.id)) return;
       const { sh, dy, t0 } = d; d = null;
       const v = dy / Math.max(1, performance.now() - t0);
-      document.body.style.removeProperty("--drag"); document.body.classList.remove("sheet-drag");
+      $("app").style.removeProperty("--drag"); document.body.classList.remove("sheet-drag");
       sh.style.transition = "transform .45s " + DRAWER;
       if (dy > 120 || (dy > 30 && v > 0.6)) {
         const sw = sh.id === "swap-sheet";
@@ -514,17 +516,19 @@
     }, true);
     new ResizeObserver(() => place(onBtn(), false)).observe(bar);
     requestAnimationFrame(() => place(onBtn(), false));
-    let lastY = window.scrollY, tick = 0;
+    let lastY = window.scrollY, tick = 0, ltH = 0, lastP = "", lastZ = "";
+    window.addEventListener("resize", () => { ltH = 0; }, { passive: true });
     const onScroll = () => {
       tick = 0;
       const y = window.scrollY, dy = y - lastY; lastY = y;
       document.body.classList.toggle("scrolled", y > 4);
       // iOS large title: 0 at the top, 1 once it has slid under the bar; pulling down past the top stretches it
-      const lt = $("lt"), h = lt && lt.offsetHeight ? lt.offsetHeight : 64;
-      const p = Math.max(0, Math.min(1, y / h));
-      document.body.style.setProperty("--lt", p.toFixed(3));
-      document.body.style.setProperty("--ltz", (1 + Math.max(0, -y) / 500).toFixed(3));
-      document.body.classList.toggle("lt-in", p > 0.85);
+      // 60 fps: only the bar and the title get the new values (not the whole page), and only when they change
+      const lt = $("lt"), bar = $("bar");
+      if (!ltH && lt && lt.offsetHeight) ltH = lt.offsetHeight;
+      const p = Math.max(0, Math.min(1, y / (ltH || 64))).toFixed(3), z = (1 + Math.max(0, -y) / 500).toFixed(3);
+      if (p !== lastP) { lastP = p; if (lt) lt.style.setProperty("--lt", p); if (bar) bar.style.setProperty("--lt", p); document.body.classList.toggle("lt-in", p > 0.85); }
+      if (z !== lastZ && lt) { lastZ = z; lt.style.setProperty("--ltz", z); }
       if (!phone() || document.body.classList.contains("sheet-open")) return;
       if (y < 60 || dy < -8) document.body.classList.remove("nav-compact");
       else if (dy > 8 && y > 120) document.body.classList.add("nav-compact");
