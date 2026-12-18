@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.18-2">
+<link rel="stylesheet" href="style.css?v=2026.12.18-3">
 <meta name="description" content="Your training day at a glance: plan, recovery, bike and gym from your intervals.icu data.">
 <title>Training OS · Coach</title>
 </head>
@@ -58,6 +58,7 @@
         <div class="bar-t"><h1 id="bar-title">Overview</h1><span id="bar-date">&nbsp;</span></div>
       </div>
       <div class="bar-r">
+        <div class="bar-grp">
         <button type="button" class="ibtn" id="bell" aria-label="Notifications">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>
           <i class="red-dot hidden" id="bell-dot"></i>
@@ -65,6 +66,7 @@
         <button type="button" class="ibtn" id="open-settings" aria-label="More">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>
         </button>
+        </div>
         <button type="button" class="share-btn" id="share-btn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M8 7.5l4-4 4 4M6 11.5v7a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-7"/></svg><span>Share</span>
         </button>
@@ -91,6 +93,8 @@
         <p class="error" id="login-error" role="alert"></p>
       </section>
       <p class="status" id="status"></p>
+      <!-- iOS large title (phone): shrinks into the bar as you scroll -->
+      <div class="lt" id="lt" aria-hidden="true"><span class="lt-d" id="lt-d"></span><span class="lt-t" id="lt-t">Overview</span></div>
 
       <!-- Übersicht: today's training, one analysis widget, the key numbers -->
       <section class="sec" id="s-today" data-group="home" data-title="Overview">
@@ -311,10 +315,10 @@
     <button type="button" data-tab="plan"><small>04</small><span>Plan</span></button>
     <button type="button" data-tab="gym"><small>05</small><span>Gym</span></button>
   </nav>
-  <div class="dr-foot">
-    <button type="button" id="search-m"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search</span></button>
-    <button type="button" id="dr-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg><span>Check-in</span></button>
-    <button type="button" id="dr-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg><span>Settings</span></button>
+  <div class="dr-group" role="group" aria-label="Actions">
+    <button type="button" id="search-m"><span class="dr-ic c1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><span class="dr-l">Search</span><i class="dr-chev" aria-hidden="true"></i></button>
+    <button type="button" id="dr-check"><span class="dr-ic c2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg></span><span class="dr-l">Morning check-in</span><i class="dr-chev" aria-hidden="true"></i></button>
+    <button type="button" id="dr-settings"><span class="dr-ic c3"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></span><span class="dr-l">Settings</span><i class="dr-chev" aria-hidden="true"></i></button>
   </div>
   <p class="dr-note">Your data · intervals.icu · Zwift · Google Health · Strava</p>
 </div>
@@ -342,9 +346,10 @@
 </div>
 <div class="sheet top-drawer hidden" id="bell-sheet" role="dialog" aria-label="Notifications">
   <div class="grab"></div>
+  <div class="nc-clock" aria-hidden="true"><span id="nc-date"></span><b id="nc-time"></b></div>
   <h2>Notifications</h2>
   <p class="status sync-line" id="sync-line" aria-live="polite"></p>
-  <div id="bell-list"></div>
+  <div id="bell-list" class="nc-list"></div>
   <button type="button" class="sheet-btn" id="refresh">Reload data</button>
   <button type="button" class="sheet-btn" id="plus">Check-in or time off</button>
   <button class="sheet-btn ghost" data-close type="button">Close</button>
@@ -483,11 +488,11 @@
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.18-2"></script>
-<script src="os-calc.js?v=2026.12.18-2"></script>
-<script src="os.js?v=2026.12.18-2"></script>
-<script src="motion.js?v=2026.12.18-2"></script>
-<script src="food.js?v=2026.12.18-2"></script>
-<script src="app.js?v=2026.12.18-2"></script>
+<script src="plan.js?v=2026.12.18-3"></script>
+<script src="os-calc.js?v=2026.12.18-3"></script>
+<script src="os.js?v=2026.12.18-3"></script>
+<script src="motion.js?v=2026.12.18-3"></script>
+<script src="food.js?v=2026.12.18-3"></script>
+<script src="app.js?v=2026.12.18-3"></script>
 </body>
 </html>

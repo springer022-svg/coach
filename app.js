@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.18-2";
+  const BUILD = "2026.12.18-3";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -976,7 +976,7 @@
   }
   /** messages stack at the top (phone) or bottom right (Mac); kind: ok (drawn check), warn, act (new activity), info */
   function showToast(text, id, kind) {
-    window.FX.toast(text, { kind: kind || (id ? "act" : "info"), onClick: id ? () => openActivity(id) : null });
+    window.FX.toast(text, { kind: kind || (id ? "act" : "info"), id: id || null, onClick: id ? () => openActivity(id) : null });
   }
   function openActivity(id) {
     const a = S.activities.find((x) => String(x.id) === String(id));
@@ -2797,7 +2797,8 @@
     if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); return; }
     scrollPos[currentTab] = window.scrollY;
     currentTab = name;
-    document.body.dataset.tab = name; { const l = document.querySelector(`#tabs button[data-tab="${name}"] span`); if (l && window.OS && window.OS.isMobile()) window.FX.swapText($("bar-title"), l.textContent); }
+    document.body.dataset.tab = name; { const l = document.querySelector(`#tabs button[data-tab="${name}"] span`); if (l && window.OS && window.OS.isMobile()) { window.FX.swapText($("bar-title"), l.textContent); window.FX.swapText($("lt-t"), l.textContent); } }
+    $("lt-d").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
     for (const b of $("tabs").querySelectorAll("button")) { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
     for (const sec of document.querySelectorAll("section.sec")) {
       const on = wide() || sec.dataset.group === name;
@@ -3012,7 +3013,7 @@
   document.addEventListener("click", (e) => { const b = e.target.closest(".info-btn"); if (b) openInfo(b.dataset.info); });
   $("scrim").addEventListener("click", closeSheets);
   $("plus").addEventListener("click", () => { closeSheets(); openSheet("quick"); });
-  $("bell").addEventListener("click", () => { $("bell-dot").classList.add("hidden"); openSheet("bell-sheet"); });
+  $("bell").addEventListener("click", () => { window.FX.renderNotes($("bell-list"), (id) => { closeSheets(); openActivity(id); }); openSheet("bell-sheet"); });
   $("q-close").addEventListener("click", closeSheets);
   $("q-checkin").addEventListener("click", () => { closeSheets(); openCheckin(); });
   document.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeSheets(); });
