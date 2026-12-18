@@ -7,6 +7,7 @@
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
   const phone = () => window.matchMedia("(max-width: 1023px)").matches;
+  const narrow = () => window.matchMedia("(max-width: 699px)").matches; // bottom sheets; wider screens get the right drawer
   const ok = () => !calm.matches && document.documentElement.getAttribute("data-stand") !== "voll";
   const EASE = "cubic-bezier(.23, 1, .32, 1)", SPRING = "cubic-bezier(.34, 1.56, .64, 1)", DRAWER = "cubic-bezier(.32, .72, 0, 1)";
   const NS = "http://www.w3.org/2000/svg";
@@ -250,6 +251,44 @@
   };
   const stack = [];
   let hoverStack = false;
+  // every message is kept for the bell (iOS Notification Center), newest first
+  const NOTES = "coach.notes";
+  function notes() { try { return JSON.parse(localStorage.getItem(NOTES) || "[]"); } catch (e) { return []; } }
+  function keepNote(text, kind, id) {
+    const all = notes(); all.unshift({ text, kind, id: id || null, at: Date.now(), seen: false });
+    try { localStorage.setItem(NOTES, JSON.stringify(all.slice(0, 30))); } catch (e) { /* full */ }
+    const dot = $("bell-dot"); if (dot) dot.classList.remove("hidden");
+  }
+  function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "now" : m < 60 ? m + "m ago" : m < 24 * 60 ? Math.round(m / 60) + "h ago" : new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); }
+  function renderNotes(box, onOpen) {
+    if (!box) return;
+    box.textContent = "";
+    const all = notes().filter((n) => Date.now() - n.at < 7 * 864e5);
+    const clock = () => { const d = new Date(); if ($("nc-date")) $("nc-date").textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); if ($("nc-time")) $("nc-time").textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+    clock();
+    if (!all.length) { box.append(mk("p", "nc-empty", "No notifications")); return; }
+    const today = new Date().toDateString();
+    let grp = "";
+    all.forEach((n, i) => {
+      const g = new Date(n.at).toDateString() === today ? "Today" : "Earlier";
+      if (g !== grp) {
+        grp = g;
+        const h = mk("div", "nc-h"); h.append(mk("span", null, g));
+        if (i === 0) { const c = mk("button", "nc-clear", "Clear"); c.type = "button"; c.addEventListener("click", () => { localStorage.removeItem(NOTES); Promise.all([...box.querySelectorAll(".nc-n")].map(collapse)).then(() => renderNotes(box, onOpen)); }); h.append(c); }
+        box.append(h);
+      }
+      const card = mk(n.id ? "button" : "div", "nc-n k-" + n.kind + (n.seen ? "" : " new"));
+      if (n.id) { card.type = "button"; card.addEventListener("click", () => onOpen && onOpen(n.id)); }
+      card.style.animationDelay = Math.min(i, 8) * 40 + "ms";
+      const ic = svg(ICONS[n.kind] || ICONS.info); ic.classList.add("nc-ic");
+      const top = mk("div", "nc-top"); top.append(mk("b", null, "Coach"), mk("small", null, ago(n.at)));
+      const body = mk("div", "nc-b"); body.append(top, mk("span", null, n.text));
+      card.append(ic, body); box.append(card);
+    });
+    const marked = notes().map((n) => Object.assign(n, { seen: true }));
+    try { localStorage.setItem(NOTES, JSON.stringify(marked)); } catch (e) { /* full */ }
+    const dot = $("bell-dot"); if (dot) dot.classList.add("hidden");
+  }
   function toastBox() {
     let box = $("toasts");
     if (!box) {
@@ -286,6 +325,7 @@
   function toast(text, opt) {
     opt = opt || {};
     const box = toastBox(), kind = opt.kind || "info";
+    if (opt.keep !== false) keepNote(text, kind, opt.id);
     const li = mk("li", "toast2 k-" + kind + " t-enter");
     const body = mk(opt.onClick ? "button" : "div", "t-b");
     if (opt.onClick) body.type = "button";
@@ -314,18 +354,28 @@
 
   // ------------------------------------------------------------ sheets: close animation, layered drawer (phone), right drawer (Mac), push-down drawer (bell)
   function anyOpen() { return [...document.querySelectorAll(".sheet")].some((s) => !s.classList.contains("hidden") && !s._closing); }
+  // iOS card sheets: the page behind first gets a clip the size of the screen (invisible), then shrinks back with
+  // rounded corners; a second sheet pushes the first one back the same way.
+  let order = 0, unlayer = 0;
   function setLayer() {
-    const body = document.body, open = [...document.querySelectorAll(".sheet")].filter((s) => !s.classList.contains("hidden") && !s._closing);
-    const push = open.find((s) => s.classList.contains("top-drawer"));
-    body.style.setProperty("--sy", window.scrollY + "px");
-    body.classList.toggle("layered", phone() && open.length > 0 && !push && ok());
-    body.classList.toggle("pushed", phone() && !!push && ok());
-    if (push) body.style.setProperty("--pd", Math.min(push.offsetHeight, window.innerHeight * 0.8) + "px");
+    const body = document.body, open = [...document.querySelectorAll(".sheet")].filter((s) => !s.classList.contains("hidden") && !s._closing).sort((a, b) => (a._order || 0) - (b._order || 0));
+    const push = open.find((s) => s.classList.contains("top-drawer") && narrow());
+    const layer = narrow() && open.length > 0 && !push && ok();
+    if (!body.classList.contains("layered") && !body.classList.contains("pushed")) { body.style.setProperty("--sy", window.scrollY + "px"); body.style.setProperty("--vh", window.innerHeight + "px"); }
+    if (layer || push) { clearTimeout(unlayer); body.classList.add("lprep"); }
+    if (layer && !body.classList.contains("layered")) requestAnimationFrame(() => requestAnimationFrame(() => { if (body.classList.contains("lprep")) body.classList.add("layered"); }));
+    if (!layer) body.classList.remove("layered");
+    body.classList.toggle("pushed", !!push && ok());
+    if (push) body.style.setProperty("--pd", Math.min(push.offsetHeight, window.innerHeight * 0.85) + "px");
+    if (!layer && !push) { clearTimeout(unlayer); unlayer = setTimeout(() => { if (!body.classList.contains("layered") && !body.classList.contains("pushed")) body.classList.remove("lprep"); }, 520); }
+    open.forEach((s, i) => s.classList.toggle("under", i < open.length - 1 && narrow()));
     body.classList.toggle("sheet-open", open.length > 0);
   }
   function show(node) {
     if (!node) return;
     node._closing = false; clearTimeout(node._hideT);
+    node._order = ++order;
+    node.style.removeProperty("transform"); node.style.removeProperty("transition");
     node.classList.remove("closing", "hidden");
     if (node.classList.contains("sheet")) requestAnimationFrame(setLayer);
   }
@@ -335,7 +385,38 @@
     node._closing = true;
     node.classList.add("closing");
     if (node.classList.contains("sheet")) setLayer();
-    node._hideT = setTimeout(() => { if (!node._closing) return; node._closing = false; node.classList.remove("closing"); node.classList.add("hidden"); }, 300);
+    node._hideT = setTimeout(() => { if (!node._closing) return; node._closing = false; node.classList.remove("closing", "under"); node.classList.add("hidden"); node.style.removeProperty("transform"); node.style.removeProperty("transition"); }, 300);
+  }
+
+  // ---- iOS interactive dismissal: pull a sheet down by its grabber (the bell drawer up, the side drawer left)
+  function dragDismiss() {
+    let d = null;
+    document.addEventListener("pointerdown", (e) => {
+      const g = e.target.closest(".sheet .grab, .sheet .nc-clock"); if (!g || !narrow()) return;
+      const sh = g.closest(".sheet"); if (sh._closing) return;
+      d = { sh, y0: e.clientY, t0: performance.now(), up: sh.classList.contains("top-drawer"), dy: 0, id: e.pointerId };
+      sh.style.transition = "none"; document.body.classList.add("sheet-drag");
+      try { g.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    });
+    document.addEventListener("pointermove", (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      let dy = e.clientY - d.y0; if (d.up) dy = -dy;
+      d.dy = dy > 0 ? dy : dy / 4; // rubber band the wrong way
+      d.sh.style.transform = `translateY(${(d.up ? -1 : 1) * d.dy}px)`;
+      document.body.style.setProperty("--drag", String(Math.max(0, Math.min(1, d.dy / 400))));
+    });
+    const end = (e) => {
+      if (!d || (e && e.pointerId !== d.id)) return;
+      const { sh, dy, t0 } = d; d = null;
+      const v = dy / Math.max(1, performance.now() - t0);
+      document.body.style.removeProperty("--drag"); document.body.classList.remove("sheet-drag");
+      sh.style.transition = "transform .45s " + DRAWER;
+      if (dy > 120 || (dy > 30 && v > 0.6)) {
+        const sw = sh.id === "swap-sheet";
+        if (sw) { hide(sh); hide($("swap-scrim")); } else { document.querySelectorAll(".sheet").forEach(hide); hide($("scrim")); }
+      } else sh.style.transform = "";
+    };
+    document.addEventListener("pointerup", end); document.addEventListener("pointercancel", end);
   }
 
   // ------------------------------------------------------------ swipe actions (swipe a row left to delete it)
@@ -395,14 +476,55 @@
       cur = to;
     };
     const onBtn = () => bar.querySelector("button.on");
-    new MutationObserver(() => { const b = onBtn(); if (b && (!cur || cur.l !== b.offsetLeft)) place(b, true); }).observe(bar, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    new MutationObserver(() => { const b = onBtn(); if (!scrub && b && (!cur || cur.l !== b.offsetLeft)) place(b, true); }).observe(bar, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    // iOS 26: drag along the bar and the glass lens follows your finger; let go on a tab to open it
+    let scrub = null;
+    const btns = () => [...bar.querySelectorAll("button")];
+    bar.addEventListener("pointerdown", (e) => {
+      if (document.body.classList.contains("nav-compact") || e.button > 0) return;
+      scrub = { x0: e.clientX, on: false, id: e.pointerId };
+    });
+    bar.addEventListener("pointermove", (e) => {
+      if (!scrub || e.pointerId !== scrub.id) return;
+      if (!scrub.on && Math.abs(e.clientX - scrub.x0) < 10) return;
+      if (!scrub.on) { scrub.on = true; try { bar.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } bar.classList.add("scrub"); }
+      const r = bar.getBoundingClientRect(), w = cur ? cur.w : 60;
+      const l = Math.max(8, Math.min(r.width - 8 - w, e.clientX - r.left - w / 2));
+      ind.style.left = l + "px";
+      const hit = btns().find((b) => { const x = e.clientX - r.left; return x >= b.offsetLeft && x < b.offsetLeft + b.offsetWidth; });
+      btns().forEach((b) => b.classList.toggle("hover", b === hit));
+    });
+    const scrubEnd = (e) => {
+      if (!scrub || e.pointerId !== scrub.id) return;
+      const was = scrub.on; scrub = null;
+      if (!was) return;
+      bar.classList.remove("scrub");
+      const hit = bar.querySelector("button.hover"); btns().forEach((b) => b.classList.remove("hover"));
+      e.preventDefault();
+      if (hit && !hit.classList.contains("on")) { cur = { l: parseFloat(ind.style.left), w: cur ? cur.w : hit.offsetWidth }; hit.click(); }
+      else place(onBtn(), true);
+      bar._noClick = performance.now();
+    };
+    bar.addEventListener("pointerup", scrubEnd); bar.addEventListener("pointercancel", scrubEnd);
+    // the click that ends a scrub, or a tap on the minimised pill, must not switch tabs
+    document.addEventListener("click", (e) => {
+      if (!bar.contains(e.target)) return;
+      if (bar._noClick && performance.now() - bar._noClick < 400 && e.isTrusted) { bar._noClick = 0; e.stopPropagation(); e.preventDefault(); return; }
+      if (document.body.classList.contains("nav-compact")) { e.stopPropagation(); e.preventDefault(); document.body.classList.remove("nav-compact"); }
+    }, true);
     new ResizeObserver(() => place(onBtn(), false)).observe(bar);
     requestAnimationFrame(() => place(onBtn(), false));
     let lastY = window.scrollY, tick = 0;
     const onScroll = () => {
       tick = 0;
       const y = window.scrollY, dy = y - lastY; lastY = y;
-      document.body.classList.toggle("scrolled", y > 12);
+      document.body.classList.toggle("scrolled", y > 4);
+      // iOS large title: 0 at the top, 1 once it has slid under the bar; pulling down past the top stretches it
+      const lt = $("lt"), h = lt && lt.offsetHeight ? lt.offsetHeight : 64;
+      const p = Math.max(0, Math.min(1, y / h));
+      document.body.style.setProperty("--lt", p.toFixed(3));
+      document.body.style.setProperty("--ltz", (1 + Math.max(0, -y) / 500).toFixed(3));
+      document.body.classList.toggle("lt-in", p > 0.85);
       if (!phone() || document.body.classList.contains("sheet-open")) return;
       if (y < 60 || dy < -8) document.body.classList.remove("nav-compact");
       else if (dy > 8 && y > 120) document.body.classList.add("nav-compact");
@@ -566,6 +688,39 @@
     }, true);
   }
 
+  // ---- side drawer: drag it back to the left to close, swipe in from the left edge to open
+  function drawerGestures() {
+    const dr = $("drawer"), btn = $("menu-m"); if (!dr || !btn) return;
+    let g = null;
+    document.addEventListener("pointerdown", (e) => {
+      if (!phone() || e.pointerType === "mouse") return;
+      const open = dr.classList.contains("open");
+      if (open && dr.contains(e.target)) g = { open: true, x0: e.clientX, y0: e.clientY, dx: 0, lock: null };
+      else if (!open && e.clientX < 18 && !document.body.classList.contains("sheet-open") && !document.body.classList.contains("mo-lock") && !openPop) g = { open: false, x0: e.clientX, y0: e.clientY, dx: 0, lock: null };
+    }, true);
+    document.addEventListener("pointermove", (e) => {
+      if (!g) return;
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      if (g.lock == null && Math.hypot(dx, dy) > 10) g.lock = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (g.lock !== "x") return;
+      const w = dr.offsetWidth || 320;
+      if (!g.open && !g.shown) { g.shown = true; dr.classList.remove("hidden"); dr.style.transition = "none"; }
+      dr.style.transition = "none";
+      const x = g.open ? Math.min(0, dx) : Math.min(0, -w + dx);
+      g.dx = dx; dr.style.transform = `translateX(${x}px)`;
+    }, { passive: true });
+    const end = () => {
+      if (!g) return;
+      const s = g; g = null;
+      if (s.lock !== "x") { if (s.shown) dr.classList.add("hidden"); return; }
+      dr.style.transition = ""; dr.style.transform = "";
+      if (s.open) { if (s.dx < -80) closePop(); }
+      else if (s.dx > 80) { dr.classList.add("hidden"); btn.click(); }
+      else dr.classList.add("hidden");
+    };
+    document.addEventListener("pointerup", end, true); document.addEventListener("pointercancel", end, true);
+  }
+
   // ---- tab change: the new page drops in
   function pageDrop() {
     new MutationObserver(() => {
@@ -584,10 +739,10 @@
   }
 
   function init() {
-    tabbar(); tilt(); carousel(); toggles(); shimmerLines(); popovers(); pageDrop();
+    tabbar(); tilt(); carousel(); toggles(); shimmerLines(); popovers(); pageDrop(); dragDismiss(); drawerGestures();
     window.addEventListener("resize", () => { if (anyOpen()) setLayer(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 
-  window.FX = { ok, first, changed, swapText, words, pop, odo, decode, swapIcon, shake, collapse, dissolve, confetti, confettiFrom, wipe, unwipe, toast, show, hide, setLayer, swipe, burst, skeleton, closePop, last };
+  window.FX = { ok, first, changed, swapText, words, pop, odo, decode, swapIcon, shake, collapse, dissolve, confetti, confettiFrom, wipe, unwipe, toast, renderNotes, show, hide, setLayer, swipe, burst, skeleton, closePop, last };
 })();

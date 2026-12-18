@@ -184,3 +184,21 @@ tab bar). Frequency of use: the three most used actions sit on the plus.
 | Three rings with bare numbers | Score rows with a verdict and a scale | The numbers meant nothing without an explanation |
 | Week score counted gym minutes against a ride-only plan | Endurance minutes only | 47 % looked further along than it was |
 | Eleven sections, most of them charts | Seven sections, details behind a fold | The app felt complicated |
+
+## iOS navigation pass (v 2026.12.18-3)
+Each of the 10 navigation patterns, done the Apple way:
+
+| Pattern | What it is now |
+|---|---|
+| 1 Morphing navigation | iOS 26 liquid-glass tab bar; drag along it and a glass lens follows your finger, let go to open that tab |
+| 2 Top morphing navigation | Large 34 pt title with date; it shrinks into a centred 17 pt title in the bar as you scroll, stretches on overscroll |
+| 3 Layered drawer | Card sheets: page behind shrinks into a rounded card, a second sheet stacks on top (`.under`), drag the grabber down to dismiss |
+| 4 Right side drawer | From 700 px (iPad, Mac) every sheet is a floating glass panel from the right |
+| 5 Bottom morphing navigation | Scrolling down minimises the tab bar to a glass circle with the active tab; tap it to expand |
+| 6 Serif side drawer | Glass material, New York serif sections, iOS grouped list with coloured icon squares; drag it closed or swipe in from the left edge |
+| 7 Diagonal full screen | Morning screen enters and leaves on a soft diagonal mask (night keeps the circle) |
+| 8 Minimal top morph | Bar is clear at the top, turns to material with a 0.5 px hairline as you scroll; bell + ⋯ share one glass capsule |
+| 9 Page drop navigation | New tab drops in, then its cards follow one by one on a spring |
+| 10 Push-down drawer | Bell = Notification Center: big clock, notification cards (kept in `coach.notes`), Clear, page pushed down |
+
+Rules: glass falls back to solid with prefers-reduced-transparency; transforms off with prefers-reduced-motion. Class hooks set by motion.js: `lprep`/`layered`/`pushed`/`sheet-drag` on body, `--lt`/`--ltz`/`--drag` vars, `scrub` + `button.hover` on the tab bar, `nav-compact`.
