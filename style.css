@@ -1743,3 +1743,30 @@ button.nc-n:active { transform: scale(.98); }
   .lt { transform: none; }
   .morning.enter, .morning.leaving { -webkit-mask-image: none; mask-image: none; }
 }
+
+/* ===================== 60 fps pass (18 Dec) =====================
+   Only transform and opacity animate (the GPU does those without repainting).
+   No filter or clip-path transitions on the page, and no live blur over something that is moving:
+   the dark scrim does the dimming, and surfaces that slide over a moving page are near-opaque instead of blurred. */
+.app { transition: transform .5s var(--ease-drawer); }
+body.layered .app, body.pushed .app, body.drawn .app { filter: none !important; }
+body.lprep .app, body.drawn .app { will-change: transform; }
+@media (max-width: 699px) {
+  body.lprep .app { transition: transform .5s var(--ease-drawer); }
+  .scrim { background: rgba(0, 0, 0, .5); }
+  .sheet, .sheet.top-drawer { background: rgba(28, 28, 32, .98); -webkit-backdrop-filter: none; backdrop-filter: none; transition: transform .45s var(--ease-drawer), opacity .45s ease; will-change: transform; }
+  .sheet.top-drawer { background: rgba(18, 18, 22, .98); }
+  .sheet.under { filter: none; opacity: .6; }
+  .nc-n { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.drawer { background: rgba(20, 20, 24, .97); -webkit-backdrop-filter: none; backdrop-filter: none; will-change: transform; }
+.drawer-scrim { background: rgba(0, 0, 0, .5); }
+@media (min-width: 700px) {
+  .sheet, .sheet.tall, .sheet.top-drawer { -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); background: rgba(28, 28, 32, .9); will-change: transform; }
+  .sheet.under { filter: none; opacity: .6; }
+}
+/* endless animations use only transform and opacity, so they never repaint */
+.pulse { position: relative; animation: none; box-shadow: none; }
+.pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(123, 97, 255, .55); animation: pulse2 2s ease-out infinite; }
+@keyframes pulse2 { from { transform: scale(1); opacity: .9; } 70%, to { transform: scale(2.75); opacity: 0; } }
+.coach-w .orb { animation: none; }
