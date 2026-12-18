@@ -109,7 +109,7 @@ SVG artwork (skyline) uses viewBox units and is outside this scale.
 
 ## Components
 
-Button (primary, quiet, ghost, danger, white on the hero), icon button, segmented control, chip, badge, tag, card, today hero,
+Button (primary, quiet, ghost, danger, white on the hero), icon button, ⋯ menu, serif side drawer, quick-add plus, toast stack, swipe row, checkbox toggle, favourite heart, source avatars, card stack, segmented control, chip, badge, tag, card, today hero,
 analysis row, score row, insight card, stat tile, gauge, zone bar, fold header, week row with drag grip, ride row, table, field, date field,
 toggle, sheet, command palette, toast, tooltip, share card, timer card, rest timer pill, sidebar, tab bar, routine screen,
 breathing orb, food log, line chart, skyline.
@@ -123,16 +123,37 @@ Touch targets are at least 44px for icon buttons on phones. Buttons scale to .97
 
 ## Motion
 
+All motion lives in `motion.js` (`window.FX`) plus the "motion and polish pass" block at the end of `style.css`.
+Every helper falls back to the plain end state when "Reduce motion" is on, so nothing waits for an animation.
+
 | Use | Duration | Curve |
 |---|---|---|
-| Press, hover | 160ms | `--ease` for movement, plain ease for color |
-| Section change | 150ms | opacity only |
-| Card entrance, once | 400ms | 8px rise, `--ease` |
-| Sheet | 400ms | `--ease-drawer` |
-| Command palette | none | opened by keyboard |
+| Press down / release | 120ms / 340ms | `--ease` down, `--spring-out` back up (small overshoot) |
+| Text state swap (Save, Saving…, Saved) | 320ms | old text leaves up and blurs, new text rises in |
+| Number pop-in (scores, week totals) | 550ms, 38ms per character | `--spring-out`, only when the value is new |
+| Odometer (timers, countdowns) | 600ms per digit | slight overshoot |
+| Tab change | 380ms, 60ms stagger per section | page drops in from 16px above |
+| Tab bar indicator | 460ms | stretches across both tabs, then settles |
+| Sheet in / out | 400ms / 280ms | `--ease-drawer` in, accelerate out. Phone: page behind scales to .93. Mac: drawer from the right |
+| Bell (phone) | 450ms | drawer from the top, page pushed down |
+| ⋯ menu | 400ms | grows out of its button (clip-path), items stagger 30ms |
+| Phone menu | 500ms | serif side drawer, links stagger 40ms |
+| Quick-add plus | 550ms | gooey blobs (SVG filter #goo), staggered 40ms |
+| Toasts | 500ms | stack: newest in front, older ones peek behind; hover spreads them |
+| Morning / night screens | 700ms | diagonal wipe in / dark circle from the tapped button |
+| Confetti | about 2s | morning routine fully done, today's training just done |
 
-`--ease` cubic-bezier(.23,1,.32,1), `--ease-move` cubic-bezier(.77,0,.175,1), `--ease-drawer` cubic-bezier(.32,.72,0,1).
-Hover only with a real pointer. Reduced motion keeps short fades and drops movement.
+`--ease` cubic-bezier(.23,1,.32,1), `--ease-move` cubic-bezier(.77,0,.175,1), `--ease-drawer` cubic-bezier(.32,.72,0,1),
+`--spring-out` cubic-bezier(.34,1.56,.64,1). Hover and pointer tilt only with a real pointer; on the phone cards lean toward the finger.
+
+**The 20 principles, where they show up.** Squash and stretch: checkbox fill, tab indicator. Anticipation: like button and tab
+icons dip before they grow. Staging: the page steps back behind sheets and drawers. Pose to pose: every effect is a start and an
+end state in CSS. Follow through: spring release, odometer overshoot. Slow in, slow out: the four curves above. Arcs: confetti,
+source avatars fan out on an arc. Secondary action: icon bounce on tab change, check drawn after the toast appears. Snappy timing:
+UI feedback under 400ms. Exaggerated feedback: error shake, confetti. Solid 3D: tilt with glare, card stack. Fitts and bigger hit
+areas: 44-48px targets, the plus at the thumb. Hick and Miller: menus of 3 to 5 items. Doherty: skeletons until data, instant press
+feedback. Postel: food text parsed loosely, empty input shakes instead of failing. Jakob: iOS patterns (sheets, swipe to delete,
+tab bar). Frequency of use: the three most used actions sit on the plus.
 
 ## Do's and Don'ts
 
@@ -140,7 +161,7 @@ Hover only with a real pointer. Reduced motion keeps short fades and drops movem
 - **Do** keep 4.5:1 contrast for all text.
 - **Don't** add sizes between the nine levels.
 - **Don't** use spacing outside the 4px base.
-- **Do** write every label and sentence in German, with decimal commas.
+- **Do** write every label and sentence in English (since 16 Dec).
 - **Do** put a new chart behind a fold unless it changes what Max does this week. Charts show the last three months.
 - **Don't** show a number without saying what it means.
 - **Don't** place text on the photo without the overlay.

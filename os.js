@@ -808,7 +808,7 @@
       const line = end ? window.innerHeight : window.innerHeight * 0.4;
       let best = shown[0].id; for (const s of shown) if (s.getBoundingClientRect().top <= line) best = s.id;
       document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.sec === best));
-      const sec = $(best); if (sec) { const tab = isMobile() && document.querySelector("#tabs button.on span"); $("bar-title").textContent = tab ? tab.textContent : sec.dataset.title || ""; }
+      const sec = $(best); if (sec) { const tab = isMobile() && document.querySelector("#tabs button.on span"); window.FX.swapText($("bar-title"), tab ? tab.textContent : sec.dataset.title || ""); }
     };
     window.addEventListener("scroll", () => { if (!tick) tick = requestAnimationFrame(spy); }, { passive: true });
     spy();
@@ -947,7 +947,7 @@
   }
   function coachWidget() {
     $("cw-k").textContent = "Analysis of your data";
-    $("cw-h").textContent = J.befund.head.join(" ");
+    window.FX.decode($("cw-h"), J.befund.head.join(" "));
   }
   function renderCoach() {
     if (!D) return;

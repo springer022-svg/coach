@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.16-7">
+<link rel="stylesheet" href="style.css?v=2026.12.18-1">
 <meta name="description" content="Your training day at a glance: plan, recovery, bike and gym from your intervals.icu data.">
 <title>Training OS · Coach</title>
 </head>
@@ -42,6 +42,9 @@
       <p class="src-h"><i class="pulse"></i>intervals.icu · live</p>
       <p class="src-n" id="src-n">–</p>
       <p class="src-m">analysed by <b>Claude Opus 5.5</b></p>
+      <div class="avs" aria-label="Data sources: intervals.icu, Zwift, Google Health, Strava">
+        <i class="av a1" data-n="intervals.icu">i</i><i class="av a2" data-n="Zwift">Z</i><i class="av a3" data-n="Google Health">G</i><i class="av a4" data-n="Strava · Bevel">S</i>
+      </div>
     </div>
     <div class="me"><span class="ini" aria-hidden="true">M</span><div><b>Max</b><small id="me-sub">FTP –</small></div></div>
   </aside>
@@ -49,8 +52,8 @@
   <div class="col">
     <header class="bar" id="bar">
       <div class="bar-l">
-        <button type="button" class="ibtn m-only" id="search-m" aria-label="Search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <button type="button" class="ibtn m-only" id="menu-m" aria-label="Menu" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h9"/></svg>
         </button>
         <div class="bar-t"><h1 id="bar-title">Overview</h1><span id="bar-date">&nbsp;</span></div>
       </div>
@@ -59,7 +62,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>
           <i class="red-dot hidden" id="bell-dot"></i>
         </button>
-        <button type="button" class="ibtn" id="open-settings" aria-label="Settings">
+        <button type="button" class="ibtn" id="open-settings" aria-label="More">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>
         </button>
         <button type="button" class="share-btn" id="share-btn">
@@ -113,10 +116,14 @@
                 <button type="button" class="th-btn acc" id="today-change">Change training</button>
               </div>
             </div>
-            <button type="button" class="card coach-w" id="coach-w" aria-label="Open analysis">
-              <span class="orb" aria-hidden="true"></span>
-              <span class="cw-t"><small id="cw-k">Analysis</small><b id="cw-h">…</b></span>
-            </button>
+            <div class="cw-stack">
+              <i class="cw-l l2" aria-hidden="true"></i><i class="cw-l l1" aria-hidden="true"></i>
+              <button type="button" class="card coach-w" id="coach-w" aria-label="Open analysis">
+                <span class="orb" aria-hidden="true"><i></i></span>
+                <span class="cw-t"><small id="cw-k">Analysis</small><b id="cw-h">…</b></span>
+                <span class="avs sm" aria-hidden="true"><i class="av a1">i</i><i class="av a2">Z</i><i class="av a3">G</i><i class="av a4">S</i></span>
+              </button>
+            </div>
             <div class="minis">
               <button type="button" class="card mini" id="mini-checkin"></button>
               <button type="button" class="card mini" id="mini-sleep"></button>
@@ -274,6 +281,44 @@
 </nav>
 <button type="button" class="rest-pill hidden" id="rest-pill" aria-label="Rest timer"></button>
 
+<!-- quick add: a plus that opens into three actions (gooey) -->
+<div class="fab" id="fab">
+  <div class="fab-goo" aria-hidden="true"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i></div>
+  <button type="button" class="fab-i i1" id="fab-food"><span>Log food</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M16 21V3c-2 1.5-3 4-3 7h3"/></svg></button>
+  <button type="button" class="fab-i i2" id="fab-check"><span>Morning check-in</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+  <button type="button" class="fab-i i3" id="fab-off"><span>Time off</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7A1.5 1.5 0 0 1 5 5.5zM3.5 10h17M8 3.5v4M16 3.5v4"/></svg></button>
+  <button type="button" class="fab-main" id="fab-main" aria-expanded="false" aria-label="Quick add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+
+<!-- ⋯ menu: grows out of its button -->
+<div class="menu hidden" id="menu" role="menu" aria-label="More">
+  <button type="button" role="menuitem" id="m-reload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4.5V9h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15M4 19.5V15h4.5"/></svg><span>Reload data</span></button>
+  <button type="button" role="menuitem" id="m-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg><span>Morning check-in</span></button>
+  <button type="button" role="menuitem" id="m-off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7A1.5 1.5 0 0 1 5 5.5zM3.5 10h17"/></svg><span>Add time off</span></button>
+  <button type="button" role="menuitem" id="m-guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 21V4M5.5 4.5h11l-2 4 2 4h-11"/></svg><span>Plan guide</span></button>
+  <i class="menu-sep" aria-hidden="true"></i>
+  <button type="button" role="menuitem" id="m-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Settings</span></button>
+</div>
+
+<!-- phone menu: a side drawer with large serif links -->
+<div class="scrim drawer-scrim hidden" id="drawer-scrim"></div>
+<div class="drawer hidden" id="drawer" role="dialog" aria-label="Menu">
+  <div class="dr-top"><span class="dr-k">Training OS</span><button type="button" class="dr-x" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <nav class="dr-links" aria-label="Sections">
+    <button type="button" data-tab="home"><small>01</small><span>Overview</span></button>
+    <button type="button" data-tab="insights"><small>02</small><span>Insights</span></button>
+    <button type="button" data-tab="rad"><small>03</small><span>Bike</span></button>
+    <button type="button" data-tab="plan"><small>04</small><span>Plan</span></button>
+    <button type="button" data-tab="gym"><small>05</small><span>Gym</span></button>
+  </nav>
+  <div class="dr-foot">
+    <button type="button" id="search-m"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search</span></button>
+    <button type="button" id="dr-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg><span>Check-in</span></button>
+    <button type="button" id="dr-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg><span>Settings</span></button>
+  </div>
+  <p class="dr-note">Your data · intervals.icu · Zwift · Google Health · Strava</p>
+</div>
+
 <!-- Command palette -->
 <div class="pal-scrim hidden" id="pal-scrim"></div>
 <div class="palette hidden" id="palette" role="dialog" aria-label="Commands">
@@ -295,7 +340,7 @@
   <button type="button" class="sheet-btn" id="q-timeoff">Add time off or a limit</button>
   <button type="button" class="sheet-btn ghost" id="q-close">Cancel</button>
 </div>
-<div class="sheet hidden" id="bell-sheet" role="dialog" aria-label="Notifications">
+<div class="sheet top-drawer hidden" id="bell-sheet" role="dialog" aria-label="Notifications">
   <div class="grab"></div>
   <h2>Notifications</h2>
   <p class="status sync-line" id="sync-line" aria-live="polite"></p>
@@ -378,7 +423,8 @@
 <div class="sheet tall hidden" id="ride" role="dialog" aria-labelledby="ride-title">
   <div class="grab"></div>
   <p class="muted small" id="ride-sub"></p>
-  <h2 id="ride-title"></h2>
+  <div class="ride-h"><h2 id="ride-title"></h2>
+    <button type="button" class="like" id="ride-like" aria-pressed="false" aria-label="Favourite ride"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-8-4.9-8-10.9A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8 2.8c0 6-8 10.9-8 10.9z"/></svg></button></div>
   <div id="ride-body"></div>
   <button class="sheet-btn ghost" data-close type="button">Close</button>
 </div>
@@ -409,7 +455,6 @@
   <button class="sheet-btn ghost" data-close type="button">Close</button>
 </div>
 
-<div class="toast hidden" id="toast" role="status"></div>
 
 <div class="morning hidden" id="morning" role="dialog" aria-modal="true" aria-label="Morning routine">
   <div class="mo-in">
@@ -434,13 +479,15 @@
 
 <svg class="defs" aria-hidden="true" focusable="false"><defs>
   <linearGradient id="ringgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B36F0"/><stop offset="1" stop-color="#3E12E3"/></linearGradient>
+  <filter id="goo" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter>
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.16-7"></script>
-<script src="os-calc.js?v=2026.12.16-7"></script>
-<script src="os.js?v=2026.12.16-7"></script>
-<script src="food.js?v=2026.12.16-7"></script>
-<script src="app.js?v=2026.12.16-7"></script>
+<script src="plan.js?v=2026.12.18-1"></script>
+<script src="os-calc.js?v=2026.12.18-1"></script>
+<script src="os.js?v=2026.12.18-1"></script>
+<script src="motion.js?v=2026.12.18-1"></script>
+<script src="food.js?v=2026.12.18-1"></script>
+<script src="app.js?v=2026.12.18-1"></script>
 </body>
 </html>
