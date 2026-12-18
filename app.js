@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.16-7";
+  const BUILD = "2026.12.18-1";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -490,7 +490,7 @@
     else if ((r.a.level === "go") && r.plan.kind === "rest") label = "Rest day";
     else if (r.a.level === "go" && r.plan.hard && r.a.info.length) label = "Go (no recovery data yet)";
     const b = $("verdict-badge"); b.textContent = label; b.className = "badge " + cls;
-    $("session-title").textContent = r.s.title;
+    window.FX.words($("session-title"), r.s.title, "today-title");
     $("ss-title").textContent = r.s.title;
     // compact chips on the card, full text in the sheet
     const chips = clear($("session-chips"));
@@ -505,8 +505,11 @@
     hero.classList.toggle("isdone", ds.state === "ok");
     hero.classList.toggle("isrest", ds.state === "rest");
     const st = $("today-status");
-    st.textContent = ds.state === "ok" ? "✓ Done" : ds.state === "part" ? "Partly done" : ds.state === "rest" ? "Rest day" : "Open";
+    window.FX.swapText(st, ds.state === "ok" ? "Done" : ds.state === "part" ? "Partly done" : ds.state === "rest" ? "Rest day" : "Open");
     st.className = "th-st " + ds.state;
+    // the day's training just got done: a small celebration, once
+    if (ds.state === "ok" && lastToday.d === d && lastToday.state && lastToday.state !== "ok") window.FX.confettiFrom(hero);
+    lastToday.d = d; lastToday.state = ds.state;
     clear($("today-ic")).append(icon(kindIcon(r.s)));
     const dn = clear($("today-done"));
     dn.classList.toggle("hidden", !ds.acts.length);
@@ -544,6 +547,7 @@
     renderLastAct();
   }
 
+  const lastToday = { d: null, state: null };
   /** Is today's training done? Rides count for ride days, gym sessions for gym days, both for ride+gym. */
   function doneState(d, s) {
     const acts = actsOn(d);
@@ -597,7 +601,7 @@
   /** One line of the daily check: what it is, what it means in words, and where the number sits between low and good. */
   function scoreRow(o) {
     const row = el("button", { type: "button", class: "dc" + (o.tone ? " " + o.tone : "") });
-    row.append(el("span", { class: "dc-k", text: o.label }), el("span", { class: "dc-v" }, el("b", { text: o.value }), o.unit ? el("small", { text: " " + o.unit }) : ""),
+    row.append(el("span", { class: "dc-k", text: o.label }), el("span", { class: "dc-v" }, window.FX.pop(el("b"), o.value, "score:" + o.label), o.unit ? el("small", { text: " " + o.unit }) : ""),
       el("strong", { class: "dc-w", text: o.word }), el("span", { class: "dc-m", text: o.meaning }));
     if (o.zones) {
       const bar = el("span", { class: "dc-scale", "aria-hidden": "true" });
@@ -767,14 +771,17 @@
     const miss = el("p", { class: "food-miss hidden" });
     const add = el("button", { type: "button", class: "primary", text: "Log it" });
     add.addEventListener("click", () => {
+      if (!ta.value.trim()) { window.FX.shake(ta); ta.focus(); return; }
       const r = window.FOOD.parse(ta.value);
       if (r.items.length) {
         const all = foodOf(d); all.push({ at: Date.now(), text: ta.value.trim(), items: r.items });
         localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d);
       }
+      const logged = r.items.length && !r.miss.length ? ta.value : null;
       if (r.miss.length) { ta.value = r.miss.join(", "); }
       clear(box); renderFuel(s, box);
-      if (r.miss.length) { const m = box.querySelector(".food-miss"); m.textContent = "Not recognised: " + r.miss.join(", ") + ". Write it with an amount, e.g. \"150 g rice\", or as a known food."; m.classList.remove("hidden"); box.querySelector(".food-in").value = r.miss.join(", "); }
+      if (r.miss.length) { const m = box.querySelector(".food-miss"); m.textContent = "Not recognised: " + r.miss.join(", ") + ". Write it with an amount, e.g. \"150 g rice\", or as a known food."; m.classList.remove("hidden"); const nt = box.querySelector(".food-in"); nt.value = r.miss.join(", "); window.FX.shake(nt); }
+      else { const nl = box.querySelector(".food-list li:last-child"); if (nl) nl.classList.add("fresh"); if (logged) window.FX.dissolve(box.querySelector(".food-in"), logged); }
       renderMinis(d, todaySession || planned(d));
     });
     box.append(ta);
@@ -785,10 +792,19 @@
       list.forEach((e, i) => {
         const k = e.items.reduce((a, x) => a + x.kcal, 0), pr = e.items.reduce((a, x) => a + x.p, 0);
         const del = el("button", { type: "button", class: "food-del", text: "×", "aria-label": "Delete entry" });
-        del.addEventListener("click", () => { const all = foodOf(d); all.splice(i, 1); localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d); clear(box); renderFuel(s, box); renderMinis(d, todaySession || planned(d)); });
-        ul.append(el("li", null, el("div", null, document.createTextNode(e.text), el("small", { text: e.items.map((x) => x.food + " " + x.g + " g").join(" · ") })), el("span", { class: "fk", text: k + " kcal · " + pr + " g P" }), del));
+        const li = el("li", { class: "sw" },
+          el("button", { type: "button", class: "sw-act", tabindex: "-1", "aria-hidden": "true", text: "Delete" }),
+          el("div", { class: "sw-row" }, el("div", null, document.createTextNode(e.text), el("small", { text: e.items.map((x) => x.food + " " + x.g + " g").join(" · ") })), el("span", { class: "fk", text: k + " kcal · " + pr + " g P" }), del));
+        let gone = false;
+        const drop = () => {
+          if (gone) return; gone = true;
+          window.FX.collapse(li).then(() => { const all = foodOf(d); all.splice(i, 1); localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d); clear(box); renderFuel(s, box); renderMinis(d, todaySession || planned(d)); });
+        };
+        del.addEventListener("click", drop);
+        window.FX.swipe(li, drop);
+        ul.append(li);
       });
-      box.append(el("h3", { class: "gh", text: "Eaten today" }), ul);
+      box.append(el("h3", { class: "gh", text: "Eaten today" }), ul, el("p", { class: "sw-hint", text: "Swipe an entry to the left to delete it." }));
     }
     const ul = el("ul", { class: "lines" });
     const rideDay = s.kind === "ride" || s.kind === "ride+gym" || s.kind === "test";
@@ -841,7 +857,7 @@
     ms.append(el("div", { class: "mini-k", text: "Last night" }));
     if (w && w.sleepSecs) {
       const h = w.sleepSecs / 3600;
-      ms.append(el("div", { class: "mini-v " + (h < P.rules.sleepMinH ? "v-bad" : h < 7.5 ? "v-warn" : "v-good"), text: hm(w.sleepSecs / 60) }));
+      ms.append(window.FX.pop(el("div", { class: "mini-v " + (h < P.rules.sleepMinH ? "v-bad" : h < 7.5 ? "v-warn" : "v-good") }), hm(w.sleepSecs / 60), "mini:sleep"));
       const bar = sleepBar(w); if (bar) ms.append(bar); else ms.append(el("div", { class: "mini-s", text: "asleep" }));
     } else ms.append(el("div", { class: "mini-v", text: "–" }), el("div", { class: "mini-s", text: "not synced yet" }));
     const mf = clear($("mini-fuel"));
@@ -907,12 +923,10 @@
     const a = fresh[0];
     showToast(`${isRideAct(a) ? "New ride" : isGymAct(a) ? "New gym session" : "New activity"} synced: ${a.name || a.type} · ${actLine(a)}`, a.id);
   }
-  let toastT = null;
-  function showToast(text, id) {
-    const t = $("toast"); t.textContent = text; t.dataset.id = id || ""; t.classList.remove("hidden");
-    clearTimeout(toastT); toastT = setTimeout(hideToast, 8000);
+  /** messages stack at the top (phone) or bottom right (Mac); kind: ok (drawn check), warn, act (new activity), info */
+  function showToast(text, id, kind) {
+    window.FX.toast(text, { kind: kind || (id ? "act" : "info"), onClick: id ? () => openActivity(id) : null });
   }
-  function hideToast() { $("toast").classList.add("hidden"); }
   function openActivity(id) {
     const a = S.activities.find((x) => String(x.id) === String(id));
     if (!a) return;
@@ -938,7 +952,7 @@
       const d = (a.start_date_local || "").slice(0, 10);
       const row = el("button", { type: "button", class: "card ride-row" },
         el("span", { class: "rr-d" }, el("b", { text: String(parse(d).getDate()) }), el("span", { text: parse(d).toLocaleDateString("en-GB", { month: "short" }) })),
-        el("span", { class: "rr-t" }, el("b", { text: a.name || a.type }), el("span", { class: "mini-s", text: [hm((a.moving_time || 0) / 60), a.distance ? de(round(a.distance / 1000, 1)) + " km" : null, a.trainer || /Virtual/.test(a.type) ? "Indoor" : "Outdoor"].filter(Boolean).join(" · ") })),
+        el("span", { class: "rr-t" }, el("b", { text: a.name || a.type }, favs().includes(String(a.id)) ? el("i", { class: "rr-fav", "aria-label": "Favourite" }) : null), el("span", { class: "mini-s", text: [hm((a.moving_time || 0) / 60), a.distance ? de(round(a.distance / 1000, 1)) + " km" : null, a.trainer || /Virtual/.test(a.type) ? "Indoor" : "Outdoor"].filter(Boolean).join(" · ") })),
         el("span", { class: "rr-n" }, el("b", { class: "v-blue", text: a.icu_weighted_avg_watts ? a.icu_weighted_avg_watts + " W" : "–" }), el("span", { text: a.icu_training_load != null ? "Load " + a.icu_training_load : "" })));
       row.addEventListener("click", () => openRide(a));
       box.append(row);
@@ -1020,12 +1034,27 @@
   const mmss = (sec) => { sec = Math.round(sec); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s2 = sec % 60; return h ? `${h}:${pad(m)}:${pad(s2)}` : `${m}:${pad(s2)}`; };
   function stat(label, value, unit, cls) {
     if (value == null || value === "") return null; return el("div", { class: "stat" }, el("span", { class: "st-k", text: label }), el("span", { class: "st-v " + (cls || "") }, document.createTextNode(value == null ? "–" : String(value)), unit && value != null ? el("small", { text: " " + unit }) : null)); }
+  // favourite rides (kept on this device): a heart in the ride sheet, a small heart in the list
+  const FAV = "coach.favRides";
+  let rideFav = null;
+  const favs = () => { try { return JSON.parse(localStorage.getItem(FAV) || "[]"); } catch (e) { return []; } };
+  function showFav() { const on = favs().includes(rideFav); $("ride-like").classList.toggle("on", on); $("ride-like").setAttribute("aria-pressed", String(on)); }
+  $("ride-like").addEventListener("click", () => {
+    if (!rideFav) return;
+    const f = favs(), i = f.indexOf(rideFav), on = i < 0;
+    if (on) f.unshift(rideFav); else f.splice(i, 1);
+    localStorage.setItem(FAV, JSON.stringify(f.slice(0, 200)));
+    showFav();
+    const b = $("ride-like"); b.classList.remove("pop"); void b.offsetWidth; if (on) { b.classList.add("pop"); window.FX.burst(b); }
+    if (visible("tab-cycling")) renderCycling();
+  });
   async function openRide(a) {
     $("ride-title").textContent = a.name || "Ride";
     const d = (a.start_date_local || "").slice(0, 10);
     $("ride-sub").textContent = fmtDate(d, { weekday: "long", day: "numeric", month: "long" }) + " · " + (a.start_date_local || "").slice(11, 16) + (a.trainer || /Virtual/.test(a.type) ? " · indoor" : " · outdoor");
     const body = clear($("ride-body"));
-    body.append(el("p", { class: "muted", text: "Loading ride…" }));
+    body.append(el("p", { class: "muted shimmer", text: "Loading ride…" }));
+    rideFav = String(a.id); showFav();
     openSheet("ride");
     let R;
     try { R = await fetchRide(a.id); } catch (e) { clear(body).append(el("p", { class: "error", text: "The ride could not be loaded from intervals.icu. Check your connection and try again." })); return; }
@@ -1258,11 +1287,11 @@
   const TK = "coach.gymTimer";
   const timerState = () => { try { return JSON.parse(localStorage.getItem(TK) || "null") || { acc: 0, start: null }; } catch (e) { return { acc: 0, start: null }; } };
   const ICONS = { play: "M8 5.5v13l10.5-6.5z", pause: "M7.5 6h3v12h-3zM13.5 6h3v12h-3z", stop: "M7 7h10v10H7z" };
-  function setIcon(id, name) { const p = $(id).querySelector("path"); if (p.getAttribute("d") !== ICONS[name]) p.setAttribute("d", ICONS[name]); }
+  function setIcon(id, name) { window.FX.swapIcon($(id).querySelector("path"), ICONS[name]); }
   let timerTick = null;
   function renderTimer() {
     const t = timerState(), ms = t.acc + (t.start ? Date.now() - t.start : 0), sec = Math.floor(ms / 1000);
-    $("tc-time").textContent = `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`;
+    window.FX.odo($("tc-time"), `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`);
     setIcon("tc-go", t.start ? "pause" : "play"); $("tc-go").setAttribute("aria-label", t.start ? "Pause" : "Start");
     $("tc-state").textContent = t.start ? "running" : ms ? "paused" : "";
     clearInterval(timerTick);
@@ -1295,7 +1324,7 @@
     const r = restState(), left = r.end ? Math.max(0, Math.ceil((r.end - Date.now()) / 1000)) : r.len;
     const running = !!r.end && left > 0;
     if (r.end && left <= 0) { const late = Date.now() - r.end; r.end = null; saveRest(r); if (late < 60000) { flashRest(); beep(); } }
-    $("rest-time").textContent = mmss(running ? left : r.len);
+    window.FX.odo($("rest-time"), mmss(running ? left : r.len));
     setIcon("rest-go", running ? "stop" : "play"); $("rest-go").setAttribute("aria-label", running ? "Stop rest" : "Start rest");
     $("rest-state").textContent = running ? "running" : "";
     $("rest-bar").style.transform = `scaleX(${running ? (left / r.len).toFixed(3) : 0})`;
@@ -1309,7 +1338,7 @@
   }
   function flashRest() {
     const c = $("rest-card"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
-    showToast("Rest over. Next set!", null);
+    showToast("Rest over. Next set!", null, "warn");
   }
   function restToggle() {
     const r = restState();
@@ -1400,7 +1429,7 @@
         : s.swapped ? (s.mins ? hm(s.mins) + " · " : "") + "changed" : s.mins ? hm(s.mins) : "";
       const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: s.title }), sub ? el("small", { class: s.swapped && !a0 ? "mv" : "", text: sub }) : null);
       t.addEventListener("click", () => { openRow = openRow === d ? null : d; renderWeek(); });
-      const c = el("span", { class: "wk-c" + (ds.state === "ok" ? " on" : "") }); if (ds.state === "ok") c.append(icon("check"));
+      const c = el("span", { class: "wk-c" + (ds.state === "ok" ? " on" : "") }); if (ds.state === "ok") { c.append(icon("check")); if (window.FX.first("wk:" + d)) c.classList.add("fresh"); }
       row.append(grip, el("div", { class: "wk-d" }, el("b", { text: parse(d).toLocaleDateString("en-GB", { weekday: "short" }).replace(".", "") }), el("span", { text: parse(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) })), t, c);
       if (openRow === d) {
         const x = el("div", { class: "wk-x" });
@@ -1416,11 +1445,11 @@
     }
     const hint = clear($("wk-hint"));
     if (canMove > 1 && !localStorage.getItem("coach.dragHint")) hint.append(document.createTextNode("Hold the ⠿ handle on the left and drag the session to another day."));
-    if (changed) { const r = el("button", { type: "button", class: "wk-reset", text: "Week as planned" }); r.addEventListener("click", () => { for (const d of days) if (d >= today()) localStorage.removeItem(LS.swap(d)); showToast("Week back to the plan."); renderAll(); }); hint.append(r); }
+    if (changed) { const r = el("button", { type: "button", class: "wk-reset", text: "Week as planned" }); r.addEventListener("click", () => { for (const d of days) if (d >= today()) localStorage.removeItem(LS.swap(d)); showToast("Week back to the plan.", null, "ok"); renderAll(); }); hint.append(r); }
     clear($("week-sum")).append(
-      el("span", {}, el("b", { text: hm(plannedMin) }), document.createTextNode("endurance planned")),
-      el("span", {}, el("b", { text: hm(doneMin) }), document.createTextNode("done so far")),
-      el("span", {}, el("b", { text: String(Math.round(load)) }), document.createTextNode("load")));
+      el("span", {}, window.FX.pop(el("b"), hm(plannedMin), "wk-plan" + mon), document.createTextNode("endurance planned")),
+      el("span", {}, window.FX.pop(el("b"), hm(doneMin), "wk-done" + mon), document.createTextNode("done so far")),
+      el("span", {}, window.FX.pop(el("b"), String(Math.round(load)), "wk-load" + mon), document.createTextNode("load")));
     renderAvail();
     renderRecent();
   }
@@ -1464,8 +1493,9 @@
       exchange(a, b);
       localStorage.setItem("coach.dragHint", "1");
       openRow = null;
-      showToast(`Swapped: ${fmtDate(a, { weekday: "long" })} and ${fmtDate(b, { weekday: "long" })}.`);
+      showToast(`Swapped: ${fmtDate(a, { weekday: "long" })} and ${fmtDate(b, { weekday: "long" })}.`, null, "ok");
       renderAll();
+      for (const d of [a, b]) { const r = list.querySelector(`.wk-row[data-d="${d}"]`); if (r) r.classList.add("landed"); }
     };
     list.addEventListener("pointerup", end);
     list.addEventListener("pointercancel", end);
@@ -1482,10 +1512,10 @@
         el("div", {}, el("strong", { text: `${fmtDate(a.from)} – ${fmtDate(a.to)}` }), el("div", { class: "small", text: MODES[a.mode] + (a.name && !/^Coach:/.test(a.name) ? ` · ${a.name}` : "") })));
       const del = el("button", { type: "button", class: "av-del", text: "Remove" });
       del.addEventListener("click", async () => {
-        if (!del.classList.contains("arm")) { del.classList.add("arm"); del.textContent = "Tap again to remove"; return; }
-        del.disabled = true; del.textContent = "Removing…";
-        try { await api(`/events/${a.id}`, { method: "DELETE" }); await load(); renderAll(); }
-        catch (e) { del.disabled = false; del.textContent = "Remove"; $("av-err").textContent = "Removing failed: intervals.icu is not reachable."; }
+        if (!del.classList.contains("arm")) { del.classList.add("arm"); window.FX.swapText(del, "Tap again to remove"); return; }
+        del.disabled = true; window.FX.swapText(del, "Removing…");
+        try { await api(`/events/${a.id}`, { method: "DELETE" }); await window.FX.collapse(row); await load(); renderAll(); showToast("Time off removed.", null, "ok"); }
+        catch (e) { del.disabled = false; window.FX.swapText(del, "Remove"); $("av-err").textContent = "Removing failed: intervals.icu is not reachable."; window.FX.shake(row); }
       });
       row.append(del); box.append(row);
     }
@@ -1495,8 +1525,8 @@
   async function saveAvail() {
     const from = $("av-from").value, to = $("av-to").value, err = $("av-err");
     err.textContent = "";
-    if (!from || !to) { err.textContent = "Please pick both days."; return; }
-    if (to < from) { err.textContent = "The last day is before the first."; return; }
+    if (!from || !to) { err.textContent = "Please pick both days."; window.FX.shake($(!from ? "av-from" : "av-to")); return; }
+    if (to < from) { err.textContent = "The last day is before the first."; window.FX.shake($("av-to")); return; }
     const body = {
       category: "HOLIDAY",
       start_date_local: from + "T00:00:00",
@@ -1505,13 +1535,15 @@
       description: "coach:" + avMode + "\nAdded on the Coach page. The page swaps sessions on these days and moves later weeks back if a week is lost.",
       training_availability: avMode === "none" ? "UNAVAILABLE" : "LIMITED"
     };
-    const bt = $("av-save"); bt.disabled = true; bt.textContent = "Saving…";
+    const bt = $("av-save"); bt.disabled = true; window.FX.swapText(bt, "Saving…");
+    let saved = false;
     try {
       await api("/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       $("av-from").value = "";
-      await load(); renderAll();
-    } catch (e) { err.textContent = "Saving failed: intervals.icu is not reachable. Try again."; }
-    bt.disabled = false; bt.textContent = "Save";
+      await load(); renderAll(); saved = true;
+    } catch (e) { err.textContent = "Saving failed: intervals.icu is not reachable. Try again."; window.FX.shake(bt); }
+    bt.disabled = false; window.FX.swapText(bt, saved ? "Saved" : "Save");
+    if (saved) { showToast(`Time off saved: ${fmtDate(from)} – ${fmtDate(to)}.`, null, "ok"); setTimeout(() => window.FX.swapText(bt, "Save"), 1800); }
   }
 
   function renderRecent() {
@@ -2082,11 +2114,24 @@
     F = { kind, d, items: kind === "morning" ? morningItems(d) : nightItems(), i: 0, single: !!opts.single, timer: null, must: !!opts.must };
     if (opts.at) { const k = F.items.findIndex((x) => x.id === opts.at); if (k >= 0) F.i = k; }
     else if (kind === "morning" && opts.must) { const o = store(); const k = F.items.findIndex((x) => x.id === (o.morning && o.morning.at_item)); if (k > 0) F.i = k; }
-    $("morning").classList.remove("hidden"); document.body.classList.add("mo-lock");
-    $("morning").classList.toggle("night", kind === "night");
+    moShow(kind === "night");
     draw();
   }
-  function closeFlow() { stopTimer(); F = null; $("morning").classList.add("hidden"); $("morning").classList.remove("night"); document.body.classList.remove("mo-lock"); renderAll(); }
+  // the morning screen wipes in diagonally, the night screen grows as a dark circle from the button you tapped
+  function moShow(night) {
+    const m = $("morning"), was = !m.classList.contains("hidden") && !m.classList.contains("leaving");
+    clearTimeout(m._t); m.classList.remove("leaving");
+    m.style.setProperty("--wx", window.FX.last.x + "px"); m.style.setProperty("--wy", window.FX.last.y + "px");
+    if (!was) { m.classList.remove("enter"); void m.offsetWidth; m.classList.add("enter"); }
+    m.classList.remove("hidden"); m.classList.toggle("night", night); document.body.classList.add("mo-lock");
+  }
+  function closeFlow() {
+    stopTimer(); F = null;
+    const m = $("morning");
+    if (window.FX.ok() && !m.classList.contains("hidden")) { m.classList.add("leaving"); clearTimeout(m._t); m._t = setTimeout(() => { m.classList.add("hidden"); m.classList.remove("leaving", "night", "enter"); }, 420); }
+    else { m.classList.add("hidden"); m.classList.remove("night", "enter"); }
+    document.body.classList.remove("mo-lock"); renderAll();
+  }
   function next() {
     stopTimer();
     if (F.single) { closeFlow(); return; }
@@ -2104,7 +2149,7 @@
     const go = () => {
       if (F.timer) return;
       const end = Date.now() + left * 1000;
-      F.timer = setInterval(() => { left = Math.max(0, (end - Date.now()) / 1000); t.textContent = mmss2(left); if (onTick) onTick(secs - left); if (left <= 0) { stopTimer(); if (onEnd) onEnd(); } }, 200);
+      F.timer = setInterval(() => { left = Math.max(0, (end - Date.now()) / 1000); window.FX.odo(t, mmss2(left)); if (onTick) onTick(secs - left); if (left <= 0) { stopTimer(); if (onEnd) onEnd(); } }, 200);
     };
     return { node: wrap, go };
   }
@@ -2144,6 +2189,8 @@
   function draw() {
     topBar();
     const body = clear($("mo-body")), it = F.items[F.i], o = store(), d = F.d;
+    // a new step slides in from the side it comes from; answering on the same step does not
+    if (F.at !== F.i) { body.classList.remove("mo-step", "mo-back"); void body.offsetWidth; body.classList.add("mo-step"); if (F.at != null && F.i < F.at) body.classList.add("mo-back"); F.at = F.i; }
     const k = it.kind;
     if (k === "intro") {
       body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "☀️" }), el("h1", { text: `${greeting()}, Max` }),
@@ -2288,7 +2335,7 @@
           put({ at: Date.now(), bed: Date.now(), sleepMins: mins });
           setDayState({ lastNight: { d, at: Date.now(), mins } });
           pushNight(d);
-          showBedLock();
+          window.FX.wipe("#05041A").then((w) => { showBedLock(); window.FX.unwipe(w); });
           if (localStorage.getItem("coach.shortcut") === "1") location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent("Coach Schlafen") + "&input=text&text=" + mins;
         }));
       return;
@@ -2350,7 +2397,8 @@
       pushCheckin(d);
       const open = openItems("morning", d);
       closeFlow();
-      showToast(open.length ? `Check-in saved. ${open.length} ${open.length > 1 ? "items" : "item"} open, catch up under "Routines".` : "Check-in saved. Have a good day!");
+      showToast(open.length ? `Check-in saved. ${open.length} ${open.length > 1 ? "items" : "item"} open, catch up under "Routines".` : "Check-in saved. Have a good day!", null, "ok");
+      if (!open.length) window.FX.confetti();
     };
     const sCard = (lab, x, cls) => el("div", { class: "mo-sess " + (cls || "") }, ...[el("small", { text: lab }), el("b", { text: x.title }), x.mins ? el("span", { class: "muted", text: hm(x.mins) }) : null].filter(Boolean));
     if (res.suggested) {
@@ -2407,7 +2455,7 @@
     const until = bedLock(); if (!until) return;
     stopTimer();
     F = { kind: "lock", d: today(), items: [{ id: "lock", kind: "lock" }], i: 0, single: true, timer: null };
-    $("morning").classList.remove("hidden"); $("morning").classList.add("night"); document.body.classList.add("mo-lock");
+    moShow(true);
     clear($("mo-prog"));
     const n = dayState().lastNight, hhmm = (t) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     const alarm = n.at + (n.mins || sleepMins()) * 60000;
@@ -2500,14 +2548,14 @@
     ok.addEventListener("click", () => {
       if (!pickCode) return;
       const e = applyChange(d, pickCode); closeSwap();
-      showToast(e ? `Changed. ${orig.title} is now on ${fmtDate(e, { weekday: "long" })}.` : "Changed.");
+      showToast(e ? `Changed. ${orig.title} is now on ${fmtDate(e, { weekday: "long" })}.` : "Changed.", null, "ok");
       if (after) after(); renderAll();
     });
     box.append(prev, ok);
-    if (cur) box.append(moBtn("As planned", "sheet-btn", () => { setSwap(d, null); closeSwap(); showToast("Back to the plan."); if (after) after(); renderAll(); }));
-    $("swap-sheet").classList.remove("hidden"); $("swap-scrim").classList.remove("hidden");
+    if (cur) box.append(moBtn("As planned", "sheet-btn", () => { setSwap(d, null); closeSwap(); showToast("Back to the plan.", null, "ok"); if (after) after(); renderAll(); }));
+    window.FX.show($("swap-scrim")); window.FX.show($("swap-sheet"));
   }
-  function closeSwap() { $("swap-sheet").classList.add("hidden"); $("swap-scrim").classList.add("hidden"); }
+  function closeSwap() { window.FX.hide($("swap-sheet")); window.FX.hide($("swap-scrim")); }
 
   // ------------------------------------------------------------ shell
   function showLogin(msg) {
@@ -2515,6 +2563,8 @@
     $("login-error").textContent = msg || "";
     if (msg) $("key-input").setAttribute("aria-invalid", "true"); else $("key-input").removeAttribute("aria-invalid");
     document.body.classList.add("login-only");
+    window.FX.skeleton(false);
+    if (msg) window.FX.shake($("login"));
     renderHeader();
     status("");
   }
@@ -2532,7 +2582,7 @@
     if (name === currentTab && !force) { window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); return; }
     scrollPos[currentTab] = window.scrollY;
     currentTab = name;
-    document.body.dataset.tab = name; { const l = document.querySelector(`#tabs button[data-tab="${name}"] span`); if (l && window.OS && window.OS.isMobile()) $("bar-title").textContent = l.textContent; }
+    document.body.dataset.tab = name; { const l = document.querySelector(`#tabs button[data-tab="${name}"] span`); if (l && window.OS && window.OS.isMobile()) window.FX.swapText($("bar-title"), l.textContent); }
     for (const b of $("tabs").querySelectorAll("button")) { const on = b.dataset.tab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
     for (const sec of document.querySelectorAll("section.sec")) {
       const on = wide() || sec.dataset.group === name;
@@ -2578,11 +2628,12 @@
   }
 
   function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
-  function openSheet(id) { $("scrim").classList.remove("hidden"); $(id).classList.remove("hidden"); }
-  function closeSheets() { $("scrim").classList.add("hidden"); for (const sh of document.querySelectorAll(".sheet")) sh.classList.add("hidden"); }
+  // sheets slide in and out (motion.js); on the phone the page behind steps back, the bell drawer pushes it down
+  function openSheet(id) { window.FX.show($("scrim")); window.FX.show($(id)); }
+  function closeSheets() { window.FX.hide($("scrim")); for (const sh of document.querySelectorAll(".sheet")) window.FX.hide(sh); }
 
   // every dialog: focus moves in, Tab stays inside, focus goes back to what opened it
-  const DIALOGS = [...document.querySelectorAll(".sheet, #palette, #share")];
+  const DIALOGS = [...document.querySelectorAll(".sheet, #palette, #share, #drawer")];
   const openDialog = () => DIALOGS.filter((d) => !d.classList.contains("hidden")).sort((x, y) => (+getComputedStyle(x).zIndex || 0) - (+getComputedStyle(y).zIndex || 0)).pop() || null;
   let opener = null;
   for (const d of DIALOGS) { d.tabIndex = -1; d.setAttribute("aria-modal", "true"); }
@@ -2616,7 +2667,7 @@
       const v = (await r.json()).v;
       if (!v || v === BUILD) return;
       if (asked === v) return; // already tried this version on a fresh URL: don't loop
-      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "food.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
+      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "motion.js?v=" + v, "food.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
       freshLoad(v);
     } catch (e) { /* offline: keep running */ }
   }
@@ -2690,8 +2741,10 @@
     stravaReturn();
     if (!localStorage.getItem(LS.key)) { showLogin(); return; }
     hideLogin();
-    readCache(); renderAll(); gateMorning();
+    readCache(); if (!S.loaded) window.FX.skeleton(true);
+    renderAll(); gateMorning();
     if (await load()) { renderAll(); announceNew(true); gateMorning(); }
+    window.FX.skeleton(false);
     syncOnOpen();
   }
 
@@ -2702,20 +2755,35 @@
   $("key-input").addEventListener("input", () => { $("login-error").textContent = ""; $("key-input").removeAttribute("aria-invalid"); });
   $("key-save").addEventListener("click", async () => {
     const k = $("key-input").value.trim();
-    if (!k) { $("login-error").textContent = "Please paste the key first."; $("key-input").setAttribute("aria-invalid", "true"); $("key-input").focus(); return; }
+    if (!k) { $("login-error").textContent = "Please paste the key first."; $("key-input").setAttribute("aria-invalid", "true"); $("key-input").focus(); window.FX.shake($("key-input")); return; }
     localStorage.setItem(LS.key, k); $("key-input").value = "";
     hideLogin();
+    if (!S.loaded) window.FX.skeleton(true);
     if (await load()) renderAll();
+    window.FX.skeleton(false);
     gateMorning();
     syncOnOpen();
   });
   $("refresh").addEventListener("click", async () => {
     if (!localStorage.getItem(LS.key)) return;
-    $("refresh").classList.add("spin");
-    try { if (await load()) renderAll(); } finally { $("refresh").classList.remove("spin"); }
+    const b = $("refresh"), inSheet = !$("bell-sheet").classList.contains("hidden");
+    b.classList.add("spin"); window.FX.swapText(b, "Loading…");
+    let good = false;
+    try { good = await load(); if (good) renderAll(); } finally { b.classList.remove("spin"); }
+    window.FX.swapText(b, good ? "Up to date" : "Reload data");
+    setTimeout(() => window.FX.swapText(b, "Reload data"), 2200);
+    if (!inSheet) showToast(good && !$("status").textContent ? "Data is up to date." : "intervals.icu is not reachable right now.", null, good && !$("status").textContent ? "ok" : "warn");
     syncOnOpen();
   });
-  $("open-settings").addEventListener("click", () => { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; applyTheme(); openSheet("settings"); });
+  function openSettings() { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; applyTheme(); openSheet("settings"); }
+  // the ⋯ menu, the phone drawer and the quick-add plus all lead to the same actions
+  $("m-settings").addEventListener("click", openSettings);
+  $("dr-settings").addEventListener("click", openSettings);
+  $("m-reload").addEventListener("click", () => $("refresh").click());
+  for (const id of ["m-check", "dr-check", "fab-check"]) $(id).addEventListener("click", openCheckin);
+  for (const id of ["m-off", "fab-off"]) $(id).addEventListener("click", () => $("q-timeoff").click());
+  $("m-guide").addEventListener("click", openGuide);
+  $("fab-food").addEventListener("click", openFuel);
   $("close-settings").addEventListener("click", closeSheets);
   $("app-version").textContent = BUILD;
   $("force-update").addEventListener("click", () => freshLoad(BUILD + "-" + Date.now()));
@@ -2744,21 +2812,22 @@
   $("gh-token").value = localStorage.getItem(GHK) ? "••••••••" : "";
   $("gh-save").addEventListener("click", () => {
     const t = $("gh-token").value.trim();
-    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) { $("gh-token").focus(); return; }
-    localStorage.setItem(GHK, t); $("gh-token").value = "••••••••"; $("gh-save").textContent = "Saved ✓";
-    closeSheets(); syncOnOpen();
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) { $("gh-token").focus(); window.FX.shake($("gh-token")); return; }
+    localStorage.setItem(GHK, t); $("gh-token").value = "••••••••"; window.FX.swapText($("gh-save"), "Saved");
+    closeSheets(); showToast("GitHub token saved. Health sync starts now.", null, "ok"); syncOnOpen();
   });
   $("gh-forget").addEventListener("click", () => { localStorage.removeItem(GHK); $("gh-token").value = ""; syncLine(""); });
   $("strava-connect").addEventListener("click", () => {
     const id = $("strava-id").value.trim();
-    if (!/^\d+$/.test(id)) { $("strava-id").focus(); return; }
+    if (!/^\d+$/.test(id)) { $("strava-id").focus(); window.FX.shake($("strava-id")); return; }
     localStorage.setItem("coach.stravaId", id);
     const back = location.origin + location.pathname;
     location.href = "https://www.strava.com/oauth/authorize?" + new URLSearchParams({ client_id: id, response_type: "code", redirect_uri: back, approval_prompt: "force", scope: "activity:read_all" });
   });
   $("strava-copy").addEventListener("click", async () => {
     const f = $("strava-code"); f.select();
-    try { await navigator.clipboard.writeText(f.value); $("strava-copy").textContent = "Copied ✓"; } catch (e) { document.execCommand("copy"); $("strava-copy").textContent = "Copied ✓"; }
+    try { await navigator.clipboard.writeText(f.value); } catch (e) { document.execCommand("copy"); }
+    window.FX.swapText($("strava-copy"), "Copied");
   });
   $("bike-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.bikeMode", b.dataset.v); ensureBike(); renderBikeKm(S.activities.filter(isRideAct)); });
   $("tc-go").addEventListener("click", timerToggle);
@@ -2769,12 +2838,11 @@
   $("rest-pill").addEventListener("click", () => $("rest-card").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" }));
   new IntersectionObserver((es) => { restCardVisible = es.some((x) => x.isIntersecting); renderRest(); }, { threshold: 0.3 }).observe($("rest-card"));
   renderRest();
-  $("toast").addEventListener("click", () => { const id = $("toast").dataset.id; hideToast(); if (id) openActivity(id); });
   $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
     const v = parseInt($("ftp-input").value, 10);
     if (v > 0) localStorage.setItem(LS.ftp, String(v)); else localStorage.removeItem(LS.ftp);
-    closeSheets(); renderAll();
+    closeSheets(); renderAll(); showToast(v > 0 ? `FTP set to ${v} W.` : "FTP comes from intervals.icu again.", null, "ok");
   });
   $("key-forget").addEventListener("click", () => {
     for (const k of Object.keys(localStorage)) if (k === LS.key || k === LS.cache) localStorage.removeItem(k);
