@@ -972,7 +972,6 @@ body { background: transparent !important; }
 /* today's training */
 .today-hero { position: relative; overflow: hidden; padding: 20px 20px 16px; border-radius: 28px;
   background: linear-gradient(160deg, rgba(123, 97, 255, .38), rgba(60, 40, 170, .22) 55%, rgba(28, 28, 32, .7)); box-shadow: 0 0 0 1px rgba(150, 130, 255, .35), 0 20px 40px -22px rgba(80, 60, 220, .7); }
-.today-hero.isdone { background: linear-gradient(160deg, rgba(52, 199, 89, .34), rgba(30, 120, 60, .2) 55%, rgba(28, 28, 32, .7)); box-shadow: 0 0 0 1px rgba(52, 199, 89, .45), 0 20px 40px -22px rgba(30, 160, 70, .6); }
 .today-hero.isrest { background: var(--card); box-shadow: var(--shadow); }
 .th-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .th-k { font-size: 14px; color: var(--ink-2); font-weight: 500; display: flex; gap: 8px; flex-wrap: wrap; }
@@ -980,7 +979,8 @@ body { background: transparent !important; }
 .th-ph:empty { display: none; }
 .th-st { font-size: 12px; font-weight: 700; padding: 8px 12px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: var(--ink); white-space: nowrap; }
 .th-st.open { background: rgba(255, 255, 255, .14); }
-.th-st.ok { background: var(--good); color: #062b10; }
+.th-st.ok { background: rgba(255, 255, 255, .12); color: var(--ink); }
+.th-st.ok::before { color: var(--good); }
 .th-st.part { background: #FFD60A; color: #2a2200; }
 .th-main { display: flex; align-items: center; gap: 16px; margin: 16px 0 12px; }
 .th-ic { width: 54px; height: 54px; border-radius: 16px; background: rgba(255, 255, 255, .14); display: grid; place-items: center; flex: none; color: #fff; }
@@ -1446,7 +1446,6 @@ body.login-only .fab, body.mo-lock .fab, body.sheet-open .fab { display: none; }
 /* today: a slow light that drifts inside the card; the done state draws its check */
 .today-hero { isolation: isolate; }
 .today-hero::before { content: ""; position: absolute; z-index: -1; right: -25%; top: -45%; width: 75%; aspect-ratio: 1; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(165, 148, 255, .42), transparent); filter: blur(8px); animation: aurora 16s ease-in-out infinite alternate; }
-.today-hero.isdone::before { background: radial-gradient(closest-side, rgba(90, 230, 130, .38), transparent); }
 .today-hero.isrest::before { background: radial-gradient(closest-side, rgba(255, 255, 255, .1), transparent); }
 @keyframes aurora { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-60%, 40%) scale(1.25); } 100% { transform: translate(-20%, 90%) scale(.9); } }
 .th-st { display: inline-flex; align-items: center; position: relative; }
