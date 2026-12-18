@@ -1557,3 +1557,27 @@ body.login-only .fab, body.mo-lock .fab, body.sheet-open .fab { display: none; }
 .pn, .w, .ts-in, .ts-out, .od span { color: inherit !important; font-size: inherit !important; font-weight: inherit !important; letter-spacing: inherit !important; text-transform: inherit !important; }
 .dissolving::placeholder { color: transparent; }
 body.skel .fab { display: none; }
+
+/* ------------------------------------------------------------ edit a session / log what you did (v 2026.12.18-2) */
+.ce-open { width: 100%; min-height: 54px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, .07); color: var(--ink); font-weight: 600; font-size: 14px; padding: 8px 14px; text-align: left; }
+.ce-open.on { background: var(--u-fill); color: #fff; }
+.ce-open.cur { box-shadow: inset 0 0 0 1.5px var(--u2); }
+.ce-box { margin-top: 8px; padding: 4px 12px 14px; border-radius: 20px; background: rgba(255, 255, 255, .04); }
+.ce-l { font-size: 12px; font-weight: 600; color: var(--ink-3); margin: 14px 4px 8px; }
+.ce-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-chips.ce-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ce-chips button { min-height: 44px; padding: 6px 12px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .08); color: var(--ink); font-weight: 600; font-size: 13px; transition: background-color 160ms ease, color 160ms ease, transform 160ms var(--ease); }
+.ce-chips button.on { background: var(--u-fill); color: #fff; }
+.ce-chips button:active, .ce-step:active, .ce-open:active { transform: scale(.97); }
+.ce-q { margin-top: 8px; }
+.ce-q button { flex: 1 0 auto; min-height: 36px; font-size: 12px; }
+.ce-dur { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; gap: 8px; }
+.ce-step { min-height: 48px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .1); color: var(--ink); font: 600 22px/1 var(--font-d, inherit); }
+.ce-min { text-align: center; font: 700 26px/1.1 var(--font-d, inherit); font-variant-numeric: tabular-nums; }
+.ce-note { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 14px; border-radius: 14px; border: 0; background: rgba(255, 255, 255, .08); color: var(--ink); font: inherit; font-size: 16px; }
+.ce-note::placeholder { color: var(--ink-3); }
+.wk-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.wk-btns .sheet-btn { flex: 1 1 140px; }
+.wk-row.isskip .wk-t b { color: var(--ink-3); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .35); }
+.th-st.skip { background: rgba(255, 159, 10, .22); color: #FFC56B; }
+@media (hover: hover) { .ce-chips button:not(.on):hover, .ce-open:not(.on):hover, .ce-step:hover { background-color: rgba(255, 255, 255, .16); } }

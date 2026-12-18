@@ -4,11 +4,12 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.18-1";
+  const BUILD = "2026.12.18-2";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
-    check: (d) => "coach.checkin." + d, cache: "coach.cache", swap: (d) => "coach.swap." + d
+    check: (d) => "coach.checkin." + d, cache: "coach.cache", swap: (d) => "coach.swap." + d,
+    log: (d) => "coach.log." + d
   };
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
@@ -302,22 +303,64 @@
     ["gymC", "Gym C · Upper body + core", () => gymSession("C", 3)],
     ["run", "Easy run 40 min", () => ({ kind: "run", hard: false, mins: 40, title: "Easy run 40 min", lines: [`Keep heart rate under ${S.hrZ2} bpm (easy).`, "Flat route."] })]
   ];
+  // A session you build yourself: type, duration, intensity, gym day, note. Stored in the swap code as "c:{json}".
+  const INT = {
+    rec: { name: "Recovery", lo: 45, hi: 55 }, z2: { name: "Zone 2", lo: 56, hi: 75 }, tempo: { name: "Tempo", lo: 76, hi: 87 },
+    ss: { name: "Sweet spot", lo: 88, hi: 94 }, thr: { name: "Threshold", lo: 95, hi: 105 }, vo2: { name: "VO2max", lo: 106, hi: 120 }
+  };
+  const RUN_INT = { rec: "Very easy", z2: "Easy", tempo: "Tempo", thr: "Intervals", vo2: "Intervals" };
+  const clampN = (x, a, b) => Math.max(a, Math.min(b, x));
+  const customCode = (c) => "c:" + JSON.stringify(c);
+  const customOf = (code) => { if (!code || code.indexOf("c:") !== 0) return null; try { return JSON.parse(code.slice(2)); } catch (e) { return null; } };
+  function customSession(c) {
+    const m = clampN(Math.round(c.m || 60), 10, 600), i = INT[c.i] ? c.i : "z2", I = INT[i], note = (c.n || "").trim();
+    let s;
+    if (c.t === "rest") s = { kind: "rest", hard: false, title: "Rest day", lines: ["Full rest day. Optional 15 min mobility."] };
+    else if (c.t === "gym") { s = gymSession(P.gym[c.g] ? c.g : "A", c.sets === 2 ? 2 : 3); }
+    else if (c.t === "other") s = { kind: "other", hard: false, mins: m, title: (note || "Other training") + " · " + hm(m), lines: [] };
+    else if (c.t === "run") {
+      const hard = i === "thr" || i === "vo2";
+      s = { kind: "run", hard, mins: m, title: `Run ${hm(m)} · ${RUN_INT[i] || "Easy"}`, lines: i === "tempo"
+        ? ["15 min easy, then 2×10 min comfortably hard (you can still say short sentences), 10 min easy."]
+        : hard ? [`15 min easy, then ${clampN(Math.floor((m - 25) / 5), 3, 8)}×3 min hard with 2 min jog between, 10 min easy.`]
+        : [`Keep heart rate under ${S.hrZ2} bpm (easy).`, "Flat route."] };
+    } else {
+      const out = c.t === "out", watts = `${W(I.lo)}–${W(I.hi)} W`;
+      const block = { tempo: [20, 5, Math.round((m - 25) / 25), 1, 4], ss: [12, 5, Math.floor((m - 25) / 17), 1, 5], thr: [8, 4, Math.floor((m - 25) / 12), 1, 5], vo2: [4, 4, Math.floor((m - 30) / 8), 2, 6] }[i];
+      const lines = [];
+      if (!block) lines.push(i === "rec" ? `Whole ride very easy: ${watts}, light gear, high cadence.` : `Zone 2 only: ${z2()}. Cadence 85–95 rpm.`);
+      else {
+        const [len, gap, n, lo, hi] = block, reps = clampN(n, lo, hi);
+        lines.push("15 min warm-up, including 3×1 min building to the target.", `${reps}×${len} min ${I.name.toLowerCase()} @ ${I.lo}–${I.hi}% FTP = ${watts}, ${gap} min easy between.`, `Rest of the ride in Zone 2 (${z2()}), 10 min easy cool-down.`);
+        if (out) lines.push("Outdoors: do the efforts on a flat road or a steady climb without junctions.");
+      }
+      if (m >= 90) lines.push("Eat 60–90 g carbs per hour from the 30-min mark.");
+      s = { kind: "ride", hard: !!block && i !== "tempo" || m >= 150, mins: m, title: `${out ? "Outdoor" : "Indoor"} ${hm(m)} · ${I.name}`, lines };
+    }
+    if (note && c.t !== "other") s.lines.push("Note: " + note);
+    s.custom = true;
+    return s;
+  }
   function swapOf(d) { try { return JSON.parse(localStorage.getItem(LS.swap(d)) || "null"); } catch (e) { return null; } }
   function swapSession(d, code) {
     if (code.startsWith("day:")) return plannedRaw(code.slice(4));
+    const c = customOf(code); if (c) return customSession(c);
     const o = SWAPS.find((x) => x[0] === code); return o ? o[2]() : null;
   }
   function applySwap(d, s) {
     const o = swapOf(d); if (!o) return s;
     const n = swapSession(d, o.to); if (!n) return s;
     const r = JSON.parse(JSON.stringify(n));
-    r.adjusted = o.to.startsWith("day:") ? `Swapped by you with ${fmtDate(o.to.slice(4))} (planned: ${s.title})` : `Changed by you (planned: ${s.title})`;
+    r.adjusted = o.easedBy ? `Made easy because ${fmtDate(o.easedBy, { weekday: "long" })} is now hard (planned: ${s.title})`
+      : o.log ? `Moved here because you skipped it on ${fmtDate(o.auto, { weekday: "long" })} (planned: ${s.title})`
+      : o.to.startsWith("day:") ? `Swapped by you with ${fmtDate(o.to.slice(4))} (planned: ${s.title})` : `Changed by you (planned: ${s.title})`;
     r.swapped = true; r.origTitle = s.title; r.fromCalendar = false;
     return r;
   }
   function setSwap(d, code) {
     const prev = swapOf(d);
     if (prev && prev.moved) { const m = swapOf(prev.moved); if (m && m.auto === d) localStorage.removeItem(LS.swap(prev.moved)); }
+    if (prev && prev.eased) { const m = swapOf(prev.eased); if (m && m.easedBy === d) setSwap(prev.eased, null); }
     if (prev && prev.auto) { const o = swapOf(prev.auto); if (o && o.moved === d) localStorage.setItem(LS.swap(prev.auto), JSON.stringify(Object.assign({}, o, { moved: undefined }))); localStorage.removeItem(LS.swap(d)); if (!code) return; }
     else if (prev && prev.to.startsWith("day:")) localStorage.removeItem(LS.swap(prev.to.slice(4)));
     if (!code) { localStorage.removeItem(LS.swap(d)); return; }
@@ -505,7 +548,7 @@
     hero.classList.toggle("isdone", ds.state === "ok");
     hero.classList.toggle("isrest", ds.state === "rest");
     const st = $("today-status");
-    window.FX.swapText(st, ds.state === "ok" ? "Done" : ds.state === "part" ? "Partly done" : ds.state === "rest" ? "Rest day" : "Open");
+    window.FX.swapText(st, ds.state === "ok" ? "Done" : ds.state === "skip" ? "Skipped" : ds.state === "part" ? "Partly done" : ds.state === "rest" ? "Rest day" : "Open");
     st.className = "th-st " + ds.state;
     // the day's training just got done: a small celebration, once
     if (ds.state === "ok" && lastToday.d === d && lastToday.state && lastToday.state !== "ok") window.FX.confettiFrom(hero);
@@ -520,7 +563,12 @@
       row.addEventListener("click", (e) => { e.stopPropagation(); openActivity(a.id); });
       dn.append(row);
     }
-    $("today-change").classList.toggle("hidden", ds.state === "ok");
+    // before the session: change it; once done (or skipped): edit what you actually did
+    const after = ds.state === "ok" || ds.state === "skip" || ds.state === "part";
+    const tc = $("today-change"); tc.dataset.log = after ? "1" : "";
+    if (tc.textContent !== (after ? "Edit what you did" : "Change training")) window.FX.swapText(tc, after ? "Edit what you did" : "Change training");
+    const lg = loggedSession(d);
+    if (lg) dn.classList.remove("hidden"), dn.prepend(el("div", { class: "th-done" }, el("span", { class: "ck", text: "✓" }), el("span", null, el("b", { text: lg.title }), document.createTextNode(" · logged by you"))));
     const mini = $("swap-mini");
     if (r.a.reasons.length) { mini.classList.remove("hidden"); mini.textContent = (r.changed ? "Changed: " : "Heads-up: ") + r.a.signals + (r.a.signals > 1 ? " recovery signals" : " recovery signal"); }
     else mini.classList.add("hidden");
@@ -550,7 +598,9 @@
   const lastToday = { d: null, state: null };
   /** Is today's training done? Rides count for ride days, gym sessions for gym days, both for ride+gym. */
   function doneState(d, s) {
-    const acts = actsOn(d);
+    const acts = actsOn(d), L = logOf(d);
+    if (L && L.s === "skip") return { state: "skip", acts, log: L };
+    if (L) return { state: "ok", acts, log: L };
     if (s.kind === "rest" || s.kind === "free") return { state: acts.length ? "ok" : "rest", acts };
     const need = [];
     if (hasBike(s)) need.push(isRideAct);
@@ -595,6 +645,7 @@
       const x = addDays(mon, i), s = planned(x);
       if (s.mins) { plan += s.mins; if (x < d) due += s.mins; }
       for (const a of actsOn(x)) if (!/Weight|Strength|Yoga|Workout/i.test(a.type || "")) done += (a.moving_time || a.elapsed_time || 0) / 60;
+      if (!actsOn(x).length) done += loggedMins(x, s);
     }
     return { plan, done, due };
   }
@@ -1403,7 +1454,7 @@
   let openRow = null;
   const GRIP = '<svg viewBox="0 0 10 16"><circle cx="2.5" cy="2.5" r="1.6"/><circle cx="7.5" cy="2.5" r="1.6"/><circle cx="2.5" cy="8" r="1.6"/><circle cx="7.5" cy="8" r="1.6"/><circle cx="2.5" cy="13.5" r="1.6"/><circle cx="7.5" cy="13.5" r="1.6"/></svg>';
   function weekDays() { const mon = addDays(mondayOf(today()), 7 * S.weekOffset); return Array.from({ length: 7 }, (_, i) => addDays(mon, i)); }
-  const movable = (d) => d >= today() && !actsOn(d).length;
+  const movable = (d) => d >= today() && !actsOn(d).length && !logOf(d);
   function renderWeek() {
     const days = weekDays(), mon = days[0];
     const w = weekRow(mon);
@@ -1416,18 +1467,21 @@
       if (s.mins) plannedMin += s.mins;
       const acts = actsOn(d);
       for (const a of acts) { if (!isGymAct(a)) doneMin += (a.moving_time || a.elapsed_time || 0) / 60; load += a.icu_training_load || 0; }
+      if (!acts.length) doneMin += loggedMins(d, s);
+      const L = logOf(d), lg = loggedSession(d);
       const ds = doneState(d, s), mv = movable(d);
       if (swapOf(d) && d >= today()) changed++;
       if (mv) canMove++;
-      const row = el("div", { class: ["wk-row", isT ? "today" : "", ds.state === "ok" ? "isdone" : "", d < today() ? "past" : "", s.hard ? "hard" : ""].filter(Boolean).join(" "), "data-d": d });
+      const row = el("div", { class: ["wk-row", isT ? "today" : "", ds.state === "ok" ? "isdone" : "", ds.state === "skip" ? "isskip" : "", d < today() ? "past" : "", s.hard ? "hard" : ""].filter(Boolean).join(" "), "data-d": d });
       if (mv) row.dataset.mv = "1";
       const grip = el("button", { type: "button", class: "wk-grip", "aria-label": "Drag to move: " + s.title });
       grip.innerHTML = GRIP; // constant markup only
       if (!mv) grip.disabled = true;
       const a0 = acts.find(isRideAct) || acts[0];
-      const sub = a0 ? "Done: " + (a0.distance ? round(a0.distance / 1000, 1) + " km · " : "") + hm((a0.moving_time || a0.elapsed_time || 0) / 60)
+      const sub = L && !a0 ? (L.s === "skip" ? "Skipped" : lg ? "Logged instead of: " + s.title : "Logged: as planned" + (s.mins ? " · " + hm(s.mins) : ""))
+        : a0 ? "Done: " + (a0.distance ? round(a0.distance / 1000, 1) + " km · " : "") + hm((a0.moving_time || a0.elapsed_time || 0) / 60)
         : s.swapped ? (s.mins ? hm(s.mins) + " · " : "") + "changed" : s.mins ? hm(s.mins) : "";
-      const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: s.title }), sub ? el("small", { class: s.swapped && !a0 ? "mv" : "", text: sub }) : null);
+      const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: lg && !a0 ? lg.title : s.title }), sub ? el("small", { class: (s.swapped || L) && !a0 ? "mv" : "", text: sub }) : null);
       t.addEventListener("click", () => { openRow = openRow === d ? null : d; renderWeek(); });
       const c = el("span", { class: "wk-c" + (ds.state === "ok" ? " on" : "") }); if (ds.state === "ok") { c.append(icon("check")); if (window.FX.first("wk:" + d)) c.classList.add("fresh"); }
       row.append(grip, el("div", { class: "wk-d" }, el("b", { text: parse(d).toLocaleDateString("en-GB", { weekday: "short" }).replace(".", "") }), el("span", { text: parse(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) })), t, c);
@@ -1438,7 +1492,12 @@
         for (const l of s.lines) ul.append(el("li", { text: l }));
         x.append(ul);
         for (const a of acts) x.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${hm((a.moving_time || a.elapsed_time || 0) / 60)}${a.icu_training_load ? " · " + a.icu_training_load + " load" : ""}` })));
-        if (d >= today() && ds.state !== "ok") x.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
+        const btns = el("div", { class: "wk-btns" });
+        if (d >= today() && ds.state !== "ok" && ds.state !== "skip") btns.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
+        if (d <= today()) btns.append(moBtn(L ? "Edit what you did" : d === today() ? "Log what you did" : "What did you do?", "sheet-btn" + (d === today() && ds.state !== "ok" ? " ghost" : ""), () => openLog(d)));
+        if (lg) ul.prepend(el("li", { class: "adj", text: "You did: " + lg.title }));
+        if (L && L.s === "skip") ul.prepend(el("li", { class: "adj", text: "Skipped (logged by you)." }));
+        x.append(btns);
         row.append(x);
       }
       list.append(row);
@@ -2498,27 +2557,129 @@
 
   // ------------------------------------------------------------ "Tag ändern": pick, preview, accept
   /** When a hard session is replaced, it moves to the next easy day of the same week, so the week keeps its key work. */
-  function moveTarget(d) {
+  /** Interval days and tests. A long Zone 2 ride counts as hard for the recovery check, but is fine next to a hard day. */
+  const isKey = (s) => !!s && s.hard && !(s.kind === "ride" && s.mins >= 150 && !/[×x]\s*\d|test/i.test(s.title));
+  function moveTarget(d, from) {
     const sun = addDays(mondayOf(d), 6);
-    for (let e = addDays(d, 1); e <= sun; e = addDays(e, 1)) {
-      if (swapOf(e) || actsOn(e).length || availOn(e)) continue;
+    for (let e = from && from > d ? from : addDays(d, 1); e <= sun; e = addDays(e, 1)) {
+      if (swapOf(e) || logOf(e) || actsOn(e).length || availOn(e)) continue;
       const s = planned(e);
       if (s.hard || s.kind === "test" || !(s.kind === "ride" || s.kind === "rest")) continue;
       const nx = addDays(e, 1), pv = addDays(e, -1);
-      if (nx <= sun && (planned(nx).hard || planned(nx).kind === "test")) continue;
-      if (pv !== d && planned(pv).hard) continue;
+      if (nx <= sun && (isKey(planned(nx)) || planned(nx).kind === "test")) continue;
+      if (pv !== d && isKey(planned(pv))) continue;
       return e;
     }
     return null;
   }
   function applyChange(d, code) {
     setSwap(d, null);
-    const orig = plannedRaw(d), e = orig.hard ? moveTarget(d) : null;
+    const orig = plannedRaw(d), n = swapSession(d, code), e = orig.hard && !(n && n.hard) ? moveTarget(d) : null;
     localStorage.setItem(LS.swap(d), JSON.stringify({ to: code, at: Date.now(), moved: e || undefined }));
     if (e) localStorage.setItem(LS.swap(e), JSON.stringify({ to: "day:" + d, at: Date.now(), auto: d }));
-    return e;
+    const x = n && n.hard && !orig.hard ? easeNext(d) : null;
+    if (x) { const o = swapOf(d); o.eased = x.day; localStorage.setItem(LS.swap(d), JSON.stringify(o)); }
+    return { moved: e, eased: x };
   }
+  /** The day after a new hard session: if it is hard too (and still open), what would happen to it. */
+  function easeCheck(d) {
+    const nx = addDays(d, 1);
+    if (nx < today() || swapOf(nx) || logOf(nx) || actsOn(nx).length || availOn(nx)) return null;
+    const s = planned(nx);
+    // only interval days get eased; a long Zone 2 ride after a hard day is fine
+    if (!isKey(s)) return null;
+    return { day: nx, title: s.title, to: moveTarget(nx) };
+  }
+  /** Two hard days in a row: the second one becomes an easy hour, its key session moves to a free easy day if there is one. */
+  function easeNext(d) {
+    const x = easeCheck(d); if (!x) return null;
+    localStorage.setItem(LS.swap(x.day), JSON.stringify({ to: "indoor60", at: Date.now(), easedBy: d, moved: x.to || undefined }));
+    if (x.to) localStorage.setItem(LS.swap(x.to), JSON.stringify({ to: "day:" + x.day, at: Date.now(), auto: x.day }));
+    return x;
+  }
+
+  // ------------------------------------------------------------ after the day: what you actually did
+  // coach.log.<date> = { s: "done" | "skip" | "other", c: custom session, at, moved, eased }
+  function logOf(d) { try { return JSON.parse(localStorage.getItem(LS.log(d)) || "null"); } catch (e) { return null; } }
+  function setLog(d, v) {
+    const prev = logOf(d);
+    if (prev && prev.moved) { const m = swapOf(prev.moved); if (m && m.auto === d && m.log) localStorage.removeItem(LS.swap(prev.moved)); }
+    if (prev && prev.eased) { const m = swapOf(prev.eased); if (m && m.easedBy === d) setSwap(prev.eased, null); }
+    if (!v) { localStorage.removeItem(LS.log(d)); return {}; }
+    const rec = { s: v.s, c: v.c || undefined, at: Date.now() }, out = {};
+    const plan = planned(d);
+    // a skipped key session moves to the next free easy day this week
+    if (v.s === "skip" && plan.hard) {
+      const e = moveTarget(d, today() > d ? today() : addDays(d, 1));
+      if (e) { localStorage.setItem(LS.swap(e), JSON.stringify({ to: "day:" + d, at: Date.now(), auto: d, log: true })); rec.moved = e; out.moved = e; }
+    }
+    // something hard instead of an easy day: tomorrow's key session gets eased
+    if (v.s === "other" && v.c && customSession(v.c).hard && !plan.hard) {
+      localStorage.setItem(LS.log(d), JSON.stringify(rec));
+      const x = easeNext(d); if (x) { rec.eased = x.day; out.eased = x; }
+    }
+    localStorage.setItem(LS.log(d), JSON.stringify(rec));
+    return out;
+  }
+  /** Endurance minutes you logged by hand on a day without a recorded activity. */
+  function loggedMins(d, s) {
+    const L = logOf(d); if (!L || L.s === "skip") return 0;
+    const x = L.s === "other" ? loggedSession(d) : s;
+    return x && x.mins && x.kind !== "gym" && x.kind !== "rest" ? x.mins : 0;
+  }
+  const loggedSession = (d) => { const L = logOf(d); return L && L.s === "other" && L.c ? customSession(L.c) : null; };
   const SWAP_GROUPS = [["Easier or shorter", ["indoor60", "indoor90", "run", "rest"]], ["Gym instead", ["gymA", "gymB", "gymC"]]];
+  /** Build-your-own editor: type, duration, intensity (or gym day), note. Calls onChange(c) on every tap. */
+  function customEditor(init, onChange) {
+    const c = Object.assign({ t: "ride", m: 60, i: "z2", g: "A", sets: 3, n: "" }, init || {});
+    const box = el("div", { class: "ce-box" });
+    const chips = (opts, key, cls) => {
+      const row = el("div", { class: "ce-chips " + (cls || "") });
+      for (const [v, t] of opts) {
+        const b = el("button", { type: "button", class: c[key] === v ? "on" : "", text: t, "aria-pressed": c[key] === v ? "true" : "false" });
+        b.addEventListener("click", () => { c[key] = v; for (const x of row.children) { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b ? "true" : "false"); } sync(); });
+        row.append(b);
+      }
+      return row;
+    };
+    const lab = (t) => el("p", { class: "ce-l", text: t });
+    const typeRow = chips([["ride", "Indoor ride"], ["out", "Outdoor ride"], ["run", "Run"], ["gym", "Gym"], ["rest", "Rest"], ["other", "Other"]], "t", "ce-3");
+    const minV = el("b", { class: "ce-min", text: hm(c.m) });
+    const step = (dl) => { c.m = clampN(c.m + dl, 15, 480); minV.textContent = hm(c.m); for (const x of quick.children) x.classList.toggle("on", +x.dataset.m === c.m); sync(); };
+    const minus = el("button", { type: "button", class: "ce-step", text: "−", "aria-label": "15 minutes less" }), plus = el("button", { type: "button", class: "ce-step", text: "+", "aria-label": "15 minutes more" });
+    minus.addEventListener("click", () => step(-15)); plus.addEventListener("click", () => step(15));
+    const quick = el("div", { class: "ce-chips ce-q" });
+    for (const m of [45, 60, 90, 120, 180, 240]) { const b = el("button", { type: "button", class: c.m === m ? "on" : "", text: hm(m), "data-m": String(m) }); b.addEventListener("click", () => { c.m = m; minV.textContent = hm(m); for (const x of quick.children) x.classList.toggle("on", x === b); sync(); }); quick.append(b); }
+    const durW = el("div", null, lab("Duration"), el("div", { class: "ce-dur" }, minus, minV, plus), quick);
+    const intW = el("div", null, lab("Intensity"), chips(Object.keys(INT).map((k) => [k, INT[k].name]), "i", "ce-3"));
+    const gymW = el("div", null, lab("Gym day"), chips([["A", "A · Push"], ["B", "B · Pull"], ["C", "C · Upper + core"]], "g", "ce-3"), lab("Sets"), chips([[3, "3 sets"], [2, "2 sets"]], "sets"));
+    const note = el("input", { type: "text", class: "ce-note", maxlength: "80", placeholder: "Note (optional), e.g. group ride, hilly", value: c.n || "" });
+    note.addEventListener("input", () => { c.n = note.value; sync(); });
+    const noteW = el("div", null, lab("Note"), note);
+    box.append(lab("Type"), typeRow, durW, intW, gymW, noteW);
+    function sync() {
+      const t = c.t;
+      durW.classList.toggle("hidden", t === "rest" || t === "gym");
+      intW.classList.toggle("hidden", !(t === "ride" || t === "out" || t === "run"));
+      gymW.classList.toggle("hidden", t !== "gym");
+      noteW.querySelector(".ce-l").textContent = t === "other" ? "What is it?" : "Note";
+      const out = { t };
+      if (t !== "rest" && t !== "gym") out.m = c.m;
+      if (t === "ride" || t === "out" || t === "run") out.i = c.i;
+      if (t === "gym") { out.g = c.g; out.sets = c.sets; }
+      if ((c.n || "").trim()) out.n = c.n.trim();
+      onChange(out);
+    }
+    box.sync = sync;
+    return box;
+  }
+  /** A start value for the editor from a planned session, so small edits stay small. */
+  function editorSeed(s) {
+    const t = s.kind === "run" ? "run" : s.kind === "gym" ? "gym" : s.kind === "rest" || s.kind === "free" ? "rest" : "ride";
+    const lv = /vo2|30\/30/i.test(s.title) ? "vo2" : /threshold|ftp/i.test(s.title) ? "thr" : /sweet|ss\b/i.test(s.title) ? "ss" : /tempo/i.test(s.title) ? "tempo" : /recovery/i.test(s.title) ? "rec" : "z2";
+    return { t, m: s.mins ? Math.round(s.mins / 15) * 15 || 60 : 60, i: lv, g: s.gym || "A", sets: s.sets === 2 ? 2 : 3 };
+  }
+  const wday = (d) => fmtDate(d, { weekday: "long" });
   function openSwap(d, after) {
     const box = clear($("swap-body")), cur = swapOf(d), orig = plannedRaw(d);
     $("swap-title").textContent = "Change training · " + fmtDate(d, { weekday: "long", day: "numeric", month: "short" });
@@ -2527,32 +2688,86 @@
     const ok = el("button", { type: "button", class: "primary", text: "Apply", disabled: "" });
     box.append(el("p", { class: "muted small first", text: "Planned: " + orig.title }));
     const all = [];
+    const preview = (code) => {
+      pickCode = code;
+      const n = swapSession(d, code); if (!n) return;
+      const e = orig.hard && !n.hard ? (cur && cur.moved ? cur.moved : moveTarget(d)) : null;
+      const x = n.hard && !orig.hard ? easeCheck(d) : null;
+      const y = addDays(d, -1), yHard = n.hard && (planned(y).hard || actsOn(y).some((a) => (a.icu_intensity || 0) >= 85 || (a.icu_training_load || 0) >= 120));
+      const msgs = [];
+      if (orig.hard && !n.hard) msgs.push(e ? `The plan adapts: "${orig.title}" moves to ${wday(e)}.` : `"${orig.title}" drops out this week, there is no free easy day left.`);
+      if (x) msgs.push(`The plan adapts: ${wday(x.day)} was hard too, it becomes an easy hour.` + (x.to ? ` "${x.title}" moves to ${wday(x.to)}.` : ` "${x.title}" drops out this week.`));
+      if (yHard) msgs.push("Yesterday was hard too. Two hard days in a row: keep it controlled and stop early if the watts feel wrong.");
+      clear(prev).append(el("p", { class: "mo-big", text: n.title }), el("ul", { class: "lines" }, ...n.lines.slice(0, 3).map((l) => el("li", { text: l }))),
+        ...msgs.map((t) => el("p", { class: "sw-move", text: t })));
+      prev.classList.remove("hidden"); ok.disabled = false;
+    };
     for (const [g, codes] of SWAP_GROUPS) {
       const opts = el("div", { class: "sw-opts" });
       for (const code of codes) {
         const o = SWAPS.find((x) => x[0] === code); if (!o) continue;
         const b = el("button", { type: "button", class: cur && cur.to === code ? "cur" : "", text: o[1] });
         all.push(b);
-        b.addEventListener("click", () => {
-          pickCode = code; all.forEach((x) => x.classList.toggle("on", x === b));
-          const n = swapSession(d, code);
-          const e = orig.hard && !(cur && cur.moved) ? moveTarget(d) : cur && cur.moved ? cur.moved : null;
-          clear(prev).append(el("p", { class: "mo-big", text: n.title }), el("ul", { class: "lines" }, ...n.lines.slice(0, 2).map((l) => el("li", { text: l }))),
-            orig.hard ? el("p", { class: "sw-move", text: e ? `The plan adapts: "${orig.title}" moves to ${fmtDate(e, { weekday: "long" })}.` : `"${orig.title}" drops out this week, there is no free easy day left.` }) : null);
-          prev.classList.remove("hidden"); ok.disabled = false;
-        });
+        b.addEventListener("click", () => { all.forEach((x) => x.classList.toggle("on", x === b)); preview(code); });
         opts.append(b);
       }
       box.append(el("p", { class: "sw-g", text: g }), opts);
     }
     ok.addEventListener("click", () => {
       if (!pickCode) return;
-      const e = applyChange(d, pickCode); closeSwap();
-      showToast(e ? `Changed. ${orig.title} is now on ${fmtDate(e, { weekday: "long" })}.` : "Changed.", null, "ok");
+      const r = applyChange(d, pickCode); closeSwap();
+      const bits = [];
+      if (r.moved) bits.push(`${orig.title} is now on ${wday(r.moved)}.`);
+      if (r.eased) bits.push(`${wday(r.eased.day)} is now easy.`);
+      showToast("Changed. " + bits.join(" "), null, "ok");
       if (after) after(); renderAll();
     });
     box.append(prev, ok);
     if (cur) box.append(moBtn("As planned", "sheet-btn", () => { setSwap(d, null); closeSwap(); showToast("Back to the plan.", null, "ok"); if (after) after(); renderAll(); }));
+    if (d === today()) box.append(moBtn("Already trained? Log what you did", "sheet-btn ghost", () => openLog(d, after)));
+    window.FX.show($("swap-scrim")); window.FX.show($("swap-sheet"));
+  }
+  /** After the day (or later): what did you actually do? The rest of the week adapts to it. */
+  function openLog(d, after) {
+    const box = clear($("swap-body")), cur = logOf(d), plan = planned(d), acts = actsOn(d);
+    $("swap-title").textContent = "What did you do · " + fmtDate(d, { weekday: "long", day: "numeric", month: "short" });
+    box.append(el("p", { class: "muted small first", text: "Planned: " + plan.title }));
+    if (acts.length) box.append(el("p", { class: "muted small", text: "Recorded: " + acts.map((a) => `${a.name || a.type} · ${hm((a.moving_time || a.elapsed_time || 0) / 60)}`).join(", ") }));
+    let pick = null;
+    const prev = el("div", { class: "mo-card hidden" });
+    const ok = el("button", { type: "button", class: "primary", text: "Save", disabled: "" });
+    const opts = el("div", { class: "sw-opts" });
+    const choices = [["done", "As planned ✓"], ["skip", "Skipped"], ["other", "Something else"]];
+    const bs = [];
+    const show = (v) => {
+      pick = v;
+      const msgs = [];
+      if (v.s === "skip" && plan.hard) { const e = cur && cur.moved ? cur.moved : moveTarget(d, today() > d ? today() : addDays(d, 1)); msgs.push(e ? `The plan adapts: "${plan.title}" moves to ${wday(e)}.` : `"${plan.title}" drops out this week, no free easy day is left. Don't make it up, just carry on.`); }
+      if (v.s === "skip" && !plan.hard) msgs.push("No problem: an easy day doesn't need to be made up.");
+      const n = v.s === "other" && v.c ? customSession(v.c) : null;
+      if (n && n.hard && !plan.hard) { const x = easeCheck(d); if (x) msgs.push(`The plan adapts: ${wday(x.day)} was hard too, it becomes an easy hour.` + (x.to ? ` "${x.title}" moves to ${wday(x.to)}.` : "")); }
+      clear(prev).append(el("p", { class: "mo-big", text: v.s === "done" ? plan.title : v.s === "skip" ? "Skipped" : n ? n.title : "" }), ...msgs.map((t) => el("p", { class: "sw-move", text: t })));
+      prev.classList.remove("hidden"); ok.disabled = false;
+    };
+    const ed = customEditor(cur && cur.c ? cur.c : editorSeed(plan), (c) => show({ s: "other", c }));
+    ed.classList.add("hidden");
+    for (const [v, t] of choices) {
+      const b = el("button", { type: "button", class: cur && cur.s === v ? "cur" : "", text: t });
+      b.addEventListener("click", () => { bs.forEach((x) => x.classList.toggle("on", x === b)); ed.classList.toggle("hidden", v !== "other"); if (v === "other") ed.sync(); else show({ s: v }); });
+      bs.push(b); opts.append(b);
+    }
+    box.append(opts, ed, prev, ok);
+    ok.addEventListener("click", () => {
+      if (!pick) return;
+      const r = setLog(d, pick); closeSwap();
+      const bits = ["Saved."];
+      if (r.moved) bits.push(`${plan.title} is now on ${wday(r.moved)}.`);
+      if (r.eased) bits.push(`${wday(r.eased.day)} is now easy.`);
+      showToast(bits.join(" "), null, "ok");
+      if (after) after(); renderAll();
+    });
+    if (cur) box.append(moBtn("Remove my entry", "sheet-btn", () => { setLog(d, null); closeSwap(); showToast("Entry removed.", null, "ok"); if (after) after(); renderAll(); }));
+    if (cur && cur.s === "other") bs[2].click();
     window.FX.show($("swap-scrim")); window.FX.show($("swap-sheet"));
   }
   function closeSwap() { window.FX.hide($("swap-sheet")); window.FX.hide($("swap-scrim")); }
@@ -2790,7 +3005,7 @@
   $("close-info").addEventListener("click", closeSheets);
   $("swap-scrim").addEventListener("click", closeSwap);
   $("swap-cancel").addEventListener("click", closeSwap);
-  $("today-change").addEventListener("click", (e) => { e.stopPropagation(); openSwap(today()); });
+  $("today-change").addEventListener("click", (e) => { e.stopPropagation(); if (e.currentTarget.dataset.log) openLog(today()); else openSwap(today()); });
   $("today-details").addEventListener("click", (e) => { e.stopPropagation(); openSheet("session-sheet"); });
   $("coach-w").addEventListener("click", openCoach);
   document.addEventListener("click", (e) => { const h = e.target.closest(".acc-h"); if (h) toggleAcc(h.closest("section.sec")); });
