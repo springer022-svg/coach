@@ -229,7 +229,8 @@
     const title = evs.map((e) => e.name || e.type).join(" + ");
     const kind = test ? "test" : ride && gym ? "ride+gym" : ride ? "ride" : run ? "run" : gym ? "gym" : "other";
     if (gym) lines.push("Gym weights: see the Gym tab.");
-    return { kind, hard, mins: Math.round(mins), gym, sets, title, lines: lines.filter(Boolean), fromCalendar: true };
+    return { kind, hard, mins: Math.round(mins), gym, sets, title, lines: lines.filter(Boolean), fromCalendar: true,
+      evs: evs.map((e) => ({ type: e.type || "", name: e.name || "", description: e.description || "", load: e.icu_training_load || null })) };
   }
   const base = (d) => fromCalendar(d) || generated(d);
   const hasBike = (s) => s.kind === "ride" || s.kind === "ride+gym" || s.kind === "test";
@@ -477,6 +478,8 @@
       S.activities = (acts || []).sort((a, b) => (b.start_date_local || "").localeCompare(a.start_date_local || ""));
       const ride = ((ath && ath.sportSettings) || []).find((s) => (s.types || []).includes("Ride"));
       S.ftpIntervals = ride && ride.ftp ? ride.ftp : null;
+      fillStravaStubs();
+      autoSkip();
       const runS = ((ath && ath.sportSettings) || []).find((x) => (x.types || []).includes("Run"));
       if (runS && runS.hr_zones && runS.hr_zones[1]) S.hrZ2 = runS.hr_zones[1];
       S.loaded = true;
@@ -491,6 +494,17 @@
   }
   // only the fields the page uses go into the offline copy
   const KEEP = ["id", "start_date_local", "type", "name", "description", "moving_time", "elapsed_time", "distance", "trainer", "average_heartrate", "max_heartrate", "total_elevation_gain", "calories", "average_cadence", "icu_weighted_avg_watts", "icu_average_watts", "icu_training_load", "icu_intensity", "icu_rolling_ftp", "icu_ftp", "average_speed", "gear", "device_name", "kg_lifted", "icu_efficiency_factor", "external_id", "source"];
+  // intervals.icu hides activities it got from Strava (only id + date come through). Zwift rides arrive directly,
+  // so a Strava activity is almost always a Bevel gym session: on a gym day it counts as that session.
+  function fillStravaStubs() {
+    for (const a of S.activities) {
+      if (a.type || String(a.source || "").toUpperCase() !== "STRAVA") continue;
+      const d = (a.start_date_local || "").slice(0, 10), k = d ? planned(d).kind : "";
+      a.type = k === "gym" || k === "ride+gym" ? "WeightTraining" : "Workout";
+      a.name = a.type === "WeightTraining" ? "Gym session" : "Strava session";
+      a.fromStrava = true;
+    }
+  }
   function slimAct(a) { const o = {}; for (const k of KEEP) if (a[k] != null) o[k] = k === "description" ? String(a[k]).slice(0, 4000) : a[k]; return o; }
   // intervals.icu can hold "NaN" for a cleared value: treat anything that isn't a real number as empty.
   function cleanWellness(w) {
@@ -534,7 +548,6 @@
     else if (r.a.level === "go" && r.plan.hard && r.a.info.length) label = "Go (no recovery data yet)";
     const b = $("verdict-badge"); b.textContent = label; b.className = "badge " + cls;
     window.FX.words($("session-title"), r.s.title, "today-title");
-    $("ss-title").textContent = r.s.title;
     // compact chips on the card, full text in the sheet
     const chips = clear($("session-chips"));
     const chip = (t, c) => chips.append(el("span", { class: "chip" + (c ? " " + c : ""), text: t }));
@@ -572,27 +585,134 @@
     const mini = $("swap-mini");
     if (r.a.reasons.length) { mini.classList.remove("hidden"); mini.textContent = (r.changed ? "Changed: " : "Heads-up: ") + r.a.signals + (r.a.signals > 1 ? " recovery signals" : " recovery signal"); }
     else mini.classList.add("hidden");
-    const ul = clear($("session-lines"));
-    if (r.s.adjusted) ul.append(el("li", { class: "adj", text: "Adjusted: " + r.s.adjusted }));
-    else if (r.s.fromCalendar) ul.append(el("li", { class: "muted", text: "From your intervals.icu calendar." }));
-    for (const l of r.s.lines) ul.append(el("li", { text: l }));
-    for (const i of r.a.info) ul.append(el("li", { class: "muted", text: i }));
-    if (r.plan.hard && !r.changed && r.plan.mins < 150 && r.plan.kind !== "test") ul.append(el("li", { class: "muted", text: "During the session: if you can't hold the target watts in the first two intervals, stop and ride Zone 2. That is a good decision, not a failure." }));
-
-    const box = $("swap-box");
-    if (r.a.reasons.length) {
-      box.classList.remove("hidden");
-      $("swap-box").querySelector(".swap-title").textContent = r.changed ? "Why it changed" : "Heads-up";
-      const rl = clear($("swap-reasons"));
-      for (const x of r.a.reasons) rl.append(el("li", { text: x }));
-      $("original-session").textContent = r.changed ? "Planned: " + r.plan.title : "";
-    } else box.classList.add("hidden");
+    renderSessionSheet(d, r, ds);
 
     renderTiles(d);
     renderCheckin(d);
     renderRoutineCard();
     renderMinis(d, r.s);
     renderLastAct();
+  }
+
+  // ------------------------------------------------------------ session sheet ("Details"): numbers, icons and small widgets
+  const ZCOL = (p) => p <= 55 ? "z1" : p <= 75 ? "z2" : p <= 90 ? "z3" : p <= 105 ? "z4" : "z5";
+  const ZNAME = { z1: "Recovery", z2: "Zone 2", z3: "Tempo / sweet spot", z4: "Threshold", z5: "VO2max" };
+  /** intervals.icu workout text ("Warmup / - 15m ramp 50-62% / 3x / - 12m 90%") -> blocks; anything else -> notes. */
+  function parseWorkout(text) {
+    const blocks = [], notes = [];
+    let label = "", reps = 1, cur = null;
+    const dur = (t) => { const m = /^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/.exec(t); return m && (m[1] || m[2] || m[3]) ? (+(m[1] || 0)) * 60 + (+(m[2] || 0)) + (+(m[3] || 0)) / 60 : null; };
+    for (const raw of String(text || "").split("\n")) {
+      const l = raw.trim();
+      if (!l) { cur = null; reps = 1; continue; }
+      const rep = /^(\d+)\s*[x×]$/i.exec(l);
+      if (rep) { reps = +rep[1]; cur = null; continue; }
+      const st = /^-\s*(\S+)\s+(ramp\s+)?(\d+)(?:\s*-\s*(\d+))?\s*%/i.exec(l);
+      if (st && dur(st[1]) != null) {
+        if (!cur) { cur = { label: label || (reps > 1 ? "Intervals" : ""), reps, steps: [] }; blocks.push(cur); label = ""; }
+        cur.steps.push({ min: dur(st[1]), lo: +st[3], hi: st[4] ? +st[4] : +st[3], ramp: !!st[2] });
+        continue;
+      }
+      if (/^[A-Za-zÄÖÜäöü][\w\s/-]{0,24}$/.test(l) && !/[.,:]/.test(l)) { label = l; cur = null; continue; }
+      notes.push(l);
+    }
+    if (label) notes.unshift(label);
+    return { blocks, notes };
+  }
+  /** "Bench press 4-6 @ 80 kg, weighted pull-up 5-8 @ +10 kg" -> exercise rows */
+  function parseLifts(text) {
+    const rows = [], other = [];
+    for (const part of String(text || "").split(/[,;\n]|\.\s+/).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean)) {
+      const m = /^(.+?)\s+((?:\d+\s*x\s*)?\d+(?:\s*-\s*\d+)?)\s*@\s*(\+?\d+(?:[.,]\d+)?\s*kg)$/i.exec(part);
+      if (m) rows.push({ name: m[1].replace(/^[a-z]/, (c) => c.toUpperCase()), reps: m[2].replace(/\s+/g, "").replace("-", "–"), kg: m[3].replace(/\s+/g, " ") });
+      else if (!/^(full )?\d+ sets( each)?$/i.test(part) && !/@/.test(part)) other.push(part.replace(/^[a-z]/, (c) => c.toUpperCase()));
+    }
+    rows.other = other;
+    return rows;
+  }
+  const W2 = (lo, hi) => lo === hi ? W(lo) + " W" : `${W(lo)}–${W(hi)} W`;
+  function ssCard(title, ...kids) { return el("div", { class: "ss-card" }, title ? el("p", { class: "ss-h", text: title }) : null, ...kids.filter(Boolean)); }
+  function ssRow(ic, main, side, cls) { return el("div", { class: "ss-row" + (cls ? " " + cls : "") }, el("span", { class: "ss-ri" }, icon(ic)), el("span", { class: "ss-rt", text: main }), side ? el("span", { class: "ss-rv", text: side }) : null); }
+  function ssStat(ic, v, unit, k, cls) { return el("div", { class: "ss-st" + (cls ? " " + cls : "") }, el("span", { class: "ss-si" }, icon(ic)), el("b", null, el("span", { text: v }), unit ? el("small", { text: " " + unit }) : null), el("span", { class: "ss-sk", text: k })); }
+
+  function renderSessionSheet(d, r, ds) {
+    const s = r.s;
+    clear($("ss-ic")).append(icon(kindIcon(s)));
+    $("ss-title").textContent = s.title;
+    const st = ds.state === "ok" ? "Done" : ds.state === "skip" ? "Rest day" : ds.state === "part" ? "Partly done" : s.kind === "rest" ? "Rest day" : "Planned";
+    $("ss-sub").textContent = fmtDate(d, { weekday: "long" }) + " · " + st;
+    const body = clear($("ss-body"));
+
+    // structure: from the calendar workout when there is one, else from the plan text
+    const text = (s.evs || []).map((e) => e.description).join("\n");
+    const wk = parseWorkout(text);
+    const lifts = parseLifts(text);
+    let notes = s.evs ? (lifts.length ? lifts.other : wk.notes) : s.lines.slice();
+    if (s.evs) for (const e of s.evs) if (!e.description && s.evs.length > 1) notes.unshift(e.name);
+    notes = notes.filter((n) => !/^watts at ftp|^gym weights: see/i.test(n));
+
+    // the numbers
+    const stats = el("div", { class: "ss-stats" });
+    if (s.mins) stats.append(ssStat("clock", hm(s.mins), "", "Duration"));
+    const allSteps = wk.blocks.flatMap((b) => b.steps);
+    const main = allSteps.length ? allSteps.reduce((a, b) => (b.min * (b.hi + b.lo) > a.min * (a.hi + a.lo) ? b : a)) : null;
+    const wm = (s.lines.join(" ").match(/(\d{2,3})(?:–(\d{2,3}))? W/) || []);
+    if (main && hasBike(s)) stats.append(ssStat("bike", W2(main.lo, main.hi).replace(" W", ""), "W", ZNAME[ZCOL(main.hi)]));
+    else if (wm[0] && hasBike(s)) stats.append(ssStat("bike", wm[0].replace(" W", ""), "W", "Target"));
+    const load = (s.evs || []).reduce((a, e) => a + (e.load || 0), 0);
+    if (load) stats.append(ssStat("flame", String(load), "", "Load"));
+    if (s.gym) stats.append(ssStat("gym", String(s.sets || 3), "sets", "Gym " + s.gym));
+    if (lifts.length) stats.append(ssStat("info", String(lifts.length), "", "Exercises"));
+    if (stats.children.length) body.append(stats);
+
+    // the workout as a bar + one row per block
+    if (wk.blocks.length && hasBike(s)) {
+      const tot = wk.blocks.reduce((a, b) => a + b.reps * b.steps.reduce((x, y) => x + y.min, 0), 0) || 1;
+      const bar = el("div", { class: "ss-bar", "aria-hidden": "true" });
+      for (const b of wk.blocks) for (let i = 0; i < b.reps; i++) for (const x of b.steps) {
+        const seg = el("i", { class: ZCOL(x.hi) });
+        seg.style.flexGrow = String(x.min / tot * 100); seg.style.height = Math.max(22, Math.min(100, (x.ramp ? x.lo : x.hi) / 1.2)) + "%";
+        bar.append(seg);
+      }
+      const rows = wk.blocks.map((b) => {
+        const steps = b.steps.map((x) => `${hm(x.min)} · ${W2(x.lo, x.hi)}`).join("  /  ");
+        const r0 = el("div", { class: "ss-row" }, el("span", { class: "ss-dot " + ZCOL(Math.max(...b.steps.map((x) => x.hi))) }),
+          el("span", { class: "ss-rt", text: (b.reps > 1 ? b.reps + " × " : "") + (b.label || "Block").replace(/^warmup$/i, "Warm-up").replace(/^cooldown$/i, "Cool-down") }),
+          el("span", { class: "ss-rv", text: steps }));
+        return r0;
+      });
+      body.append(ssCard("Workout", bar, ...rows));
+    }
+    if (lifts.length) body.append(ssCard("Exercises", ...lifts.map((x) => el("div", { class: "ss-row" }, el("span", { class: "ss-ri" }, icon("gym")), el("span", { class: "ss-rt", text: x.name }), el("span", { class: "ss-rv", text: x.reps + " · " + x.kg })))));
+
+    // fuel: pull carbs and fluid out of the text
+    const fuel = [], rest = [];
+    for (const n of notes) {
+      const c = /(\d+\s*[–-]\s*\d+|\d+)\s*g carbs(?: per hour| ?\/ ?h)?/i.exec(n), f = /(\d+\s*[–-]\s*\d+|\d+)\s*ml(?: fluid)?(?: per hour| ?\/ ?h)?/i.exec(n);
+      if (c) fuel.push(ssRow("fork", "Carbs" + (/30-min|30 min/.test(n) ? " from 30 min" : ""), c[1].replace("-", "–") + " g/h"));
+      if (f) fuel.push(ssRow("drop", "Fluid" + (/electrolyte/i.test(n) ? " + electrolytes" : ""), f[1].replace("-", "–") + " ml/h"));
+      if (!c && !f) rest.push(n);
+    }
+    if (fuel.length) body.append(ssCard("Fuel", ...fuel));
+    if (s.adjusted) rest.unshift(s.adjusted);
+    if (r.plan.hard && !r.changed && r.plan.mins < 150 && r.plan.kind !== "test") rest.push("Can't hold the watts in the first 2 intervals? Ride Zone 2 instead.");
+    if (rest.length) body.append(ssCard("Notes", ...rest.map((n) => ssRow(/zone 2 =|watts|ftp/i.test(n) ? "bike" : /gym|sets|reps/i.test(n) ? "gym" : "info", n.replace(/\.$/, "")))));
+
+    // recovery numbers instead of sentences
+    const w = S.wellness[d] || {}, base = baselineRhr(d), hn = hrvNorm(d), sl = sleepH(d);
+    const rhr = w.restingHR != null ? Math.round(w.restingHR) : null, up = rhr != null && base ? Math.round(rhr - base) : null;
+    body.append(ssCard("Recovery today", el("div", { class: "ss-stats four" },
+      ssStat("heart", rhr != null ? String(rhr) : "–", rhr != null ? "bpm" : "", up != null ? (up > 0 ? "+" : "") + up + " vs normal" : "Resting HR", up != null && up >= P.rules.rhrWatch ? "warn" : ""),
+      ssStat("wave", num(w.hrv) != null ? String(Math.round(w.hrv)) : "–", num(w.hrv) != null ? "ms" : "", hn && num(w.hrv) != null ? "normal " + Math.round(hn.med) : "HRV"),
+      ssStat("moon", sl != null ? hm(sl * 60) : "–", "", "Sleep", sl != null && sl < P.rules.sleepMinH ? "warn" : ""),
+      ssStat("test", w.readiness != null ? String(Math.round(w.readiness)) : "–", "", "Readiness", w.readiness != null && w.readiness < P.rules.readinessMin ? "warn" : ""))));
+
+    // why it changed: one row per signal
+    if (r.a.reasons.length) {
+      const k = el("div", { class: "ss-card warn" }, el("p", { class: "ss-h", text: r.changed ? "Why it changed" : "Heads-up" }), ...r.a.reasons.map((x) => ssRow("alert", x.replace(/\.$/, ""))));
+      if (r.changed) k.append(ssRow("info", "Planned", r.plan.title, "muted"));
+      body.append(k);
+    }
   }
 
   const lastToday = { d: null, state: null };
@@ -702,6 +822,11 @@
     run: '<svg viewBox="0 0 24 24"><circle cx="14" cy="4.5" r="2" fill="currentColor"/><path d="M8 20l3-5 3 2v4M6 11l3-3h4l2 3 3 1M11 8l1 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     rest: '<svg viewBox="0 0 24 24"><path d="M5 8h5l-5 6h5M13 5h4l-4 5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     test: '<svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z" fill="currentColor"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    flame: '<svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .2 1.5 1 2.5 2 3 .5-3-.5-5.5.5-8z" fill="currentColor"/></svg>',
+    fork: '<svg viewBox="0 0 24 24"><path d="M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M9 3v6M16.5 21V3c-2 1-3 3.5-3 7 0 1.5 1 2.5 3 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    alert: '<svg viewBox="0 0 24 24"><path d="M12 4l9 16H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
   function icon(name) { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; } // constant markup only
@@ -1478,7 +1603,7 @@
       grip.innerHTML = GRIP; // constant markup only
       if (!mv) grip.disabled = true;
       const a0 = acts.find(isRideAct) || acts[0];
-      const sub = L && !a0 ? (L.s === "skip" ? "Skipped" : lg ? "Logged instead of: " + s.title : "Logged: as planned" + (s.mins ? " · " + hm(s.mins) : ""))
+      const sub = L && !a0 ? (L.s === "skip" ? "Rest day" + (L.moved ? " · moved to " + wday(L.moved) : "") : lg ? "Logged instead of: " + s.title : "Logged: as planned" + (s.mins ? " · " + hm(s.mins) : ""))
         : a0 ? "Done: " + (a0.distance ? round(a0.distance / 1000, 1) + " km · " : "") + hm((a0.moving_time || a0.elapsed_time || 0) / 60)
         : s.swapped ? (s.mins ? hm(s.mins) + " · " : "") + "changed" : s.mins ? hm(s.mins) : "";
       const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: lg && !a0 ? lg.title : s.title }), sub ? el("small", { class: (s.swapped || L) && !a0 ? "mv" : "", text: sub }) : null);
@@ -1496,7 +1621,7 @@
         if (d >= today() && ds.state !== "ok" && ds.state !== "skip") btns.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
         if (d <= today()) btns.append(moBtn(L ? "Edit what you did" : d === today() ? "Log what you did" : "What did you do?", "sheet-btn" + (d === today() && ds.state !== "ok" ? " ghost" : ""), () => openLog(d)));
         if (lg) ul.prepend(el("li", { class: "adj", text: "You did: " + lg.title }));
-        if (L && L.s === "skip") ul.prepend(el("li", { class: "adj", text: "Skipped (logged by you)." }));
+        if (L && L.s === "skip") ul.prepend(el("li", { class: "adj", text: L.auto ? "Nothing was recorded, so this day counts as a rest day." : "Skipped: counts as a rest day." }));
         x.append(btns);
         row.append(x);
       }
@@ -2492,15 +2617,46 @@
   }
 
   // Today card: open morning items and the good-night button
+  // All routines in one widget: morning, check-in, habits and good night, each as a ring with a number.
+  function routineRing(pct, ic, done) {
+    const r = 19, c = 2 * Math.PI * r, t = document.createElement("template");
+    t.innerHTML = `<svg class="rt-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="${r}" class="rt-tr"/><circle cx="24" cy="24" r="${r}" class="rt-fg${done ? " ok" : ""}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - Math.max(0, Math.min(1, pct)))).toFixed(1)}"/></svg>`;
+    return el("span", { class: "rt-r" }, t.content.firstChild, el("span", { class: "rt-ic", text: ic }));
+  }
   function renderRoutineCard() {
     const box = $("routine-card"); if (!box) return;
     clear(box);
-    const d = today(), open = moDone(d) ? openItems("morning", d) : [];
-    const h = new Date().getHours();
-    box.append(el("div", { class: "card-h" }, el("div", null, el("h3", { text: "Routines" }), el("p", { text: open.length ? "Skipped this morning, catch up now?" : moDone(d) ? "Morning routine done" : "Morning routine still open" }))));
+    const d = today(), h = new Date().getHours();
+    // morning: steps done so far (skipped ones stay open)
+    const c = checkin(d) || {}, mSteps = morningItems(d).filter((x) => x.t && !x.fixed);
+    const mSkip = Object.keys(c.skip || {}).filter((k) => mSteps.some((x) => x.id === k)).length;
+    const at = mSteps.findIndex((x) => x.id === (c.morning && c.morning.at_item));
+    const mDone = moDone(d) ? mSteps.length - mSkip : Math.max(0, at);
+    // habits: last night's evening answers (asked at night, or this morning if the night routine was skipped)
+    const J = Object.assign({}, (nightOf(addDays(d, -1)) || {}).journal, c.journal);
+    const hAns = EVENING.filter(([k]) => J[k] === "yes" || J[k] === "no"), hGood = hAns.filter(([k]) => (k === "daylight") === (J[k] === "yes")).length;
+    // good night: steps answered tonight
+    const nd = nightOf(d) || {}, nSteps = nightItems().filter((x) => x.t && !x.fixed);
+    const nSkip = Object.keys(nd.skip || {}).filter((k) => nSteps.some((x) => x.id === k)).length;
+    const nAns = nSteps.filter((x) => x.key ? (nd[x.key] != null || (nd.journal || {})[x.key] != null) : x.id === "water" ? (nd.journal || {}).water != null : false).length;
+    const nDone = nd.bed ? nSteps.length - nSkip : nAns;
+    const tiles = [
+      ["☀️", "Morning", `${mDone}/${mSteps.length}`, mDone / mSteps.length, moDone(d) && !mSkip, () => openFlow("morning", { d, single: false })],
+      ["💪", "Check-in", c.feel != null ? c.feel + "/10" : "–", c.feel != null ? 1 : 0, c.feel != null, openCheckin],
+      ["🌿", "Habits", hAns.length ? `${hGood}/${EVENING.length}` : "–", hGood / EVENING.length, hAns.length && hGood === EVENING.length, () => openFlow("night")],
+      ["🌙", "Night", `${nDone}/${nSteps.length}`, nDone / nSteps.length, !!nd.bed, () => openFlow("night")]
+    ];
+    const all = tiles.filter((x) => x[4]).length;
+    box.append(el("div", { class: "rt-h" }, el("h3", { text: "Routines" }), el("span", { class: "rt-n", text: `${all} of ${tiles.length} done` })));
+    const grid = el("div", { class: "rt-grid" });
+    for (const [ic, k, v, pct, done, fn] of tiles) {
+      const b = el("button", { type: "button", class: "rt-t", "aria-label": `${k}: ${v}` }, routineRing(pct, ic, done), el("b", { text: v }), el("span", { text: k }));
+      b.addEventListener("click", fn); grid.append(b);
+    }
+    box.append(grid);
+    const open = moDone(d) ? openItems("morning", d) : [];
     if (open.length) { const row = el("div", { class: "rc-open" }); for (const it of open) row.append(btn((it.ic ? it.ic + " " : "") + it.t, "rc-chip", () => openFlow("morning", { d, at: it.id, single: true }))); box.append(row); }
-    const nd = nightOf(d), nightDone = !!(nd && nd.bed);
-    box.append(btn(nightDone ? "Good night ✓ · open again" : h >= 18 || h < 4 ? "Start good-night routine" : "Good-night routine", h >= 18 || h < 4 ? "primary" : "sheet-btn", () => openFlow("night")));
+    if (!nd.bed && (h >= 18 || h < 4)) box.append(btn("Start good-night routine", "primary", () => openFlow("night")));
   }
 
   // After "Go to sleep" the app stays locked until an hour before the alarm (at least 3 h), so you put the phone away.
@@ -2606,7 +2762,7 @@
     if (prev && prev.moved) { const m = swapOf(prev.moved); if (m && m.auto === d && m.log) localStorage.removeItem(LS.swap(prev.moved)); }
     if (prev && prev.eased) { const m = swapOf(prev.eased); if (m && m.easedBy === d) setSwap(prev.eased, null); }
     if (!v) { localStorage.removeItem(LS.log(d)); return {}; }
-    const rec = { s: v.s, c: v.c || undefined, at: Date.now() }, out = {};
+    const rec = { s: v.s, c: v.c || undefined, auto: v.auto || undefined, at: Date.now() }, out = {};
     const plan = planned(d);
     // a skipped key session moves to the next free easy day this week
     if (v.s === "skip" && plan.hard) {
@@ -2620,6 +2776,19 @@
     }
     localStorage.setItem(LS.log(d), JSON.stringify(rec));
     return out;
+  }
+  /** Past days of this week with a planned session but nothing recorded and nothing logged count as a rest day:
+   *  the session is struck out and the week adapts like a skip. A session that syncs later undoes it. */
+  function autoSkip() {
+    const t = today();
+    for (let d = mondayOf(t); d < t; d = addDays(d, 1)) {
+      const L = logOf(d);
+      if (L && L.auto) { if (actsOn(d).length) setLog(d, null); continue; }
+      if (L) continue;
+      const s = planned(d);
+      if (s.kind === "rest" || s.kind === "free") continue;
+      if (doneState(d, s).state === "open") setLog(d, { s: "skip", auto: true });
+    }
   }
   /** Endurance minutes you logged by hand on a day without a recorded activity. */
   function loggedMins(d, s) {
