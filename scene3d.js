@@ -333,8 +333,6 @@ export function mountBike(host, opt) {
     add(new T.Mesh(sweep(bar, (t) => [t < 0.1 ? 0.0159 : 0.0125, t < 0.1 ? 0.0159 : 0.0125], { segs: 90, rad: 18 }), tape));
     add(new T.Mesh(sweep([V(ST.x + 0.07, ST.y - 0.002, 0.209 * z), V(ST.x + 0.1, ST.y + 0.008, 0.212 * z), V(ST.x + 0.125, ST.y + 0.03, 0.214 * z)], (t) => [0.013 + 0.005 * Math.sin(Math.PI * t * 0.9), 0.0125 - 0.003 * t], { segs: 24 }), satin));
     add(new T.Mesh(sweep([V(ST.x + 0.118, ST.y + 0.018, 0.215 * z), V(ST.x + 0.13, ST.y - 0.03, 0.218 * z), V(ST.x + 0.122, ST.y - 0.085, 0.224 * z), V(ST.x + 0.105, ST.y - 0.115, 0.228 * z)], taper(0.009, 0.006, 0.005, 0.004), { segs: 24, rad: 14 }), satin));
-    // brake hose / wire
-    add(new T.Mesh(sweep([V(ST.x + 0.07, ST.y - 0.01, 0.2 * z), V(ST.x + 0.02, ST.y - 0.06, 0.12 * z), V(HT.x + 0.02, HT.y - 0.03, 0.03 * z), V(HT.x - 0.01, HT.y - 0.05, 0.02 * z)], () => [0.0028, 0.0028], { rad: 8 }), satin));
   }
   // ---- bottle cages
   function cage(p, d, n) {
