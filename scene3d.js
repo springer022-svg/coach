@@ -228,7 +228,7 @@ function rimDecal(r0, r1, z, mirror) {
   m.position.z = z; if (mirror) m.rotation.y = Math.PI; return m;
 }
 
-// ---- Max's bottle: pearly translucent white, white cap, "RIDE WITH FRIENDS" box label
+// ---- Max's bottle: pearly translucent white, white cap, no label
 function bottle(face) {
   const g = new T.Group(), H = 0.155, n = 40, prof = [[0, 0]];
   for (let i = 0; i <= n; i++) {
@@ -238,20 +238,9 @@ function bottle(face) {
     if (y > 0.135) r = lerp(0.0365, 0.029, (y - 0.135) / 0.02);
     prof.push([r, y]);
   }
-  const tex = canvasTex(2048, 1024, (c, W, Hc) => {
-    const sx = W / (TAU * 0.0365), sy = Hc / H;
-    const X = (u) => W / 2 + u * sx, Y = (y) => Hc - y * sy;
-    c.fillStyle = "#121214"; c.strokeStyle = "#121214";
-    for (const yl of [0.101, 0.06]) { c.fillRect(X(-0.07), Y(yl) - 0.0013 * sy / 2, 0.14 * sx, 0.0013 * sy); }
-    const text = (str, u, y, capM, font, stretch) => { c.save(); c.translate(X(u), Y(y)); c.scale((stretch || 1) * (sx / sy), 1); c.font = font.replace("#", Math.round(capM * sy * 1.38) + "px"); c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText(str, 0, 0); c.restore(); };
-    text("RIDE WITH", 0, 0.0835, 0.0135, `italic 900 # ${FONT}`, 0.92);
-    text("FRIENDS", 0, 0.0655, 0.0135, `italic 900 # ${FONT}`, 0.92);
-    text("CAF\u00c9 DU CYCLISTE", 0, 0.045, 0.0068, `800 # ${FONT}`, 0.62);
-  });
   const pearl = new T.MeshPhysicalMaterial({ color: 0xf3f0e8, roughness: 0.32, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.25, sheen: 0.6, sheenColor: new T.Color(0xffffff), transparent: true, opacity: 0.94 });
   const body = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)), 96), pearl);
-  const lab = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r * 1.004, y)), 96), decalMat(tex));
-  lab.rotation.y = face || 0; g.add(body, lab);
+  g.add(body);
   const capM = new T.MeshPhysicalMaterial({ color: 0xf1eee6, roughness: 0.45, clearcoat: 0.3, sheen: 0.5, sheenColor: new T.Color(0xffffff) });
   const cap = [[0, H - 0.002], [0.0305, H - 0.002], [0.031, H + 0.004], [0.0315, H + 0.016], [0.026, H + 0.03], [0.012, H + 0.036], [0.0085, H + 0.037], [0.0085, H + 0.05], [0.006, H + 0.052], [0, H + 0.052]];
   g.add(new T.Mesh(new T.LatheGeometry(cap.map(([r, y]) => new T.Vector2(r, y)), 64), capM));
@@ -287,7 +276,7 @@ export function mountBike(host, opt) {
   // ---- frame
   const dtPts = [BB.clone().add(V(0.01, 0.01)), BB.clone().lerp(HB, 0.5).add(V(0, 0.004)), HB.clone().add(V(-0.005, 0.012))], dtProf = taper(0.03, 0.04, 0.036, 0.031);
   add(new T.Mesh(sweep(dtPts, dtProf, { n: 2.7 }), paint));
-  const logos = opt.logos !== false;
+  const logos = opt.logos === true;
   if (logos) add(tubeDecal(dtPts, dtProf, 0.42, 0.97, "CANYON", { n: 2.7, h: 0.8, fit: 0.95, spacing: 0.42, font: `800 # ${FONT}`, color: "#1a1930" }));
   const ttPts = [SC.clone().add(V(-0.01, 0.0)), SC.clone().lerp(HT, 0.5).add(V(0, 0.006)), HT.clone().add(V(0.004, -0.012))], ttProf = taper(0.019, 0.022, 0.021, 0.024);
   add(new T.Mesh(sweep(ttPts, ttProf, { n: 2.4 }), paint));
@@ -300,7 +289,7 @@ export function mountBike(host, opt) {
     add(new T.Mesh(sweep([V(BB.x - 0.03, BB.y - 0.006, 0.03 * z), V(lerp(BB.x, R.x, 0.45), lerp(BB.y, R.y, 0.45) - 0.008, 0.058 * z), V(R.x + 0.022, R.y + 0.002, 0.066 * z)], taper(0.017, 0.010, 0.013, 0.009)), paint));
     const ssPts = [V(SSJ.x + 0.006, SSJ.y, 0.012 * z), V(lerp(SSJ.x, R.x, 0.35), lerp(SSJ.y, R.y, 0.35) + 0.004, 0.05 * z), V(R.x + 0.012, R.y + 0.024, 0.066 * z)], ssProf = taper(0.012, 0.008, 0.011, 0.008);
     add(new T.Mesh(sweep(ssPts, ssProf), paint));
-    if (opt.logos !== false) add(tubeDecal(ssPts, ssProf, 0.2, 0.34, "GRIZL", { h: 0.62, fit: 0.9, spacing: 0.2, sx: 0.6, font: `800 # ${FONT}`, color: "#1a1930", rev: true }));
+    if (opt.logos === true) add(tubeDecal(ssPts, ssProf, 0.2, 0.34, "GRIZL", { h: 0.62, fit: 0.9, spacing: 0.2, sx: 0.6, font: `800 # ${FONT}`, color: "#1a1930", rev: true }));
     add(blobAt(V(R.x + 0.012, R.y + 0.006, 0.066 * z), 0.02, 0.026, 0.008, paint));
     // fork legs
     add(new T.Mesh(sweep([V(HB.x - 0.004, HB.y - 0.018, 0.044 * z), V(HB.x + 0.03, HB.y - 0.12, 0.054 * z), V(F.x - 0.035, F.y + 0.09, 0.058 * z), V(F.x - 0.002, F.y + 0.006, 0.058 * z)], taper(0.021, 0.011, 0.016, 0.0095)), paint));
