@@ -1810,14 +1810,45 @@
   function manualAct(d, e) {
     return { id: "m:" + d + ":" + e.id, manual: true, entry: e, day: d, type: EX_TYPE[e.t] || "Workout", name: EX_NAME(e), moving_time: (e.m || 0) * 60, start_date_local: d + "T" + (e.time || "12:00") + ":00", icu_rpe: e.rpe || null, description: e.t !== "other" ? e.n || "" : "" };
   }
+  /** made by this page in intervals.icu (not a real recording) */
+  const coachMade = (a) => /^coach-/.test(a.external_id || "") || /Added in Coach/.test(a.description || "");
+  const sameKind = (e, a) => e.t === "gym" ? isGymAct(a) : e.t === "run" ? /Run|Walk/.test(a.type || "") : e.t === "other" ? !isRideAct(a) && !isGymAct(a) : isRideAct(a);
   function actsOn(d) {
     const L = linkMap(), out = [];
     for (const a of S.activities) {
       const to = L.to[String(a.id)];
       if (to ? to === d : (a.start_date_local || "").slice(0, 10) === d) { if (L.rpe[String(a.id)] && !a.icu_rpe) a.coachRpe = L.rpe[String(a.id)]; out.push(a); }
     }
-    for (const e of extrasOf(d)) if (!e.link || !S.activities.some((a) => String(a.id) === String(e.link))) out.push(manualAct(d, e));
+    // an added session only counts while nothing real of the same kind was recorded that day
+    const ex = extrasOf(d), has = (id) => S.activities.some((a) => String(a.id) === String(id));
+    const claimed = new Set(ex.filter((e) => e.link && String(e.link) !== String(e.icu || "")).map((e) => String(e.link)));
+    for (const e of ex) {
+      const own = e.icu && String(e.link) === String(e.icu);
+      if (e.link && !own) { if (!has(e.link)) out.push(manualAct(d, e)); continue; }
+      const cover = out.find((a) => !a.manual && !coachMade(a) && !claimed.has(String(a.id)) && sameKind(e, a));
+      if (cover) {
+        claimed.add(String(cover.id));
+        if (e.rpe && !cover.icu_rpe) cover.coachRpe = e.rpe;
+        if (own) { const k = out.findIndex((a) => String(a.id) === String(e.icu)); if (k >= 0) out.splice(k, 1); }
+        replaceLater(d, e, cover);
+        continue;
+      }
+      if (!own || !has(e.icu)) out.push(manualAct(d, e));
+    }
     return out;
+  }
+  /** a real recording arrived: link it to your entry, carry over how hard it was, remove the stand-in this page put in intervals.icu */
+  const replacing = new Set();
+  function replaceLater(d, e, a) {
+    const key = d + e.id; if (replacing.has(key)) return; replacing.add(key);
+    setTimeout(() => {
+      const arr = extrasOf(d), x = arr.find((y) => y.id === e.id); if (!x) return;
+      const stand = x.icu; x.link = a.id; delete x.icu; setExtras(d, arr);
+      if (x.rpe && !a.icu_rpe) api(`/activity/${a.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ icu_rpe: x.rpe }) }).catch(() => {});
+      if (stand) { api(`/activity/${stand}`, { method: "DELETE" }).catch(() => {}); S.activities = S.activities.filter((y) => String(y.id) !== String(stand)); }
+      showToast(`${EX_NAME(x)} on ${fmtDate(d, { weekday: "short", day: "numeric" })} was recorded after all (${SRC(a)}). Using that one.`, a.id, "ok");
+      renderAll();
+    }, 0);
   }
   /** rides of one day (Zwift challenges, a coffee stop, a dropped file) count as ONE ride unless you split them */
   const realRide = (a) => isRideAct(a) && !a.manual;
@@ -1903,7 +1934,7 @@
     }
     const rpeW = el("div", null, el("p", { class: "ce-l ax-lh" }, document.createTextNode("How hard"), rpeV), rpeRow);
     // link a recorded activity (Zwift, Strava/Bevel, Garmin… everything intervals.icu has) from around this day
-    const cands = S.activities.filter((a) => { const ad = (a.start_date_local || "").slice(0, 10), to = L.to[String(a.id)]; return ad >= addDays(d, -3) && ad <= addDays(d, 1) && (!to || String(a.id) === String(e.link)) && String(a.id) !== String(e.icu || ""); })
+    const cands = S.activities.filter((a) => { const ad = (a.start_date_local || "").slice(0, 10), to = L.to[String(a.id)]; return ad >= addDays(d, -3) && ad <= addDays(d, 1) && (!to || String(a.id) === String(e.link)) && String(a.id) !== String(e.icu || "") && !coachMade(a); })
       .sort((a, b) => kindHit(b) - kindHit(a) || (b.start_date_local || "").localeCompare(a.start_date_local || "")).slice(0, 12);
     const linkW = el("div", { class: "ax-links" });
     const drawLinks = () => {
@@ -1923,7 +1954,8 @@
       }
     };
     drawLinks();
-    const linkBox = el("div", null, lab("Link a recorded activity"), cands.length ? linkW : el("p", { class: "cw-note", text: "Nothing recorded around this day yet. Zwift, Strava (Bevel) and Garmin show up here once they reach intervals.icu." }));
+    const recNote = el("p", { class: "cw-note ax-rec" });
+    const linkBox = el("div", null, lab("Link a recorded activity"), recNote, cands.length ? linkW : el("p", { class: "cw-note", text: "Nothing recorded around this day yet. Zwift, Strava (Bevel) and Garmin show up here once they reach intervals.icu." }));
     // note + save to intervals
     const note = el("input", { type: "text", class: "ce-note", maxlength: "80", placeholder: "Note (optional), e.g. Zwift challenge, leg day", value: e.n || "" });
     note.addEventListener("input", () => { e.n = note.value; });
@@ -1934,6 +1966,9 @@
     box.append(lab("What"), types, gymW, durW, rpeW, linkBox, lab("Note"), note, tog, ok);
     function sync() {
       gymW.classList.toggle("hidden", e.t !== "gym");
+      const rec = !cur && !e.link && S.activities.filter((a) => (L.to[String(a.id)] || (a.start_date_local || "").slice(0, 10)) === d && !coachMade(a) && sameKind(e, a));
+      recNote.textContent = rec && rec.length ? `Already recorded today: ${rec.map((a) => (a.name || a.type) + " (" + SRC(a) + ")").join(", ")}. Link it below instead of adding it again.` : "";
+      recNote.classList.toggle("hidden", !recNote.textContent);
       const linked = !!e.link && String(e.link) !== String(e.icu || "");
       tog.classList.toggle("hidden", linked);
       durW.classList.toggle("dim", linked);
