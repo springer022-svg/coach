@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.19-2";
+  const BUILD = "2026.12.19-4";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -493,7 +493,7 @@
     return true;
   }
   // only the fields the page uses go into the offline copy
-  const KEEP = ["id", "start_date_local", "type", "name", "description", "moving_time", "elapsed_time", "distance", "trainer", "average_heartrate", "max_heartrate", "total_elevation_gain", "calories", "average_cadence", "icu_weighted_avg_watts", "icu_average_watts", "icu_training_load", "icu_intensity", "icu_rolling_ftp", "icu_ftp", "average_speed", "gear", "device_name", "kg_lifted", "icu_efficiency_factor", "external_id", "source"];
+  const KEEP = ["id", "start_date_local", "type", "name", "description", "moving_time", "elapsed_time", "distance", "trainer", "average_heartrate", "max_heartrate", "total_elevation_gain", "calories", "average_cadence", "icu_weighted_avg_watts", "icu_average_watts", "icu_training_load", "icu_intensity", "icu_rolling_ftp", "icu_ftp", "average_speed", "gear", "device_name", "kg_lifted", "icu_efficiency_factor", "external_id", "source", "icu_zone_times", "icu_hr_zone_times", "decoupling", "icu_variability_index"];
   // intervals.icu hides activities it got from Strava (only id + date come through). Zwift rides arrive directly,
   // so a Strava activity is almost always a Bevel gym session: on a gym day it counts as that session.
   function fillStravaStubs() {
@@ -641,7 +641,11 @@
     $("ss-title").textContent = s.title;
     const st = ds.state === "ok" ? "Done" : ds.state === "skip" ? "Rest day" : ds.state === "part" ? "Partly done" : s.kind === "rest" ? "Rest day" : "Planned";
     $("ss-sub").textContent = fmtDate(d, { weekday: "long" }) + " · " + st;
-    const body = clear($("ss-body"));
+    sessionBody(d, r, clear($("ss-body")), true);
+  }
+  /** The session as tiles and rows; used in the Details sheet and in an opened Plan row. */
+  function sessionBody(d, r, body, recovery) {
+    const s = r.s;
 
     // structure: from the calendar workout when there is one, else from the plan text
     const text = (s.evs || []).map((e) => e.description).join("\n");
@@ -699,6 +703,7 @@
     if (rest.length) body.append(ssCard("Notes", ...rest.map((n) => ssRow(/zone 2 =|watts|ftp/i.test(n) ? "bike" : /gym|sets|reps/i.test(n) ? "gym" : "info", n.replace(/\.$/, "")))));
 
     // recovery numbers instead of sentences
+    if (!recovery) return;
     const w = S.wellness[d] || {}, base = baselineRhr(d), hn = hrvNorm(d), sl = sleepH(d);
     const rhr = w.restingHR != null ? Math.round(w.restingHR) : null, up = rhr != null && base ? Math.round(rhr - base) : null;
     body.append(ssCard("Recovery today", el("div", { class: "ss-stats four" },
@@ -721,13 +726,14 @@
     const acts = actsOn(d), L = logOf(d);
     if (L && L.s === "skip") return { state: "skip", acts, log: L };
     if (L) return { state: "ok", acts, log: L };
-    if (s.kind === "rest" || s.kind === "free") return { state: acts.length ? "ok" : "rest", acts };
+    if (s.kind === "rest" || s.kind === "free") return { state: acts.length || gymLogOf(d) ? "ok" : "rest", acts };
     const need = [];
     if (hasBike(s)) need.push(isRideAct);
     if (s.kind === "gym" || s.kind === "ride+gym") need.push(isGymAct);
     if (s.kind === "run") need.push((a) => /Run|Walk/.test(a.type || ""));
     if (!need.length) need.push(() => true);
-    const hit = need.filter((f) => acts.some(f)).length;
+    const gl = gymLogOf(d);
+    const hit = need.filter((f) => acts.some(f) || (f === isGymAct && gl)).length;
     return { state: hit === need.length ? "ok" : hit || acts.length ? "part" : "open", acts };
   }
 
@@ -1363,28 +1369,10 @@
         if (!cur) continue;
         const w = m[1].match(/([\d.,]+)\s*kg\s*[×x]\s*(\d+)/i), r = m[1].match(/^(\d+)\s*(?:reps|Wdh)/i);
         cur.sets.push(w ? { kg: parseFloat(w[1].replace(",", ".")), reps: +w[2] } : r ? { kg: null, reps: +r[1], raw: m[1] } : { raw: m[1] });
-      } else { cur = { name: line.split(" · ")[0], sets: [] }; out.push(cur); }
+      } else { cur = { name: line.split(" · ")[0], eq: line.split(" · ")[1] || "", sets: [] }; out.push(cur); }
     }
     return out.filter((e) => e.sets.length);
   }
-  function renderGymRecent() {
-    const box = $("gym-recent"); if (!box) return;
-    clear(box);
-    const list = S.activities.filter(isGymAct).slice(0, 3);
-    if (!list.length) { box.append(el("p", { class: "muted small", text: "No gym sessions in the last 4 months." })); return; }
-    for (const a of list) {
-      const d = (a.start_date_local || "").slice(0, 10);
-      const sets = parseBevel(a.description || "");
-      const vol = sets.reduce((x, e) => x + e.sets.reduce((y, s2) => y + (s2.kg || 0) * (s2.reps || 0), 0), 0);
-      const row = el("button", { type: "button", class: "ride-row gym-row" },
-        el("span", { class: "rr-d" }, el("b", { text: String(parse(d).getDate()) }), el("span", { text: parse(d).toLocaleDateString("en-GB", { month: "short" }) })),
-        el("span", { class: "rr-t" }, el("b", { text: a.name || "Gym" }), el("span", { class: "mini-s", text: `${hm((a.moving_time || 0) / 60)} · ${sets.length} exercises` })),
-        el("span", { class: "rr-n" }, el("b", { class: "v-blue", text: vol ? (vol >= 1000 ? de(round(vol / 1000, 1)) + " t" : Math.round(vol) + " kg") : "–" }), el("span", { text: "Volume" })));
-      row.addEventListener("click", () => openOtherAct(a));
-      box.append(row);
-    }
-  }
-
   // ------------------------------------------------------------ 3D heroes (loaded only when Cycling or Gym is opened)
   let sceneMod = null, bike3d = null, bikeMode = null, athlete3d = null, athleteKey = "";
   function scenes() {
@@ -1405,7 +1393,65 @@
     catch (e) { $("bike3d").classList.add("hidden"); }
   }
 
-  // muscle groups from exercise names (English plan names and German Bevel names)
+  // ------------------------------------------------------------ gym: routine cards (Set · KG · Reps · Rest), live tracking, progress
+  const gymWeights = () => { try { return JSON.parse(localStorage.getItem(LS.gym) || "{}"); } catch (e) { return {}; } };
+  const jget = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || "null") || def; } catch (e) { return def; } };
+  const GLK = (d) => "coach.gymLog." + d, GLIVE = "coach.gymLive";
+  function gymLogOf(d) { return jget(GLK(d), null); }
+  const gymLive = () => jget(GLIVE, null);
+  const saveLive = (L) => localStorage.setItem(GLIVE, JSON.stringify(L));
+  const fmtKg = (v) => !v ? "–" : v >= 1000 ? round(v / 1000, 1) + " t" : Math.round(v) + " kg";
+  function gymTotals(gl) { let sets = 0, vol = 0; for (const e of gl.ex) for (const s2 of e.sets) { sets++; vol += (s2.kg || 0) * (s2.reps || 0); } return { sets, vol }; }
+  const EQUIP = [[/smith/i, "Smith machine"], [/machine|maschine|chest fly/i, "Machine"], [/barbell|langhantel|bench press|bankdr|military/i, "Barbell"], [/ez-?bar|sz-?stange/i, "EZ bar"], [/dumbbell|kurzhantel|hammer/i, "Dumbbells"], [/cable|kabel|face pull|pulldown|latzug|pushdown|seated .*row/i, "Cable"], [/pull-?up|klimmz|leg raise|plank|körpergewicht/i, "Bodyweight"]];
+  const equipOf = (n) => (EQUIP.find(([rx]) => rx.test(n)) || [0, "Free weight"])[1];
+  // the same exercise in the plan (English) and in Bevel (often German)
+  const EXK = [["latpull", /lat ?pull|latzug/i], ["cablerow", /seated cable row|kabelrudern|rudern.*(sitz|kabel)|cable row/i], ["machinerow", /machine.*row|rudermaschine|maschinen.*rudern|row machine/i], ["facepull", /face ?pull/i],
+    ["reardelt", /rear delt|reverse (fly|butterfly)|butterfly reverse/i], ["ezcurl", /(ez|sz).*curl|curl.*(ez|sz)/i], ["hammer", /hammer/i], ["bench", /bench press|bankdr/i], ["pullup", /pull-?up|klimmz/i],
+    ["smithpress", /smith.*(shoulder|schulter)/i], ["military", /military|overhead press|schulterdr/i], ["inclinepress", /incline.*(chest )?press|schrägbank/i], ["chestpress", /chest press|brustpresse/i], ["fly", /fly|butterfly/i],
+    ["lateral", /lateral|seitheb/i], ["ohtri", /overhead.*tri|über ?kopf.*tri|french/i], ["pushdown", /pushdown|trizepsdr|tricep.*press/i], ["legraise", /leg raise|beinheb/i], ["plank", /plank|unterarmst|stütz/i]];
+  const exKey = (n) => { const m = EXK.find(([, rx]) => rx.test(n)); return m ? m[0] : String(n).toLowerCase().replace(/[^a-z]/g, ""); };
+  const e1rm = (kg, reps) => typeof kg === "number" && kg > 0 && reps > 0 && reps <= 15 ? kg * (1 + reps / 30) : null;
+  /** every gym session we know: tracked here, plus Bevel sessions from Strava/intervals; newest first, one per day (tracked here wins) */
+  function gymHistory() {
+    const byDay = {};
+    for (const x of gymSessions()) if (x.ex.length) byDay[x.d] = { d: x.d, src: "bevel", a: x.a, ex: x.ex.map((e) => ({ n: e.name, sets: e.sets.filter((s2) => s2.reps) })) };
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf("coach.gymLog.") === 0) { const gl = gymLogOf(k.slice(13)); if (gl && gl.ex) byDay[k.slice(13)] = Object.assign({ d: k.slice(13), src: "here" }, gl); } }
+    return Object.values(byDay).sort((a, b) => (a.d < b.d ? 1 : -1));
+  }
+  let HIST = null, histGen = -1;
+  const hist = () => { if (histGen !== renderGen || !HIST) { HIST = gymHistory(); histGen = renderGen; } return HIST; };
+  function lastFor(name, before) { const k = exKey(name); for (const h of hist()) { if (before && h.d >= before) continue; const e = h.ex.find((x) => exKey(x.n) === k); if (e && e.sets.length) return { d: h.d, sets: e.sets }; } return null; }
+  function bestFor(name) {
+    const k = exKey(name); let best = null; const pts = [];
+    for (const h of hist().slice().reverse()) { const e = h.ex.find((x) => exKey(x.n) === k); if (!e) continue; let top = null; for (const s2 of e.sets) { const v = e1rm(s2.kg, s2.reps); if (v && (!top || v > top.v)) top = { v, kg: s2.kg, reps: s2.reps }; } if (top) { pts.push({ d: h.d, v: top.v }); if (!best || top.v > best.v) best = Object.assign({ d: h.d }, top); } }
+    return { best, pts };
+  }
+  const repRange = (reps) => { const r = String(reps).match(/\d+/g) || []; return { lo: +r[0] || 0, hi: +(r[1] || r[0]) || 0 }; };
+  const restCfg = () => jget("coach.gymRest", {}), setsCfg = () => jget("coach.gymSets", {});
+  function exPlan(g, it, sessionSets) {
+    const [name, reps, start, n] = it, k = g + ":" + name, saved = gymWeights();
+    const sc = setsCfg()[k];
+    const ns = sc != null ? sc : Math.min(n || 3, sessionSets || 3);
+    const rr = repRange(reps), rest = restCfg()[k] || (rr.hi && rr.hi <= 6 ? 180 : rr.hi <= 10 ? 120 : 90);
+    const kg = saved[k] != null ? saved[k] : start;
+    return { k, name, reps, rr, n: ns, rest, kg, kgTxt: typeof kg === "number" ? kg + " kg" : String(kg) };
+  }
+  // progression: all sets at the top of the range last time -> a bit more weight now
+  const stepFor = (name, kg) => /dumbbell|hammer|lateral|fly \(dumb|rear delt/i.test(name) || kg < 20 ? 1 : 2.5;
+  function nextUp(name, rr, last) {
+    if (!last || !rr.hi || last.sets.length < 2) return null;
+    const kg = last.sets[0].kg;
+    if (typeof kg !== "number" || !last.sets.every((s2) => s2.kg === kg && s2.reps >= rr.hi)) return null;
+    return kg + stepFor(name, kg);
+  }
+  let gxProg = null, gxEdit = false;
+  function gymFocus() {
+    for (let i = 0; i < 8; i++) {
+      const d = addDays(today(), i), s = i === 0 ? decide(d).s : planned(d);
+      if (s.gym && P.gym[s.gym]) return { d, i, s, G: P.gym[s.gym] };
+    }
+    return null;
+  }
   const MUSCLE_RX = [
     ["chest", /chest|bench|brust|fly|flys|pec|bankdr/i],
     ["shoulders", /shoulder|military|lateral|seitheb|schulter|overhead press|face pull|rear delt|delt|frontheb/i],
@@ -1417,15 +1463,9 @@
   ];
   const MUSCLE_NAME = { chest: "Chest", shoulders: "Shoulders", triceps: "Triceps", biceps: "Biceps", back: "Back", forearms: "Forearms", core: "Core" };
   function musclesOf(name) { return MUSCLE_RX.filter(([, rx]) => rx.test(name)).map(([k]) => k); }
-  function gymFocus() {
-    // today's gym session, or the next one in the coming week
-    for (let i = 0; i < 8; i++) {
-      const d = addDays(today(), i), s = i === 0 ? decide(d).s : planned(d);
-      if (s.gym && P.gym[s.gym]) return { d, i, s, G: P.gym[s.gym] };
-    }
-    return null;
-  }
+  const andList = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " & " + a[a.length - 1];
   async function ensureAthlete(targets) {
+    if (!$("gx-3d-f").open) return;
     const kg = (lastWith(today(), "weight") || {}).v || 78;
     const key = kg + "|" + targets.join(",");
     if (athlete3d && athleteKey === key) return;
@@ -1434,55 +1474,277 @@
     try { if (athlete3d) athlete3d.dispose(); athlete3d = M.mountAthlete($("athlete3d"), { weight: kg, height: 1.84, targets }); athleteKey = key; }
     catch (e) { $("athlete3d").classList.add("hidden"); }
   }
-  function renderGymHero() {
-    const f = gymFocus();
-    const targets = f ? [...new Set(f.G.items.flatMap(([n]) => musclesOf(n)))] : [];
-    $("gym-when").textContent = !f ? "No gym this week" : f.i === 0 ? "Today · " + f.G.name.split(" · ")[0] : (f.i === 1 ? "Tomorrow" : fmtDate(f.d, { weekday: "long" })) + " · " + f.G.name.split(" · ")[0];
-    $("gym-title").textContent = f ? (f.G.name.split(" · ")[1] || f.G.name).replace("Upper strength + core", "Upper + core") : "Rest";
-    clear($("gym-targets")).append(...targets.map((t) => el("span", { class: "chip c-watt", text: MUSCLE_NAME[t] })));
-    ensureAthlete(targets);
-    // session card
-    $("tc-name").textContent = f ? f.G.name + (f.s.sets ? ` · ${f.s.sets} sets` : "") : "Free session";
-    const saved = gymWeights();
-    let sets = 0, vol = 0;
-    if (f) for (const [name, reps, start, n] of f.G.items) {
-      const ns = Math.min(n || 3, f.s.sets || 3); sets += ns;
-      const w = saved[f.s.gym + ":" + name] != null ? saved[f.s.gym + ":" + name] : start;
-      const r = String(reps).split(/[–-]/).map(Number); const mid = r.length > 1 ? (r[0] + r[1]) / 2 : r[0];
-      if (typeof w === "number" && mid) vol += w * mid * ns;
+  function curProg() { const L = gymLive(); if (L) return L.g; if (gxProg && P.gym[gxProg]) return gxProg; const f = gymFocus(); return f ? f.s.gym : "A"; }
+  function renderGym() {
+    const L = gymLive(), g = curProg(), G = P.gym[g], f = gymFocus();
+    const isNext = f && f.s.gym === g, sessSets = L ? L.ss : isNext ? f.s.sets : 3;
+    const items = orderedItems(g).map((it) => exPlan(g, it, sessSets));
+    const targets = [...new Set(items.flatMap((x) => musclesOf(x.name)))];
+    const nSets = items.reduce((a, x) => a + (L && L.ex[x.name] ? L.ex[x.name].length : x.n), 0);
+    // header: icon, type, muscles, counts, when, program switch
+    const head = clear($("gx-head"));
+    const when = L ? "In progress" : !isNext ? G.day : f.i === 0 ? "Today" : f.i === 1 ? "Tomorrow" : fmtDate(f.d, { weekday: "long" });
+    head.append(el("span", { class: "gx-ic" + (L ? " live" : "") }, icon("gym")),
+      el("p", { class: "gx-k", text: G.name }),
+      el("h3", { class: "gx-t", text: andList(targets.map((t) => MUSCLE_NAME[t])) || G.name }),
+      el("p", { class: "gx-s" }, el("span", { text: `${items.length} exercises · ${nSets} sets` }), el("span", { class: "gx-when" + (isNext && f.i === 0 || L ? " now" : ""), text: when })));
+    const seg = el("div", { class: "gx-seg", role: "tablist", "aria-label": "Program" });
+    for (const k of ["A", "B", "C"]) {
+      const b = el("button", { type: "button", role: "tab", class: k === g ? "on" : "", "aria-selected": k === g ? "true" : "false" }, el("b", { text: k }), el("span", { text: P.gym[k].name.split(" · ")[1].replace("Upper strength + core", "Upper") }));
+      if (L && k !== g) b.disabled = true;
+      b.addEventListener("click", () => { if (gymLive()) return; gxProg = k; renderGym(); });
+      seg.append(b);
     }
-    clear($("tc-stats")).append(
-      statMini("Exercises", f ? f.G.items.length : "–", "v-white"),
-      statMini("Sets", sets || "–", "v-blue"),
-      statMini("Planned volume", vol ? (vol >= 1000 ? de(round(vol / 1000, 1)) + " t" : Math.round(vol) + " kg") : "–", "v-good"));
-    renderTimer();
+    head.append(seg);
+    // live bar
+    $("gx-live").classList.toggle("hidden", !L);
+    $("gx-rh-t").textContent = L ? "Log your sets" : "Routine";
+    const eb = $("gx-edit"); eb.classList.toggle("hidden", !!L); eb.classList.toggle("on", gxEdit); eb.querySelector("span").textContent = gxEdit ? "Done" : "Edit";
+    $("gx-actions").classList.toggle("hidden", !!L || gxEdit);
+    // exercise cards
+    const list = clear($("gx-list"));
+    items.forEach((x) => list.append(exCard(g, x, L)));
+    if (gxEdit && gymOrders()[g]) { const rb = el("button", { type: "button", class: "wk-reset", text: "Original order" }); rb.addEventListener("click", () => { const o = gymOrders(); delete o[g]; localStorage.setItem(OK, JSON.stringify(o)); renderGym(); }); list.append(rb); }
+    renderGymWeek(); renderGymProgress(g, items); renderGymRecent();
+    $("gx-3d-sum").textContent = targets.map((t) => MUSCLE_NAME[t]).slice(0, 3).join(", ");
+    ensureAthlete(targets);
+    renderTimer(); renderRest();
   }
-  function statMini(k, v, c) { return el("div", { class: "tcs" }, el("b", { class: c, text: String(v) }), el("span", { text: k })); }
+  /** one exercise like a card: picture, name, equipment · sets, then Set · KG · Reps · Rest */
+  function exCard(g, x, L) {
+    const last = lastFor(x.name, L ? L.d : null), up = nextUp(x.name, x.rr, last);
+    const live = L && L.ex[x.name];
+    const card = el("div", { class: "gx-ex" + (live && live.length && live.every((s2) => s2.done) ? " isok" : ""), "data-n": x.name });
+    const mus = musclesOf(x.name)[0] || "core";
+    const sub = `${equipOf(x.name)} · ${live ? live.length : x.n} sets`;
+    const h = el("div", { class: "gx-exh" },
+      gxEdit ? el("button", { type: "button", class: "gx-grip", "aria-label": "Drag to reorder " + x.name, text: "≡" }) : null,
+      el("span", { class: "gx-th m-" + mus, "aria-hidden": "true" }, el("i", { text: (MUSCLE_NAME[mus] || "").slice(0, 2) }), icon("gym")),
+      el("span", { class: "gx-nm" }, el("b", { text: x.name }), el("small", { text: sub })),
+      up && !gxEdit ? el("span", { class: "gx-up", title: "Last time every set hit the top of the range" }, el("b", { text: "↑ " + up + " kg" })) : null);
+    card.append(h);
+    const grid = el("div", { class: "gx-grid" + (L ? " live" : "") });
+    grid.append(el("span", { class: "gx-gh", text: "Set" }), el("span", { class: "gx-gh", text: "kg" }), el("span", { class: "gx-gh", text: "Reps" }), el("span", { class: "gx-gh", text: L ? "Done" : "Rest" }));
+    const n = live ? live.length : x.n;
+    for (let i = 0; i < n; i++) {
+      const ls = last && (last.sets[i] || last.sets[last.sets.length - 1]);
+      const kg0 = up || (typeof x.kg === "number" ? x.kg : ls && ls.kg != null ? ls.kg : x.kg);
+      if (L) {
+        const s2 = live[i];
+        const kgI = el("input", { class: "gx-in", type: "text", inputmode: "decimal", value: s2.kg != null ? String(s2.kg) : "", placeholder: String(kg0), "aria-label": `${x.name} set ${i + 1} kg` });
+        const rI = el("input", { class: "gx-in", type: "text", inputmode: "numeric", value: s2.reps != null ? String(s2.reps) : "", placeholder: ls && ls.reps ? String(ls.reps) : x.reps, "aria-label": `${x.name} set ${i + 1} reps` });
+        const upd = () => { const Lx = gymLive(); if (!Lx) return; const t = Lx.ex[x.name][i]; const kv = kgI.value.trim().replace(",", "."), rv = rI.value.trim(); t.kg = kv === "" ? null : isNaN(+kv) ? kv : +kv; t.reps = rv === "" ? null : parseInt(rv, 10) || null; saveLive(Lx); };
+        kgI.addEventListener("change", upd); rI.addEventListener("change", upd);
+        const ck = el("button", { type: "button", class: "gx-ck" + (s2.done ? " on" : ""), "aria-pressed": s2.done ? "true" : "false", "aria-label": `Set ${i + 1} done` }, icon("check"));
+        ck.addEventListener("click", () => {
+          const Lx = gymLive(); if (!Lx) return; const t = Lx.ex[x.name][i];
+          upd(); t.done = !t.done;
+          if (t.done) { if (t.kg == null) t.kg = typeof kg0 === "number" ? kg0 : kg0; if (t.reps == null) t.reps = ls && ls.reps ? ls.reps : x.rr.hi || x.rr.lo; startRest(x.rest); }
+          saveLive(Lx); renderGym();
+        });
+        grid.append(el("span", { class: "gx-set" + (s2.done ? " on" : ""), text: String(i + 1) }), kgI, rI, ck);
+      } else {
+        let kgCell = el("span", { class: "gx-v" }, el("span", { text: String(kg0) }));
+        if (gxEdit && i === 0) { const kgB = el("button", { type: "button", class: "gx-v ed" }, el("span", { text: String(x.kg) })); kgB.addEventListener("click", () => editWeight(kgB, x.k, x.kg)); kgCell = kgB; }
+        const repsT = ls && ls.reps && !up ? ls.reps : x.reps;
+        const restB = el(gxEdit ? "button" : "span", gxEdit ? { type: "button", class: "gx-v" } : { class: "gx-v" }, el("span", { text: mmss(x.rest) }));
+        if (gxEdit) restB.addEventListener("click", () => { const R = [60, 90, 120, 150, 180, 240]; const c = restCfg(); c[x.k] = R[(R.indexOf(x.rest) + 1) % R.length]; localStorage.setItem("coach.gymRest", JSON.stringify(c)); renderGym(); });
+        const rt = String(repsT).replace(/\s*per side/i, ""), timed = /\d\s*s\b/.test(rt);
+        grid.append(el("span", { class: "gx-set", text: String(i + 1) }), kgCell, el("span", { class: "gx-v" }, el("span", { text: rt }), el("small", { text: timed ? "" : " reps" })), restB);
+      }
+    }
+    card.append(grid);
+    // below: last time and best, or add/remove sets
+    const foot = el("div", { class: "gx-foot" });
+    if (gxEdit) {
+      const minus = el("button", { type: "button", class: "gx-pm", "aria-label": "One set less", text: "−" }), plus = el("button", { type: "button", class: "gx-pm", "aria-label": "One set more", text: "+" });
+      const set = (v) => { const c = setsCfg(); c[x.k] = Math.max(1, Math.min(6, v)); localStorage.setItem("coach.gymSets", JSON.stringify(c)); renderGym(); };
+      minus.addEventListener("click", () => set(x.n - 1)); plus.addEventListener("click", () => set(x.n + 1));
+      foot.append(el("span", { class: "gx-fk", text: "Sets" }), minus, el("b", { text: String(x.n) }), plus, el("span", { class: "gx-fk r", text: "Tap kg or rest to change" }));
+    } else {
+      const bf = bestFor(x.name);
+      if (last) foot.append(el("span", { class: "gx-fk" }, el("small", { text: "Last " + fmtDate(last.d, { day: "numeric", month: "short" }) + " " }), document.createTextNode(last.sets.map((s2) => (s2.kg != null ? s2.kg : "BW") + "×" + s2.reps).join("  "))));
+      else foot.append(el("span", { class: "gx-fk" }, el("small", { text: "Target " }), document.createTextNode(x.reps + " reps · stop 2–3 before failure")));
+      if (bf.best) foot.append(el("span", { class: "gx-fk r" }, el("small", { text: "Best " }), document.createTextNode(Math.round(bf.best.v) + " kg")));
+      if (L) { const add = el("button", { type: "button", class: "gx-add", text: "+ Set" }); add.addEventListener("click", () => { const Lx = gymLive(); const arr = Lx.ex[x.name]; arr.push({ kg: (arr[arr.length - 1] || {}).kg ?? null, reps: null, done: false }); saveLive(Lx); renderGym(); }); foot.append(add); }
+    }
+    card.append(foot);
+    return card;
+  }
+  function editWeight(btn, k, cur) {
+    const inp = el("input", { type: "text", inputmode: "decimal", class: "gx-in", value: String(cur) });
+    btn.replaceWith(inp); inp.focus(); inp.select();
+    const done = () => {
+      const raw = inp.value.trim().replace(",", ".");
+      const s = gymWeights();
+      if (raw === "") delete s[k]; else s[k] = isNaN(Number(raw)) ? raw : Number(raw);
+      localStorage.setItem(LS.gym, JSON.stringify(s)); renderGym();
+    };
+    inp.addEventListener("blur", done); inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); });
+  }
+  // exercise order per program, changed by dragging the handle in edit mode (kept on this device)
+  const OK = "coach.gymOrder";
+  const gymOrders = () => jget(OK, {});
+  function orderedItems(g) {
+    const items = P.gym[g].items, ord = gymOrders()[g];
+    if (!ord) return items;
+    const pos = (n) => { const i = ord.indexOf(n); return i < 0 ? 999 : i; };
+    return items.slice().sort((x, y) => pos(x[0]) - pos(y[0]));
+  }
+  (function dragEx() {
+    const list = $("gx-list");
+    list.addEventListener("pointerdown", (e) => {
+      const h = e.target.closest(".gx-grip"); if (!h) return;
+      e.preventDefault();
+      const card = h.closest(".gx-ex"); card.classList.add("dragging");
+      const g = curProg();
+      const move = (ev) => {
+        const cards = [...list.querySelectorAll(".gx-ex")].filter((r) => r !== card);
+        let before = null;
+        for (const r of cards) { const b = r.getBoundingClientRect(); if (ev.clientY < b.top + b.height / 2) { before = r; break; } }
+        if (before !== card.nextSibling) list.insertBefore(card, before || list.querySelector(".wk-reset"));
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        card.classList.remove("dragging");
+        const o = gymOrders(); o[g] = [...list.querySelectorAll(".gx-ex")].map((r) => r.dataset.n);
+        if (o[g].join("|") === P.gym[g].items.map((i) => i[0]).join("|")) delete o[g];
+        localStorage.setItem(OK, JSON.stringify(o)); renderGym();
+      };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    });
+  })();
+  // start / finish a session
+  function startGym() {
+    const g = curProg(), f = gymFocus(), ss = f && f.s.gym === g && f.i === 0 ? f.s.sets : 3;
+    const ex = {};
+    for (const it of orderedItems(g)) { const x = exPlan(g, it, ss); ex[x.name] = Array.from({ length: x.n }, () => ({ kg: null, reps: null, done: false })); }
+    saveLive({ g, d: today(), ss, at: Date.now(), ex });
+    localStorage.setItem(TK, JSON.stringify({ acc: 0, start: Date.now() }));
+    gxEdit = false;
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) { /* ignore */ }
+    renderGym();
+    window.scrollTo({ top: Math.max(0, $("gx-live").getBoundingClientRect().top + window.scrollY - 80), behavior: calm.matches ? "auto" : "smooth" });
+  }
+  function finishGym() {
+    const L = gymLive(); if (!L) return;
+    const b = $("gx-finish");
+    const anyDone = Object.values(L.ex).some((a) => a.some((s2) => s2.done));
+    if (!b.classList.contains("arm")) { b.classList.add("arm"); window.FX.swapText(b, anyDone ? "Save?" : "Discard?"); setTimeout(() => { b.classList.remove("arm"); window.FX.swapText(b, "Finish"); }, 2600); return; }
+    b.classList.remove("arm"); window.FX.swapText(b, "Finish");
+    const t = timerState(), secs = Math.round((t.acc + (t.start ? Date.now() - t.start : 0)) / 1000);
+    localStorage.removeItem(GLIVE); localStorage.removeItem(TK); const r = restState(); r.end = null; saveRest(r);
+    if (!anyDone) { showToast("Session discarded.", null, "info"); renderAll(); return; }
+    const out = { g: L.g, at: L.at, secs, ex: [] }, ups = [];
+    const saved = gymWeights();
+    for (const it of orderedItems(L.g)) {
+      const name = it[0], sets = (L.ex[name] || []).filter((s2) => s2.done).map((s2) => ({ kg: s2.kg, reps: s2.reps }));
+      if (!sets.length) continue;
+      out.ex.push({ n: name, sets });
+      const rr = repRange(it[1]), kg = sets[0].kg;
+      if (typeof kg === "number") {
+        const k = L.g + ":" + name;
+        const hit = sets.length >= 2 && sets.every((s2) => s2.kg === kg && s2.reps >= rr.hi);
+        saved[k] = hit ? kg + stepFor(name, kg) : kg;
+        if (hit) ups.push(name + " " + saved[k] + " kg");
+      }
+    }
+    localStorage.setItem(LS.gym, JSON.stringify(saved));
+    const prev = gymLogOf(L.d);
+    if (prev && prev.ex) { for (const e of prev.ex) if (!out.ex.find((x) => x.n === e.n)) out.ex.push(e); out.secs += prev.secs || 0; }
+    localStorage.setItem(GLK(L.d), JSON.stringify(out));
+    const tt = gymTotals(out);
+    showToast(`Gym saved · ${tt.sets} sets · ${fmtKg(tt.vol)}` + (ups.length ? ` · next time: ${ups.slice(0, 2).join(", ")}` : ""), null, "ok");
+    window.FX.confetti && window.FX.confetti();
+    renderAll();
+  }
+  /** this week: sessions, sets, volume, hard sets per muscle (target 10–20) */
+  function renderGymWeek() {
+    const box = clear($("gx-week")), mon = mondayOf(today());
+    const wk = hist().filter((h) => h.d >= mon && h.d <= addDays(mon, 6));
+    let nPlan = 0; for (let i = 0; i < 7; i++) { const d = addDays(mon, i); if ((d === today() ? decide(d).s : planned(d)).gym) nPlan++; }
+    let sets = 0, vol = 0; const per = {};
+    for (const h of wk) for (const e of h.ex) for (const s2 of e.sets) { sets++; vol += (s2.kg || 0) * (s2.reps || 0); for (const m of musclesOf(e.n)) per[m] = (per[m] || 0) + 1; }
+    const stub = S.activities.filter((a) => isGymAct(a) && (a.start_date_local || "") >= mon && !wk.find((h) => h.d === (a.start_date_local || "").slice(0, 10))).length;
+    box.append(el("div", { class: "card-h" }, el("h3", { text: "This week" })),
+      el("div", { class: "ss-stats four gx-ws" },
+        ssStat("gym", (wk.length + stub) + "/" + nPlan, "", "Sessions"),
+        ssStat("check", String(sets), "", "Sets"),
+        ssStat("flame", fmtKg(vol), "", "Volume"),
+        ssStat("clock", hm(wk.reduce((a, h) => a + (h.secs || (h.a ? (h.a.moving_time || h.a.elapsed_time || 0) : 0)), 0) / 60), "", "Time")));
+    const bars = el("div", { class: "gx-mb" });
+    for (const m of ["chest", "back", "shoulders", "biceps", "triceps", "core"]) {
+      const v = per[m] || 0, pct = Math.min(100, v / 20 * 100);
+      const fill = el("i", { class: v >= 10 ? "ok" : "" }); fill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
+      bars.append(el("div", { class: "gx-mr" }, el("span", { text: MUSCLE_NAME[m] }), el("span", { class: "gx-mt" }, fill, el("u")), el("b", { text: String(v) })));
+    }
+    box.append(el("p", { class: "ss-h", text: "Sets per muscle · aim 10–20" }), bars);
+  }
+  /** progress: best estimated 1-rep max per exercise of this program, with a small trend line */
+  function renderGymProgress(g, items) {
+    const box = clear($("gx-prog")); let n = 0;
+    for (const x of items) {
+      const bf = bestFor(x.name), last = lastFor(x.name);
+      const row = el("div", { class: "gx-pr" }, el("span", { class: "gx-pn" }, el("b", { text: x.name }), el("small", { text: last ? "Last " + last.sets.map((s2) => (s2.kg != null ? s2.kg : "BW") + "×" + s2.reps).join(" ") : "No sets yet" })));
+      if (bf.pts.length > 1) {
+        const pts = bf.pts.slice(-10), lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v)), sp = hi - lo || 1;
+        const sv0 = svg("svg", { viewBox: "0 0 60 24", class: "gx-spark", "aria-hidden": "true" });
+        sv0.append(svg("polyline", { points: pts.map((p, i) => (i * 60 / (pts.length - 1)).toFixed(1) + "," + (21 - (p.v - lo) / sp * 18).toFixed(1)).join(" ") }));
+        row.append(sv0);
+      }
+      row.append(el("span", { class: "gx-pv" }, el("b", { text: bf.best ? Math.round(bf.best.v) + "" : "–" }), el("small", { text: bf.best ? "kg 1RM" : "" })));
+      if (bf.best) n++;
+      box.append(row);
+    }
+    $("gx-prog-sum").textContent = n ? n + " exercises tracked" : "";
+  }
+  function renderGymRecent() {
+    const box = $("gym-recent"); if (!box) return;
+    clear(box);
+    const list = hist().slice(0, 6);
+    const stubs = S.activities.filter((a) => isGymAct(a) && !list.find((h) => h.d === (a.start_date_local || "").slice(0, 10))).slice(0, 3);
+    if (!list.length && !stubs.length) { box.append(el("p", { class: "muted small", text: "No gym sessions yet. Tap Start to track one." })); return; }
+    const items = list.map((h) => ({ d: h.d, h })).concat(stubs.map((a) => ({ d: (a.start_date_local || "").slice(0, 10), a }))).sort((x, y) => (x.d < y.d ? 1 : -1)).slice(0, 6);
+    for (const it of items) {
+      const d = it.d, t = it.h ? gymTotals(it.h) : null, a = it.a || (it.h && it.h.a);
+      const row = el("button", { type: "button", class: "ride-row gym-row" },
+        el("span", { class: "rr-d" }, el("b", { text: String(parse(d).getDate()) }), el("span", { text: parse(d).toLocaleDateString("en-GB", { month: "short" }) })),
+        el("span", { class: "rr-t" }, el("b", { text: it.h && it.h.g && P.gym[it.h.g] ? P.gym[it.h.g].name : a ? a.name || "Gym" : "Gym" }), el("span", { class: "mini-s", text: [it.h && it.h.secs ? hm(it.h.secs / 60) : a ? hm((a.moving_time || a.elapsed_time || 0) / 60) : null, t ? it.h.ex.length + " exercises · " + t.sets + " sets" : "no sets"].filter(Boolean).join(" · ") })),
+        el("span", { class: "rr-n" }, el("b", { class: "v-white", text: t ? fmtKg(t.vol) : "–" }), el("span", { text: "Volume" })));
+      row.addEventListener("click", () => { selDay = d; switchTab("plan"); renderWeek(); });
+      box.append(row);
+    }
+  }
+  /** Set · kg · Reps table like the routine card, read only */
+  function exTable(name, sets, eq) {
+    const mus = musclesOf(name)[0] || "core", vol = sets.reduce((y, s2) => y + (s2.kg || 0) * (s2.reps || 0), 0);
+    const card = el("div", { class: "gx-ex ro" },
+      el("div", { class: "gx-exh" }, el("span", { class: "gx-th m-" + mus, "aria-hidden": "true" }, el("i", { text: (MUSCLE_NAME[mus] || "").slice(0, 2) }), icon("gym")), el("span", { class: "gx-nm" }, el("b", { text: name }), el("small", { text: `${eq ? equipOf(eq) : equipOf(name)} · ${sets.length} sets` + (vol ? " · " + fmtKg(vol) : "") }))));
+    const grid = el("div", { class: "gx-grid three" }, el("span", { class: "gx-gh", text: "Set" }), el("span", { class: "gx-gh", text: "kg" }), el("span", { class: "gx-gh", text: "Reps" }));
+    sets.forEach((s2, i) => grid.append(el("span", { class: "gx-set", text: String(i + 1) }), el("span", { class: "gx-v" }, el("span", { text: s2.kg != null ? String(s2.kg) : s2.raw || "–" })), el("span", { class: "gx-v" }, el("span", { text: s2.reps != null ? String(s2.reps) : "–" }), el("small", { text: " reps" }))));
+    card.append(grid);
+    return card;
+  }
+  function gymSessions() {
+    return S.activities.filter(isGymAct).map((a) => {
+      const ex = parseBevel(a.description || "");
+      return { a, d: (a.start_date_local || "").slice(0, 10), ex, vol: ex.reduce((x, e) => x + e.sets.reduce((y, s2) => y + (s2.kg || 0) * (s2.reps || 0), 0), 0) };
+    });
+  }
 
   // session timer (kept on this device, survives closing the app)
   const TK = "coach.gymTimer";
-  const timerState = () => { try { return JSON.parse(localStorage.getItem(TK) || "null") || { acc: 0, start: null }; } catch (e) { return { acc: 0, start: null }; } };
-  const ICONS = { play: "M8 5.5v13l10.5-6.5z", pause: "M7.5 6h3v12h-3zM13.5 6h3v12h-3z", stop: "M7 7h10v10H7z" };
-  function setIcon(id, name) { window.FX.swapIcon($(id).querySelector("path"), ICONS[name]); }
+  const timerState = () => jget(TK, { acc: 0, start: null });
   let timerTick = null;
   function renderTimer() {
     const t = timerState(), ms = t.acc + (t.start ? Date.now() - t.start : 0), sec = Math.floor(ms / 1000);
-    window.FX.odo($("tc-time"), `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`);
-    setIcon("tc-go", t.start ? "pause" : "play"); $("tc-go").setAttribute("aria-label", t.start ? "Pause" : "Start");
-    $("tc-state").textContent = t.start ? "running" : ms ? "paused" : "";
+    window.FX.odo($("gx-time"), sec >= 3600 ? `${Math.floor(sec / 3600)}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}` : `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`);
     clearInterval(timerTick);
-    if (t.start) timerTick = setInterval(() => { if (visible("tab-gym")) renderTimer(); }, 1000);
+    if (t.start && gymLive()) timerTick = setInterval(() => { if (visible("tab-gym")) renderTimer(); }, 1000);
   }
-  function timerToggle() { const t = timerState(); if (t.start) { t.acc += Date.now() - t.start; t.start = null; } else t.start = Date.now(); localStorage.setItem(TK, JSON.stringify(t)); renderTimer(); }
-  function timerStop() {
-    const b = $("tc-stop");
-    if (!b.classList.contains("arm")) { b.classList.add("arm"); setTimeout(() => b.classList.remove("arm"), 2500); return; }
-    b.classList.remove("arm"); localStorage.removeItem(TK); renderTimer();
-  }
-
   // rest timer between sets (end time kept on this device, so it survives switching apps)
   const RK = "coach.rest";
-  const restState = () => { try { return JSON.parse(localStorage.getItem(RK) || "null") || { len: 90, end: null }; } catch (e) { return { len: 90, end: null }; } };
+  const restState = () => jget(RK, { len: 90, end: null });
   const saveRest = (r) => localStorage.setItem(RK, JSON.stringify(r));
   let restTick = null, restCardVisible = true, audioCtx = null;
   function beep() {
@@ -1493,19 +1755,17 @@
         o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
         o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.25);
       });
-    } catch (e) { /* no sound: the card still flashes */ }
+    } catch (e) { /* no sound: the bar still flashes */ }
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   }
+  function startRest(sec) { const r = restState(); r.len = sec; r.end = Date.now() + sec * 1000; saveRest(r); renderRest(); }
   function renderRest() {
     const r = restState(), left = r.end ? Math.max(0, Math.ceil((r.end - Date.now()) / 1000)) : r.len;
     const running = !!r.end && left > 0;
     if (r.end && left <= 0) { const late = Date.now() - r.end; r.end = null; saveRest(r); if (late < 60000) { flashRest(); beep(); } }
-    window.FX.odo($("rest-time"), mmss(running ? left : r.len));
-    setIcon("rest-go", running ? "stop" : "play"); $("rest-go").setAttribute("aria-label", running ? "Stop rest" : "Start rest");
-    $("rest-state").textContent = running ? "running" : "";
+    window.FX.odo($("gx-rest-t"), running ? mmss(left) : "–");
     $("rest-bar").style.transform = `scaleX(${running ? (left / r.len).toFixed(3) : 0})`;
-    $("rest-card").classList.toggle("running", running);
-    for (const b of $("rest-presets").children) b.classList.toggle("on", Number(b.dataset.s) === r.len);
+    $("gx-rest").classList.toggle("running", running);
     const pill = $("rest-pill");
     pill.textContent = running ? "Rest " + mmss(left) : "";
     pill.classList.toggle("hidden", !running || !visible("tab-gym") || restCardVisible);
@@ -1513,57 +1773,12 @@
     if (running) restTick = setInterval(renderRest, 250);
   }
   function flashRest() {
-    const c = $("rest-card"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
-    showToast("Rest over. Next set!", null, "warn");
+    const c = $("gx-live"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
+    showToast("Rest over. Next set!", null, "info");
   }
-  function restToggle() {
-    const r = restState();
-    if (r.end && r.end > Date.now()) r.end = null; else r.end = Date.now() + r.len * 1000;
-    saveRest(r);
-    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) { /* ignore */ }
-    renderRest();
-  }
-  function restPreset(sec) { const r = restState(); r.len = sec; if (r.end && r.end > Date.now()) r.end = Date.now() + sec * 1000; saveRest(r); renderRest(); }
-  function restPlus() { const r = restState(); if (r.end && r.end > Date.now()) r.end += 15000; else { r.len = Math.min(600, r.len + 15); } saveRest(r); renderRest(); }
+  function restToggle() { const r = restState(); if (r.end && r.end > Date.now()) { r.end = null; saveRest(r); renderRest(); } else startRest(r.len || 90); }
+  function restPlus() { const r = restState(); if (r.end && r.end > Date.now()) { r.end += 15000; r.len += 15; } else { r.len = Math.min(600, (r.len || 90) + 15); r.end = Date.now() + r.len * 1000; } saveRest(r); renderRest(); }
 
-  // exercise order per program, changed by dragging the handle (kept on this device)
-  const OK = "coach.gymOrder";
-  const gymOrders = () => { try { return JSON.parse(localStorage.getItem(OK) || "{}"); } catch (e) { return {}; } };
-  function orderedItems(g) {
-    const items = P.gym[g].items, ord = gymOrders()[g];
-    if (!ord) return items;
-    const pos = (n) => { const i = ord.indexOf(n); return i < 0 ? 999 : i; };
-    return items.slice().sort((x, y) => pos(x[0]) - pos(y[0]));
-  }
-  function dragRows(tb, g) {
-    tb.addEventListener("pointerdown", (e) => {
-      const h = e.target.closest(".drag"); if (!h) return;
-      e.preventDefault();
-      const row = h.closest("tr"); row.classList.add("dragging");
-      const move = (ev) => {
-        const rows = [...tb.children].filter((r) => r !== row);
-        let before = null;
-        for (const r of rows) { const b = r.getBoundingClientRect(); if (ev.clientY < b.top + b.height / 2) { before = r; break; } }
-        if (before !== row.nextSibling) tb.insertBefore(row, before);
-      };
-      const up = () => {
-        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
-        row.classList.remove("dragging");
-        const o = gymOrders(); o[g] = [...tb.children].map((r) => r.dataset.n);
-        const def = P.gym[g].items.map((i) => i[0]);
-        if (o[g].join("|") === def.join("|")) delete o[g];
-        localStorage.setItem(OK, JSON.stringify(o)); renderGym();
-      };
-      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
-    });
-  }
-
-  function gymSessions() {
-    return S.activities.filter(isGymAct).map((a) => {
-      const ex = parseBevel(a.description || "");
-      return { a, d: (a.start_date_local || "").slice(0, 10), ex, vol: ex.reduce((x, e) => x + e.sets.reduce((y, s2) => y + (s2.kg || 0) * (s2.reps || 0), 0), 0) };
-    });
-  }
   // ------------------------------------------------------------ render: week
   const isRide = (a) => /Ride/.test(a.type || "");
   function actsOn(d) { return S.activities.filter((a) => (a.start_date_local || "").slice(0, 10) === d); }
@@ -1575,67 +1790,270 @@
   function pillText(s) {
     return s.kind === "test" ? "test" : s.hard && s.mins >= 150 ? "long" : s.hard ? "key ride" : s.kind === "rest" ? "rest" : s.kind === "gym" ? "gym" : s.kind === "run" ? "run / cardio" : s.kind === "free" ? "free" : "easy";
   }
-  // ------------------------------------------------------------ plan: the week as a list, drag a row by its grip to swap two days
-  let openRow = null;
-  const GRIP = '<svg viewBox="0 0 10 16"><circle cx="2.5" cy="2.5" r="1.6"/><circle cx="7.5" cy="2.5" r="1.6"/><circle cx="2.5" cy="8" r="1.6"/><circle cx="7.5" cy="8" r="1.6"/><circle cx="2.5" cy="13.5" r="1.6"/><circle cx="7.5" cy="13.5" r="1.6"/></svg>';
-  function weekDays() { const mon = addDays(mondayOf(today()), 7 * S.weekOffset); return Array.from({ length: 7 }, (_, i) => addDays(mon, i)); }
-  const movable = (d) => d >= today() && !actsOn(d).length && !logOf(d);
+  // ------------------------------------------------------------ plan: calendar = a strip of days (swipe), one day in detail, a month sheet
+  const movable = (d) => d >= today() && !actsOn(d).length && !logOf(d) && !gymLogOf(d);
+  const KCLS = { bike: "k-bike", gym: "k-gym", run: "k-run", test: "k-test", rest: "k-rest", moon: "k-rest", wave: "k-run" };
+  const KLABEL = (s) => s.kind === "test" ? "Test" : s.kind === "rest" || s.kind === "free" ? "Rest day" : s.kind === "gym" ? "Strength training" : s.kind === "run" ? "Run / cardio" : s.kind === "ride+gym" ? "Ride + gym" : s.hard && s.mins >= 150 ? "Long ride" : s.hard ? "Key ride" : "Easy ride";
+  const actIc = (a) => isRideAct(a) ? "bike" : isGymAct(a) ? "gym" : /Run|Walk/.test(a.type || "") ? "run" : "wave";
+  function dayInfo(d) {
+    const isT = d === today(), s = isT ? decide(d).s : planned(d), acts = actsOn(d), L = logOf(d), lg = loggedSession(d), gl = gymLogOf(d);
+    const ds = doneState(d, s), shown = lg || s;
+    const skip = L && L.s === "skip" && !acts.length;
+    const ic = acts.length ? actIc(acts.find(isRideAct) || acts[0]) : gl ? "gym" : skip ? "moon" : kindIcon(shown);
+    const n = acts.length + (gl && !acts.some(isGymAct) ? 1 : 0);
+    return { d, isT, s, shown, acts, L, lg, gl, ds, ic, n, skip, done: ds.state === "ok" || ds.state === "part" || n > 0 };
+  }
+  function calRange() {
+    const t = today(), first = S.activities.reduce((m, a) => { const d = (a.start_date_local || "").slice(0, 10); return d && d < m ? d : m; }, addDays(t, -63));
+    const end = P.end > addDays(t, 27) ? P.end : addDays(t, 27);
+    return { from: mondayOf(first < addDays(t, -126) ? addDays(t, -126) : first), to: addDays(mondayOf(end), 6) };
+  }
+  const WL = ["M", "T", "W", "T", "F", "S", "S"];
+  function calPill(i) {
+    const d = i.d, dt = parse(d), wd = (dt.getDay() + 6) % 7;
+    const st = i.done ? "isok" : i.skip ? "skip" : i.s.kind === "rest" || i.s.kind === "free" ? "rest" : "plan";
+    const p = el("button", { type: "button", role: "option", class: ["cp", KCLS[i.ic] || "k-bike", st, i.isT ? "today" : "", d === selDay ? "sel" : "", d < today() ? "past" : "", wd === 0 ? "mon" : ""].filter(Boolean).join(" "), "data-d": d, "aria-selected": d === selDay ? "true" : "false", "aria-label": fmtDate(d, { weekday: "long", day: "numeric", month: "long" }) + ": " + (i.lg ? i.lg.title : i.skip ? "Rest day" : i.s.title) + (i.done ? ", done" : "") });
+    if (movable(d)) p.dataset.mv = "1";
+    p.append(el("span", { class: "cp-w", text: WL[wd] }), el("span", { class: "cp-n", text: String(dt.getDate()) }), el("span", { class: "cp-i" }, icon(i.ic)));
+    if (i.n > 1) p.append(el("span", { class: "cp-b", text: String(i.n) }));
+    if (dt.getDate() === 1) p.append(el("span", { class: "cp-m", text: dt.toLocaleDateString("en-GB", { month: "short" }) }));
+    return p;
+  }
+  let stripSig = "";
   function renderWeek() {
-    const days = weekDays(), mon = days[0];
-    const w = weekRow(mon);
-    $("week-label").textContent = `${fmtDate(mon, { day: "numeric", month: "short" })} – ${fmtDate(days[6], { day: "numeric", month: "short" })}` + (w && w.easy ? " · easy week" : "");
-    const list = clear($("wk-list"));
-    let plannedMin = 0, doneMin = 0, load = 0, changed = 0, canMove = 0;
-    for (const d of days) {
-      const isT = d === today();
-      const s = isT ? decide(d).s : planned(d);
-      if (s.mins) plannedMin += s.mins;
-      const acts = actsOn(d);
-      for (const a of acts) { if (!isGymAct(a)) doneMin += (a.moving_time || a.elapsed_time || 0) / 60; load += a.icu_training_load || 0; }
-      if (!acts.length) doneMin += loggedMins(d, s);
-      const L = logOf(d), lg = loggedSession(d);
-      const ds = doneState(d, s), mv = movable(d);
-      if (swapOf(d) && d >= today()) changed++;
-      if (mv) canMove++;
-      const row = el("div", { class: ["wk-row", isT ? "today" : "", ds.state === "ok" ? "isdone" : "", ds.state === "skip" ? "isskip" : "", d < today() ? "past" : "", s.hard ? "hard" : ""].filter(Boolean).join(" "), "data-d": d });
-      if (mv) row.dataset.mv = "1";
-      const grip = el("button", { type: "button", class: "wk-grip", "aria-label": "Drag to move: " + s.title });
-      grip.innerHTML = GRIP; // constant markup only
-      if (!mv) grip.disabled = true;
-      const a0 = acts.find(isRideAct) || acts[0];
-      const sub = L && !a0 ? (L.s === "skip" ? "Rest day" + (L.moved ? " · moved to " + wday(L.moved) : "") : lg ? "Logged instead of: " + s.title : "Logged: as planned" + (s.mins ? " · " + hm(s.mins) : ""))
-        : a0 ? "Done: " + (a0.distance ? round(a0.distance / 1000, 1) + " km · " : "") + hm((a0.moving_time || a0.elapsed_time || 0) / 60)
-        : s.swapped ? (s.mins ? hm(s.mins) + " · " : "") + "changed" : s.mins ? hm(s.mins) : "";
-      const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: lg && !a0 ? lg.title : s.title }), sub ? el("small", { class: (s.swapped || L) && !a0 ? "mv" : "", text: sub }) : null);
-      t.addEventListener("click", () => { openRow = openRow === d ? null : d; renderWeek(); });
-      const c = el("span", { class: "wk-c" + (ds.state === "ok" ? " on" : "") }); if (ds.state === "ok") { c.append(icon("check")); if (window.FX.first("wk:" + d)) c.classList.add("fresh"); }
-      row.append(grip, el("div", { class: "wk-d" }, el("b", { text: parse(d).toLocaleDateString("en-GB", { weekday: "short" }).replace(".", "") }), el("span", { text: parse(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) })), t, c);
-      if (openRow === d) {
-        const x = el("div", { class: "wk-x" });
-        const ul = el("ul", { class: "lines" });
-        if (s.adjusted) ul.append(el("li", { class: "adj", text: s.adjusted }));
-        for (const l of s.lines) ul.append(el("li", { text: l }));
-        x.append(ul);
-        for (const a of acts) x.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${hm((a.moving_time || a.elapsed_time || 0) / 60)}${a.icu_training_load ? " · " + a.icu_training_load + " load" : ""}` })));
-        const btns = el("div", { class: "wk-btns" });
-        if (d >= today() && ds.state !== "ok" && ds.state !== "skip") btns.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
-        if (d <= today()) btns.append(moBtn(L ? "Edit what you did" : d === today() ? "Log what you did" : "What did you do?", "sheet-btn" + (d === today() && ds.state !== "ok" ? " ghost" : ""), () => openLog(d)));
-        if (lg) ul.prepend(el("li", { class: "adj", text: "You did: " + lg.title }));
-        if (L && L.s === "skip") ul.prepend(el("li", { class: "adj", text: L.auto ? "Nothing was recorded, so this day counts as a rest day." : "Skipped: counts as a rest day." }));
-        x.append(btns);
-        row.append(x);
-      }
-      list.append(row);
-    }
-    const hint = clear($("wk-hint"));
-    if (canMove > 1 && !localStorage.getItem("coach.dragHint")) hint.append(document.createTextNode("Hold the ⠿ handle on the left and drag the session to another day."));
-    if (changed) { const r = el("button", { type: "button", class: "wk-reset", text: "Week as planned" }); r.addEventListener("click", () => { for (const d of days) if (d >= today()) localStorage.removeItem(LS.swap(d)); showToast("Week back to the plan.", null, "ok"); renderAll(); }); hint.append(r); }
-    clear($("week-sum")).append(
-      el("span", {}, window.FX.pop(el("b"), hm(plannedMin), "wk-plan" + mon), document.createTextNode("endurance planned")),
-      el("span", {}, window.FX.pop(el("b"), hm(doneMin), "wk-done" + mon), document.createTextNode("done so far")),
-      el("span", {}, window.FX.pop(el("b"), String(Math.round(load)), "wk-load" + mon), document.createTextNode("load")));
+    const t = today();
+    if (!selDay) selDay = t;
+    const R = calRange();
+    if (selDay < R.from) selDay = R.from; if (selDay > R.to) selDay = R.to;
+    const strip = $("cal-strip"), keep = strip.scrollLeft, sig = R.from + R.to;
+    clear(strip);
+    for (let d = R.from; d <= R.to; d = addDays(d, 1)) strip.append(calPill(dayInfo(d)));
+    strip.scrollLeft = keep;
+    centerSel(stripSig !== sig);
+    stripSig = sig;
+    renderCalHead();
+    renderWeekSum();
+    renderDay(0);
     renderAvail();
     renderRecent();
+  }
+  function centerSel(instant) {
+    const strip = $("cal-strip"), p = strip.querySelector(`.cp[data-d="${selDay}"]`); if (!p) return;
+    const left = p.offsetLeft - strip.clientWidth / 2 + p.offsetWidth / 2;
+    if (instant || calm.matches) strip.scrollLeft = left; else strip.scrollTo({ left, behavior: "smooth" });
+  }
+  function renderCalHead() {
+    const mon = mondayOf(selDay), w = weekRow(mon), ph = phaseOf(selDay);
+    window.FX.swapText($("cal-month"), parse(selDay).toLocaleDateString("en-GB", { month: "long", year: "numeric" }));
+    $("cal-week").textContent = `${fmtDate(mon, { day: "numeric", month: "short" })} – ${fmtDate(addDays(mon, 6), { day: "numeric", month: "short" })}` + (w && w.easy ? " · easy week" : ph ? " · " + ph.name.split(" · ")[0] : "");
+    $("cal-today").classList.toggle("off", selDay === today());
+  }
+  function renderWeekSum() {
+    const mon = mondayOf(selDay), days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
+    let plannedMin = 0, doneMin = 0, load = 0, gymN = 0, gymP = 0, changed = 0, canMove = 0;
+    for (const d of days) {
+      const i = dayInfo(d);
+      if (i.s.mins) plannedMin += i.s.mins;
+      for (const a of i.acts) { if (!isGymAct(a)) doneMin += (a.moving_time || a.elapsed_time || 0) / 60; load += a.icu_training_load || 0; }
+      if (!i.acts.length) doneMin += loggedMins(d, i.s);
+      if (i.s.gym) gymP++;
+      if (i.acts.some(isGymAct) || i.gl || (i.L && i.L.s !== "skip" && (i.lg || i.s).kind === "gym")) gymN++;
+      if (swapOf(d) && d >= today()) changed++;
+      if (movable(d)) canMove++;
+    }
+    clear($("week-sum")).append(
+      el("span", {}, window.FX.pop(el("b"), hm(doneMin), "wk-done" + mon), document.createTextNode("of " + hm(plannedMin) + " ridden")),
+      el("span", {}, window.FX.pop(el("b"), gymN + "/" + gymP, "wk-gym" + mon), document.createTextNode("gym")),
+      el("span", {}, window.FX.pop(el("b"), String(Math.round(load)), "wk-load" + mon), document.createTextNode("load")));
+    const hint = clear($("wk-hint"));
+    if (canMove > 1 && !localStorage.getItem("coach.dragHint")) hint.append(document.createTextNode("Hold a day and drag it onto another day to swap them."));
+    if (changed) { const r = el("button", { type: "button", class: "wk-reset", text: "Week as planned" }); r.addEventListener("click", () => { for (const d of days) if (d >= today()) localStorage.removeItem(LS.swap(d)); showToast("Week back to the plan.", null, "ok"); renderAll(); }); hint.append(r); }
+  }
+  function selectDay(d, scroll) {
+    if (!d || d === selDay) { if (scroll) centerSel(false); return; }
+    const dir = d > selDay ? 1 : -1, prevMon = mondayOf(selDay);
+    selDay = d;
+    for (const p of $("cal-strip").querySelectorAll(".cp.sel")) { p.classList.remove("sel"); p.setAttribute("aria-selected", "false"); }
+    const p = $("cal-strip").querySelector(`.cp[data-d="${d}"]`);
+    if (p) { p.classList.add("sel"); p.setAttribute("aria-selected", "true"); }
+    centerSel(false);
+    renderCalHead();
+    if (mondayOf(d) !== prevMon) renderWeekSum();
+    renderDay(dir);
+  }
+
+  /** one day in detail: header like a session card, then widgets; less shown first, everything one tap away */
+  function renderDay(dir) {
+    const box = $("cal-day"), d = selDay, i = dayInfo(d), s = i.s;
+    const r = i.isT ? decide(d) : { s, plan: s, a: { reasons: [] }, changed: false };
+    clear(box);
+    box.classList.remove("in-l", "in-r"); if (dir && !calm.matches) { void box.offsetWidth; box.classList.add(dir > 0 ? "in-r" : "in-l"); }
+    const main = i.lg || (i.skip ? null : s);
+    const kc = KCLS[i.ic] || "k-bike";
+    const label = i.skip ? "Rest day" : i.acts.length && !(main && main.kind !== "rest") ? (isRideAct(i.acts[0]) ? "Ride" : isGymAct(i.acts[0]) ? "Strength training" : "Activity") : main ? KLABEL(main) : "Rest day";
+    const title = i.skip ? "Time to recharge" : main && main.kind !== "rest" && main.kind !== "free" ? main.title : i.acts.length ? (i.acts[0].name || "Session") : "Time to recharge";
+    const stTxt = i.ds.state === "ok" || (i.n && main && main.kind === "rest") ? "Done" : i.ds.state === "part" ? "Partly done" : i.skip ? (i.L.auto ? "Nothing recorded" : "Skipped") : d < today() && main && main.kind !== "rest" ? "Open" : d === today() ? "Today" : "Planned";
+    const head = el("div", { class: "cd-head " + kc + (i.done ? " isok" : "") },
+      el("span", { class: "cd-ic" }, icon(i.ic)),
+      el("p", { class: "cd-k", text: label }),
+      el("h3", { class: "cd-t", text: title }),
+      el("p", { class: "cd-s" }, document.createTextNode(fmtDate(d, { weekday: "long", day: "numeric", month: "long" })), el("span", { class: "cd-st" + (i.done ? " ok" : ""), text: stTxt })));
+    box.append(head);
+
+    // the numbers of the day: what you did, else what is planned
+    const stats = el("div", { class: "ss-stats cd-stats" });
+    const rides = i.acts.filter(isRideAct), gyms = i.acts.filter(isGymAct);
+    const sum = (arr, f) => arr.reduce((x, a) => x + (f(a) || 0), 0);
+    if (i.acts.length) {
+      const mins = sum(i.acts, (a) => (a.moving_time || a.elapsed_time || 0) / 60), km = sum(rides, (a) => a.distance) / 1000, ld = sum(i.acts, (a) => a.icu_training_load);
+      stats.append(ssStat("clock", hm(mins), "", "Time"));
+      if (km) stats.append(ssStat("bike", String(round(km, 1)), "km", "Distance"));
+      if (rides[0] && rides[0].icu_weighted_avg_watts) stats.append(ssStat("test", String(rides[0].icu_weighted_avg_watts), "W", "Norm. power"));
+      if (ld) stats.append(ssStat("flame", String(Math.round(ld)), "", "Load"));
+      if (!rides.length && gyms[0] && gyms[0].average_heartrate) stats.append(ssStat("heart", String(Math.round(gyms[0].average_heartrate)), "bpm", "Avg HR"));
+    } else if (i.gl) {
+      const t = gymTotals(i.gl);
+      stats.append(ssStat("clock", hm((i.gl.secs || 0) / 60), "", "Time"), ssStat("gym", String(t.sets), "sets", "Done"), ssStat("flame", fmtKg(t.vol), "", "Volume"));
+    }
+    if (stats.children.length) box.append(stats);
+
+    // what you did: one widget per activity, the full ride one tap away
+    for (const a of rides) box.append(rideWidget(a));
+    for (const a of gyms) box.append(gymActWidget(a));
+    for (const a of i.acts.filter((x) => !isRideAct(x) && !isGymAct(x))) box.append(otherWidget(a));
+    if (i.gl && !gyms.some((a) => parseBevel(a.description || "").length)) box.append(gymLogWidget(i.gl, d));
+    if (i.lg && !i.acts.length) box.append(el("div", { class: "ss-card" }, ssRow("check", "You logged", i.lg.title), i.lg.mins ? ssRow("clock", "Time", hm(i.lg.mins), "muted") : null));
+    if (i.skip) box.append(el("div", { class: "ss-card" }, ssRow("moon", i.L.auto ? "Nothing recorded" : "Rest day instead"), ssRow("info", "Planned", s.title, "muted"), i.L.moved ? ssRow("bike", "Moved to", wday(i.L.moved), "muted") : null));
+
+    // the plan: open when nothing is done yet
+    if (!i.skip && s.kind !== "rest" && s.kind !== "free") {
+      const pb = el("div", { class: "cd-fb" });
+      sessionBody(d, r, pb, false);
+      if (s.gym && P.gym[s.gym]) pb.append(routinePreview(s.gym, s.sets, d));
+      box.append(fold(i.done ? "Plan" : "Session", i.done ? s.title : (s.mins ? hm(s.mins) : s.gym ? (s.sets || 3) + " sets" : ""), pb, !i.done, "cal"));
+    } else if (!i.acts.length && !i.gl && !i.skip) {
+      box.append(el("div", { class: "ss-card" }, ssRow("moon", "No training planned"), ...(s.lines || []).slice(0, 2).map((x) => ssRow("info", x.replace(/\.$/, ""), null, "muted"))));
+    }
+
+    // body and food on days that have them
+    if (d <= today()) { const b = bodyWidget(d); if (b) box.append(b); }
+
+    // move: tap another free day this week
+    if (movable(d) && s.kind !== "rest" && s.kind !== "free") {
+      const mon = mondayOf(d), opts = Array.from({ length: 7 }, (_, k) => addDays(mon, k)).filter((x) => x !== d && movable(x));
+      if (opts.length) {
+        const row = el("div", { class: "cd-move" }, el("span", { class: "cd-mk", text: "Move to" }));
+        for (const x of opts) {
+          const ix = dayInfo(x);
+          const b = el("button", { type: "button", class: "cd-mb " + (KCLS[ix.ic] || ""), "aria-label": "Swap with " + fmtDate(x, { weekday: "long" }) }, el("b", { text: WL[(parse(x).getDay() + 6) % 7] }), el("span", { class: "cd-mi" }, icon(ix.ic)));
+          b.addEventListener("click", () => { exchange(d, x); localStorage.setItem("coach.dragHint", "1"); showToast(`Swapped: ${fmtDate(d, { weekday: "long" })} and ${fmtDate(x, { weekday: "long" })}.`, null, "ok"); renderAll(); });
+          row.append(b);
+        }
+        box.append(row);
+      }
+    }
+    const btns = el("div", { class: "wk-btns" });
+    if (d >= today() && i.ds.state !== "ok" && i.ds.state !== "skip") btns.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
+    if (d <= today()) btns.append(moBtn(i.L ? "Edit what you did" : d === today() ? "Log what you did" : "What did you do?", "sheet-btn ghost", () => openLog(d)));
+    if (btns.children.length) box.append(btns);
+  }
+  /** collapsible widget; remembers open/closed per kind on this device */
+  function fold(title, sum, body, open, key) {
+    const k = "coach.fold." + key, saved = key === "cal" ? null : localStorage.getItem(k);
+    const f = el("details", { class: "cd-f" });
+    f.open = saved == null ? open : saved === "1";
+    f.append(el("summary", {}, el("span", { class: "cd-ft", text: title }), sum ? el("span", { class: "cd-fs", text: sum }) : null, el("i", { class: "chev", "aria-hidden": "true" })), body);
+    f.addEventListener("toggle", () => { if (key !== "cal") localStorage.setItem(k, f.open ? "1" : "0"); });
+    return f;
+  }
+  function chipRow(items) { const r = el("div", { class: "cd-chips" }); for (const [k, v] of items) if (v != null && v !== "") r.append(el("span", { class: "cd-chip" }, el("b", { text: String(v) }), el("span", { text: k }))); return r.children.length ? r : null; }
+  function miniZones(z, names) {
+    const tot = z.reduce((a, b) => a + (b || 0), 0); if (!tot) return null;
+    const bar = el("div", { class: "cd-zb", role: "img", "aria-label": "Time in zones: " + z.map((x, k) => (names[k] || "Z" + (k + 1)) + " " + Math.round(100 * (x || 0) / tot) + "%").join(", ") });
+    z.forEach((x, k) => { if (!x) return; const seg = el("i", { class: "z" + (k + 1) }); seg.style.flexGrow = String(x / tot * 100); bar.append(seg); });
+    const lg = el("div", { class: "cd-zl" });
+    z.forEach((x, k) => { if (x && x / tot >= 0.08) lg.append(el("span", { class: "z" + (k + 1) }, el("i"), document.createTextNode((names[k] || "Z" + (k + 1)) + " " + Math.round(100 * x / tot) + "%"))); });
+    return el("div", {}, bar, lg);
+  }
+  function rideWidget(a) {
+    const indoor = a.trainer || /Virtual/.test(a.type || "");
+    const w = el("div", { class: "cw-a" });
+    w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-bike" }, icon("bike")), el("span", { class: "cw-t" }, el("b", { text: a.name || "Ride" }), el("small", { text: [(a.start_date_local || "").slice(11, 16), indoor ? "Indoor" : "Outdoor", a.device_name].filter(Boolean).join(" · ") }))));
+    const g = el("div", { class: "ss-stats four" },
+      ssStat("clock", hm((a.moving_time || 0) / 60), "", "Time"),
+      ssStat("test", a.icu_average_watts != null ? String(a.icu_average_watts) : "–", a.icu_average_watts != null ? "W" : "", "Avg power"),
+      ssStat("heart", a.average_heartrate != null ? String(Math.round(a.average_heartrate)) : "–", a.average_heartrate != null ? "bpm" : "", "Avg HR"),
+      ssStat("flame", a.icu_training_load != null ? String(a.icu_training_load) : "–", "", "Load"));
+    w.append(g);
+    const pz = (a.icu_zone_times || []).filter((z) => /^Z\d$/.test(z.id)).map((z) => z.secs);
+    const zb = pz.length ? miniZones(pz, ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"]) : null;
+    const more = el("div", {});
+    const ch = chipRow([["IF", a.icu_intensity != null ? Math.round(a.icu_intensity) + "%" : null], ["NP", a.icu_weighted_avg_watts ? a.icu_weighted_avg_watts + " W" : null], ["rpm", a.average_cadence != null ? Math.round(a.average_cadence) : null], ["max HR", a.max_heartrate], ["kcal", a.calories], ["m up", !indoor && a.total_elevation_gain ? Math.round(a.total_elevation_gain) : null], ["km/h", a.average_speed ? round(a.average_speed * 3.6, 1) : null], ["EF", a.icu_efficiency_factor != null ? round(a.icu_efficiency_factor, 2) : null], ["HR drift", a.decoupling != null ? round(a.decoupling, 1) + "%" : null], ["W/kg", a.icu_weighted_avg_watts ? round(a.icu_weighted_avg_watts / (((lastWith((a.start_date_local || "").slice(0, 10), "weight") || {}).v) || 79), 2) : null]]);
+    if (zb) more.append(el("p", { class: "ss-h", text: "Power zones" }), zb);
+    const hz = a.icu_hr_zone_times || [];
+    if (hz.some((x) => x)) { const h = miniZones(hz, ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"]); if (h) more.append(el("p", { class: "ss-h", text: "Heart rate zones" }), h); }
+    if (ch) more.append(ch);
+    const open = el("button", { type: "button", class: "cw-more" }, el("span", { text: "Charts, intervals and best power" }), el("i", { class: "chev r", "aria-hidden": "true" }));
+    open.addEventListener("click", () => openRide(a));
+    more.append(open);
+    w.append(fold("More", a.distance ? round(a.distance / 1000, 1) + " km" : "", more, false, "ride"));
+    return w;
+  }
+  function gymActWidget(a) {
+    const ex = parseBevel(a.description || "");
+    const w = el("div", { class: "cw-a" });
+    const vol = ex.reduce((x, e) => x + e.sets.reduce((y, s2) => y + (s2.kg || 0) * (s2.reps || 0), 0), 0), sets = ex.reduce((x, e) => x + e.sets.length, 0);
+    w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-gym" }, icon("gym")), el("span", { class: "cw-t" }, el("b", { text: a.name || "Gym session" }), el("small", { text: [(a.start_date_local || "").slice(11, 16), ex.length ? ex.length + " exercises · " + sets + " sets" : null, a.fromStrava ? "Strava" : null].filter(Boolean).join(" · ") }))));
+    w.append(el("div", { class: "ss-stats four" },
+      ssStat("clock", hm((a.moving_time || a.elapsed_time || 0) / 60), "", "Time"),
+      ssStat("flame", vol ? fmtKg(vol) : "–", "", "Volume"),
+      ssStat("heart", a.average_heartrate != null ? String(Math.round(a.average_heartrate)) : "–", a.average_heartrate != null ? "bpm" : "", "Avg HR"),
+      ssStat("drop", a.calories != null ? String(a.calories) : "–", a.calories != null ? "kcal" : "", "Energy")));
+    if (ex.length) { const b = el("div", {}); for (const e of ex) b.append(exTable(e.name, e.sets, e.eq + " " + e.name)); w.append(fold("Exercises", ex.length + " · " + sets + " sets", b, true, "gymex")); }
+    else if (a.fromStrava) w.append(el("p", { class: "cw-note", text: "Sets come through when intervals.icu gets the full session from Strava." }));
+    return w;
+  }
+  function gymLogWidget(gl, d) {
+    const t = gymTotals(gl), w = el("div", { class: "cw-a" });
+    w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-gym" }, icon("gym")), el("span", { class: "cw-t" }, el("b", { text: P.gym[gl.g] ? P.gym[gl.g].name : "Gym session" }), el("small", { text: [new Date(gl.at || parse(d)).toTimeString().slice(0, 5), gl.ex.length + " exercises · " + t.sets + " sets", "tracked here"].join(" · ") }))));
+    const b = el("div", {}); for (const e of gl.ex) b.append(exTable(e.n, e.sets));
+    w.append(fold("Exercises", fmtKg(t.vol), b, true, "gymex"));
+    return w;
+  }
+  function otherWidget(a) {
+    const w = el("div", { class: "cw-a" });
+    w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-run" }, icon(actIc(a))), el("span", { class: "cw-t" }, el("b", { text: a.name || a.type || "Activity" }), el("small", { text: (a.start_date_local || "").slice(11, 16) }))));
+    w.append(el("div", { class: "ss-stats four" },
+      ssStat("clock", hm((a.moving_time || a.elapsed_time || 0) / 60), "", "Time"),
+      ssStat("run", a.distance ? String(round(a.distance / 1000, 1)) : "–", a.distance ? "km" : "", "Distance"),
+      ssStat("heart", a.average_heartrate != null ? String(Math.round(a.average_heartrate)) : "–", a.average_heartrate != null ? "bpm" : "", "Avg HR"),
+      ssStat("flame", a.icu_training_load != null ? String(a.icu_training_load) : "–", "", "Load")));
+    return w;
+  }
+  function bodyWidget(d) {
+    const w = S.wellness[d] || {}, sl = sleepH(d), base = baselineRhr(d), hn = hrvNorm(d), ft = foodTotals(d);
+    const rhr = w.restingHR != null ? Math.round(w.restingHR) : null, up = rhr != null && base ? Math.round(rhr - base) : null;
+    if (rhr == null && num(w.hrv) == null && sl == null && w.readiness == null && !ft.kcal) return null;
+    const b = el("div", {});
+    b.append(el("div", { class: "ss-stats four" },
+      ssStat("moon", sl != null ? hm(sl * 60) : "–", "", "Sleep", sl != null && sl < P.rules.sleepMinH ? "warn" : ""),
+      ssStat("wave", num(w.hrv) != null ? String(Math.round(w.hrv)) : "–", num(w.hrv) != null ? "ms" : "", hn && num(w.hrv) != null ? "HRV · " + Math.round(hn.med) : "HRV"),
+      ssStat("heart", rhr != null ? String(rhr) : "–", rhr != null ? "bpm" : "", up != null ? "RHR " + (up > 0 ? "+" : "") + up : "Resting HR", up != null && up >= P.rules.rhrWatch ? "warn" : ""),
+      ssStat("test", w.readiness != null ? String(Math.round(w.readiness)) : "–", "", "Readiness", w.readiness != null && w.readiness < P.rules.readinessMin ? "warn" : "")));
+    const ch = chipRow([["kg", w.weight != null ? round(w.weight, 1) : null], ["kcal eaten", ft.kcal ? Math.round(ft.kcal) : null], ["g protein", ft.p ? Math.round(ft.p) : null], ["g carbs", ft.c ? Math.round(ft.c) : null], ["steps", w.steps ? w.steps.toLocaleString("en-GB") : null]]);
+    if (ch) b.append(ch);
+    return fold("Body", sl != null ? hm(sl * 60) + " sleep" : "", b, false, "body");
+  }
+  function routinePreview(g, sets, d) {
+    const G = P.gym[g], box = el("div", { class: "ss-card" }, el("p", { class: "ss-h", text: G.name }));
+    for (const it of orderedItems(g)) {
+      const pl = exPlan(g, it, sets);
+      box.append(el("div", { class: "ss-row" }, el("span", { class: "ss-ri k-gym-t" }, icon("gym")), el("span", { class: "ss-rt", text: it[0] }), el("span", { class: "ss-rv", text: `${pl.n} × ${it[1]} · ${pl.kgTxt}` })));
+    }
+    const go = el("button", { type: "button", class: "cw-more" }, el("span", { text: d === today() ? "Open in Gym and start" : "Open in Gym" }), el("i", { class: "chev r", "aria-hidden": "true" }));
+    go.addEventListener("click", () => { gxProg = g; switchTab("gym"); });
+    box.append(go);
+    return box;
   }
   /** swap whatever two days currently show (works with earlier changes too) */
   function exchange(a, b) {
@@ -1644,46 +2062,96 @@
     const put = (d, c) => { if (c === "day:" + d) localStorage.removeItem(LS.swap(d)); else localStorage.setItem(LS.swap(d), JSON.stringify({ to: c, at: Date.now() })); };
     put(a, cb); put(b, ca);
   }
-  (function dragWeek() {
-    const list = $("wk-list");
-    let dr = null;
-    list.addEventListener("pointerdown", (e) => {
-      const g = e.target.closest(".wk-grip"); if (!g || g.disabled) return;
-      e.preventDefault();
-      const row = g.closest(".wk-row");
-      dr = { row, y0: e.clientY, over: null };
-      row.classList.add("dragging");
-      try { g.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+  (function calStrip() {
+    const strip = $("cal-strip");
+    let dr = null, lp = null, start = null;
+    strip.addEventListener("click", (e) => { if (dr && dr.moved) return; const p = e.target.closest(".cp"); if (p) selectDay(p.dataset.d, true); });
+    // hold a free day, then drag it onto another free day of the same week to swap them
+    strip.addEventListener("pointerdown", (e) => {
+      const p = e.target.closest(".cp[data-mv]"); if (!p || e.button > 0) return;
+      start = { x: e.clientX, y: e.clientY, p, id: e.pointerId };
+      clearTimeout(lp);
+      lp = setTimeout(() => {
+        dr = { p, x0: start.x, over: null, moved: false, week: mondayOf(p.dataset.d) };
+        p.classList.add("dragging"); strip.classList.add("dragmode");
+        if (navigator.vibrate) navigator.vibrate(12);
+        try { p.setPointerCapture(start.id); } catch (x) { /* fine */ }
+      }, 380);
     });
-    list.addEventListener("pointermove", (e) => {
-      if (!dr) return;
-      e.preventDefault();
-      dr.row.style.transform = `translateY(${e.clientY - dr.y0}px)`;
+    strip.addEventListener("pointermove", (e) => {
+      if (!dr) { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) { clearTimeout(lp); start = null; } return; }
+      e.preventDefault(); dr.moved = true;
+      dr.p.style.transform = `translate(${e.clientX - dr.x0}px, -6px) scale(1.06)`;
       let over = null;
-      for (const r of list.querySelectorAll(".wk-row[data-mv]")) {
-        if (r === dr.row) continue;
+      for (const r of strip.querySelectorAll(".cp[data-mv]")) {
+        if (r === dr.p || mondayOf(r.dataset.d) !== dr.week) continue;
         const b = r.getBoundingClientRect();
-        if (e.clientY >= b.top && e.clientY <= b.bottom) over = r;
+        if (e.clientX >= b.left && e.clientX <= b.right) over = r;
       }
       if (over !== dr.over) { if (dr.over) dr.over.classList.remove("drop"); if (over) over.classList.add("drop"); dr.over = over; }
     });
+    strip.addEventListener("touchmove", (e) => { if (dr) e.preventDefault(); }, { passive: false });
     const end = () => {
+      clearTimeout(lp); start = null;
       if (!dr) return;
-      const { row, over } = dr; dr = null;
-      row.classList.remove("dragging"); row.style.transform = "";
+      const { p, over } = dr; const was = dr;
+      p.classList.remove("dragging"); p.style.transform = ""; strip.classList.remove("dragmode");
+      setTimeout(() => { if (dr === was) dr = null; }, 0);
       if (!over) return;
       over.classList.remove("drop");
-      const a = row.dataset.d, b = over.dataset.d;
-      exchange(a, b);
-      localStorage.setItem("coach.dragHint", "1");
-      openRow = null;
+      const a = p.dataset.d, b = over.dataset.d;
+      exchange(a, b); localStorage.setItem("coach.dragHint", "1");
       showToast(`Swapped: ${fmtDate(a, { weekday: "long" })} and ${fmtDate(b, { weekday: "long" })}.`, null, "ok");
       renderAll();
-      for (const d of [a, b]) { const r = list.querySelector(`.wk-row[data-d="${d}"]`); if (r) r.classList.add("landed"); }
+      for (const d of [a, b]) { const r = strip.querySelector(`.cp[data-d="${d}"]`); if (r) r.classList.add("landed"); }
     };
-    list.addEventListener("pointerup", end);
-    list.addEventListener("pointercancel", end);
+    strip.addEventListener("pointerup", end); strip.addEventListener("pointercancel", end);
+    strip.addEventListener("contextmenu", (e) => { if (e.target.closest(".cp")) e.preventDefault(); });
+    // swipe the day card to go to the next or previous day
+    const card = $("cal-day");
+    let sw = null;
+    card.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" || e.target.closest("button, summary, input, a")) return; sw = { x: e.clientX, y: e.clientY }; });
+    card.addEventListener("pointerup", (e) => {
+      if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+      if (Math.abs(dx) > 60 && Math.abs(dy) < 45) { const n = addDays(selDay, dx < 0 ? 1 : -1), R = calRange(); if (n >= R.from && n <= R.to) selectDay(n, true); }
+    });
+    card.addEventListener("pointercancel", () => { sw = null; });
+    $("cal-today").addEventListener("click", () => selectDay(today(), true));
+    $("cal-month-btn").addEventListener("click", openMonth);
+    $("ms-prev").addEventListener("click", () => { msMonth = shiftMonth(msMonth, -1); renderMonth(); });
+    $("ms-next").addEventListener("click", () => { msMonth = shiftMonth(msMonth, 1); renderMonth(); });
   })();
+  // month sheet: every day with its icon, month totals on top, tap a day to open it
+  let msMonth = null;
+  const shiftMonth = (m, n) => { const [y, mo] = m.split("-").map(Number); const dt = new Date(y, mo - 1 + n, 1, 12); return dt.getFullYear() + "-" + pad(dt.getMonth() + 1); };
+  function openMonth() { msMonth = selDay.slice(0, 7); renderMonth(); openSheet("month-sheet"); }
+  function renderMonth() {
+    const R = calRange(), first = msMonth + "-01";
+    $("ms-prev").disabled = shiftMonth(msMonth, -1) + "-31" < R.from;
+    $("ms-next").disabled = shiftMonth(msMonth, 1) + "-01" > R.to;
+    $("ms-title").textContent = parse(first).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    const grid = clear($("ms-grid"));
+    let rideH = 0, km = 0, rides = 0, gyms = 0, load = 0;
+    const start = mondayOf(first);
+    for (let k = 0; k < 42; k++) {
+      const d = addDays(start, k);
+      if (k % 7 === 0 && d.slice(0, 7) > msMonth) break;
+      const inM = d.slice(0, 7) === msMonth;
+      if (!inM || d < R.from || d > R.to) { grid.append(el("span", { class: "ms-c out", text: inM ? String(parse(d).getDate()) : "" })); continue; }
+      const i = dayInfo(d);
+      for (const a of i.acts) { if (isRideAct(a)) { rides++; rideH += (a.moving_time || 0) / 3600; km += (a.distance || 0) / 1000; } if (isGymAct(a)) gyms++; load += a.icu_training_load || 0; }
+      if (i.gl && !i.acts.some(isGymAct)) gyms++;
+      const st = i.done ? "isok" : i.skip ? "skip" : i.s.kind === "rest" || i.s.kind === "free" ? "rest" : "plan";
+      const c = el("button", { type: "button", class: ["ms-c", KCLS[i.ic] || "", st, i.isT ? "today" : "", d === selDay ? "sel" : ""].filter(Boolean).join(" "), "aria-label": fmtDate(d, { weekday: "long", day: "numeric", month: "long" }) + ": " + (i.skip ? "Rest day" : i.s.title) }, el("span", { class: "ms-n", text: String(parse(d).getDate()) }), st === "rest" ? el("span", { class: "ms-i" }) : el("span", { class: "ms-i" }, icon(i.ic)));
+      c.addEventListener("click", () => { closeSheets(); if (currentTab !== "plan" && !wide()) switchTab("plan"); selectDay(d, true); });
+      grid.append(c);
+    }
+    clear($("ms-sum")).append(
+      el("span", {}, el("b", { text: rideH ? hm(rideH * 60) : "–" }), document.createTextNode(rides + (rides === 1 ? " ride" : " rides"))),
+      el("span", {}, el("b", { text: km ? Math.round(km).toLocaleString("en-GB") : "–" }), document.createTextNode("km")),
+      el("span", {}, el("b", { text: String(gyms) }), document.createTextNode("gym")),
+      el("span", {}, el("b", { text: String(Math.round(load)) }), document.createTextNode("load")));
+  }
 
   // ------------------------------------------------------------ time off: list, add, remove
   let avMode = "nobike";
@@ -2105,51 +2573,6 @@
     for (const [h, txt] of [["What it is", X.what], ["How to read it", X.read], ["What is good for you", X.good]]) body.append(el("h3", { text: h }), el("p", { text: txt }));
     if (ins && ins.numbers) body.append(el("h3", { text: "Your numbers" }), el("p", { text: ins.numbers }));
     openSheet("info");
-  }
-
-  // ------------------------------------------------------------ render: gym
-  function gymWeights() { try { return JSON.parse(localStorage.getItem(LS.gym) || "{}"); } catch (e) { return {}; } }
-  function renderGym() {
-    renderGymHero();
-    renderGymRecent();
-    const box = clear($("gym-list"));
-    const saved = gymWeights();
-    const nextGym = (() => { for (let i = 0; i < 7; i++) { const s = planned(addDays(today(), i)); if (s.gym) return { g: s.gym, d: addDays(today(), i), sets: s.sets }; } return null; })();
-    for (const g of ["A", "B", "C"]) {
-      const G = P.gym[g];
-      const card = el("div", { class: "card" });
-      const isNext = nextGym && nextGym.g === g;
-      card.append(el("h2", { text: G.name }), el("p", { class: "muted small", text: G.day + (isNext ? ` · next: ${fmtDate(nextGym.d)} (${nextGym.sets} sets)` : "") }));
-      const t = el("table", { class: "tbl" });
-      t.append(el("thead", {}, el("tr", {}, el("th", { "aria-label": "Move" }), el("th", { text: "Exercise" }), el("th", { text: "Sets × reps" }), el("th", { class: "num", text: "Weight" }))));
-      const tb = el("tbody");
-      orderedItems(g).forEach(([name, reps, start, sets]) => {
-        const k = g + ":" + name;
-        const cur = saved[k] != null ? saved[k] : start;
-        const btn = el("button", { type: "button", class: "wbtn", text: typeof cur === "number" ? de(cur) + " kg" : String(cur) });
-        btn.addEventListener("click", () => editWeight(btn, k, cur));
-        tb.append(el("tr", { "data-n": name }, el("td", { class: "drag", "aria-label": "Move " + name, text: "≡" }), el("td", { text: name }), el("td", { text: `${sets || 3} × ${reps}` }), el("td", { class: "num" }, btn)));
-      });
-      dragRows(tb, g);
-      t.append(tb); card.append(t);
-      if (gymOrders()[g]) {
-        const rb = el("button", { type: "button", class: "link-btn", text: "Reset order" });
-        rb.addEventListener("click", () => { const o = gymOrders(); delete o[g]; localStorage.setItem(OK, JSON.stringify(o)); renderGym(); });
-        card.append(rb);
-      }
-      box.append(card);
-    }
-  }
-  function editWeight(btn, k, cur) {
-    const inp = el("input", { type: "text", inputmode: "decimal", class: "winput", value: String(cur) });
-    btn.replaceWith(inp); inp.focus(); inp.select();
-    const done = () => {
-      const raw = inp.value.trim().replace(",", ".");
-      const s = gymWeights();
-      if (raw === "") delete s[k]; else s[k] = isNaN(Number(raw)) ? raw : Number(raw);
-      localStorage.setItem(LS.gym, JSON.stringify(s)); renderGym();
-    };
-    inp.addEventListener("blur", done); inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); });
   }
 
   // ------------------------------------------------------------ render: guide
@@ -3221,15 +3644,17 @@
     window.FX.swapText($("strava-copy"), "Copied");
   });
   $("bike-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.bikeMode", b.dataset.v); ensureBike(); renderBikeKm(S.activities.filter(isRideAct)); });
-  $("tc-go").addEventListener("click", timerToggle);
-  $("tc-stop").addEventListener("click", timerStop);
-  $("rest-go").addEventListener("click", restToggle);
-  $("rest-plus").addEventListener("click", restPlus);
-  $("rest-presets").addEventListener("click", (e) => { const b = e.target.closest("button[data-s]"); if (b) restPreset(Number(b.dataset.s)); });
-  $("rest-pill").addEventListener("click", () => $("rest-card").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" }));
-  new IntersectionObserver((es) => { restCardVisible = es.some((x) => x.isIntersecting); renderRest(); }, { threshold: 0.3 }).observe($("rest-card"));
+  $("gx-start").addEventListener("click", startGym);
+  $("gx-finish").addEventListener("click", finishGym);
+  $("gx-rest").addEventListener("click", restToggle);
+  $("gx-rest-plus").addEventListener("click", restPlus);
+  $("gx-edit").addEventListener("click", () => { gxEdit = !gxEdit; renderGym(); });
+  $("gx-plan").addEventListener("click", () => { const g = curProg(); let d = today(); for (let i = 0; i < 21; i++) { const x = addDays(today(), i); if ((i ? planned(x) : decide(x).s).gym === g) { d = x; break; } } selDay = d; switchTab("plan"); renderWeek(); });
+  $("gx-3d-f").addEventListener("toggle", () => { if ($("gx-3d-f").open) renderGym(); });
+  $("rest-pill").addEventListener("click", () => $("gx-live").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" }));
+  new IntersectionObserver((es) => { restCardVisible = es.some((x) => x.isIntersecting); renderRest(); }, { threshold: 0.3 }).observe($("gx-live"));
   renderRest();
-  $("q-timeoff").addEventListener("click", () => { closeSheets(); S.weekOffset = 0; switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }), 60); });
+  $("q-timeoff").addEventListener("click", () => { closeSheets(); selDay = today(); switchTab("week"); $("avail").open = true; setTimeout(() => $("avail-h").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }), 60); });
   $("ftp-save").addEventListener("click", () => {
     const v = parseInt($("ftp-input").value, 10);
     if (v > 0) localStorage.setItem(LS.ftp, String(v)); else localStorage.removeItem(LS.ftp);
@@ -3244,8 +3669,6 @@
   $("sick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) saveCheckin(today(), { sick: b.dataset.v }); });
   $("av-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; avMode = b.dataset.v; for (const x of $("av-mode").querySelectorAll("button")) x.classList.toggle("on", x === b); });
   $("av-save").addEventListener("click", saveAvail);
-  $("week-prev").addEventListener("click", () => { S.weekOffset--; openRow = null; renderWeek(); });
-  $("week-next").addEventListener("click", () => { S.weekOffset++; openRow = null; renderWeek(); });
   let rz, wasWide = wide(); window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (wide() !== wasWide) { wasWide = wide(); switchTab(currentTab, true); } else if (visible("tab-trends")) renderTrends(); }, 200); });
   // Auto-refresh: a ride from Zwift lands in intervals.icu within a minute or two of saving it.
   // The page reloads data when you open it or come back to it (after 2 min), and every 3 min while it is open.

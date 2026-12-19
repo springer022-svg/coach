@@ -210,3 +210,10 @@ Rules: glass falls back to solid with prefers-reduced-transparency; transforms o
 - Tabs are drawn once per data change (`renderGen` in app.js); switching back to a tab doesn't redraw it.
 - Endless animations (pulse, orb, aurora) are transform/opacity only.
 - Check with the Playwright perf scenario: 4× CPU slowdown, rAF frame times per animation.
+
+## Plan calendar and gym routine (v 2026.12.19-4)
+
+- **No full purple fills.** Max (19 Dec): nothing gets a completely purple background. Filled buttons and selected states use the neutral `--u-fill` (#5E5E68); violet stays for icons, lines and small text.
+- **Kind colours** mark what a day is: bike `#A594FF`, gym `#FFB547`, run `#FF7BAC`, test `#D8FF4F`, rest `#8E8E98`. Planned = dashed ring in the kind colour, done = green icon only.
+- **Plan = calendar.** Day strip (swipe, tap, hold and drag to swap within a week), month sheet behind the calendar button, one day in detail below: header, numbers, one widget per activity, plan and body folded, "More" for the full ride.
+- **Gym routine** follows Max's screenshot: exercise card with picture tile, name, equipment · sets, then Set · kg · Reps · Rest. Start turns it into logging (inputs + done circle that starts the rest timer); Finish saves `coach.gymLog.<date>` and raises the weight when every set hit the top of the range.

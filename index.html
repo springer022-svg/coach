@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.19-2">
+<link rel="stylesheet" href="style.css?v=2026.12.19-4">
 <meta name="description" content="Your training day at a glance: plan, recovery, bike and gym from your intervals.icu data.">
 <title>Training OS · Coach</title>
 </head>
@@ -202,18 +202,19 @@
 
       <!-- Plan -->
       <section class="sec" id="s-plan" data-group="plan" data-title="Plan">
-        <div class="sec-h"><h2>Plan</h2><p>Your week, drag to move</p></div>
+        <div class="sec-h"><h2>Plan</h2></div>
         <div class="grid" id="tab-week">
-          <div class="card span-7 wk-card">
-            <div class="week-nav">
-              <button type="button" class="ibtn" id="week-prev" aria-label="Previous week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-              <div class="week-label" id="week-label"></div>
-              <button type="button" class="ibtn" id="week-next" aria-label="Next week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          <div class="card span-12 cal-card">
+            <div class="cal-top">
+              <button type="button" class="cal-ib" id="cal-month-btn" aria-label="Month view"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path class="dots" d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01"/></svg></button>
+              <div class="cal-title"><b id="cal-month"></b><span id="cal-week"></span></div>
+              <button type="button" class="cal-today" id="cal-today">Today</button>
             </div>
-            <div class="wk-list" id="wk-list"></div>
+            <div class="cal-strip" id="cal-strip" role="listbox" aria-label="Days"></div>
+            <div class="week-sum cal-sum" id="week-sum"></div>
             <p class="wk-hint" id="wk-hint"></p>
-            <div class="week-sum" id="week-sum"></div>
           </div>
+          <div class="span-7"><div class="cal-day" id="cal-day" aria-live="polite"></div></div>
           <div class="span-5 vstack">
             <details class="card fold" id="avail">
               <summary class="card-h" id="avail-h"><h3>Add time off</h3><span class="acc-sum" id="avail-sum"></span><i class="chev" aria-hidden="true"></i></summary>
@@ -238,33 +239,27 @@
       <section class="sec" id="s-gym" data-group="gym" data-title="Gym">
         <div class="sec-h"><h2>Gym</h2></div>
         <div class="grid" id="tab-gym">
-          <div class="card span-7 hero hero-gym">
-            <div class="hero-txt">
-              <p class="hero-k" id="gym-when">Today</p>
-              <h3 class="hero-title" id="gym-title">Gym</h3>
-              <div class="chips" id="gym-targets"></div>
+          <div class="span-7 vstack gx-main">
+            <div class="card gx-head" id="gx-head"></div>
+            <div class="gx-live hidden" id="gx-live">
+              <div class="gl-t"><span class="gl-k">Session</span><b class="tc-time" id="gx-time">00:00</b></div>
+              <button type="button" class="gl-rest" id="gx-rest" aria-label="Rest timer"><span class="gl-k">Rest</span><b id="gx-rest-t">1:30</b><i class="gl-bar"><i id="rest-bar"></i></i></button>
+              <button type="button" class="gl-plus" id="gx-rest-plus" aria-label="15 seconds more">+15</button>
+              <button type="button" class="gl-fin" id="gx-finish">Finish</button>
             </div>
-            <div class="hero-3d tall" id="athlete3d"></div>
+            <div class="gx-rh"><h3 id="gx-rh-t">Routine</h3><button type="button" class="gx-pill" id="gx-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span>Edit</span></button></div>
+            <div id="gx-list" class="gx-list"></div>
+            <div class="gx-actions" id="gx-actions">
+              <button type="button" class="gx-btn" id="gx-plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendar</span></button>
+              <button type="button" class="gx-btn go" id="gx-start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Start</span></button>
+            </div>
           </div>
           <div class="span-5 vstack">
-            <div class="card timer-card" id="gym-timer">
-              <div class="tc-top"><span class="mini-k" id="tc-name">Session</span><span class="mini-k" id="tc-state"></span></div>
-              <div class="tc-row"><span class="tc-time" id="tc-time">00:00:00</span>
-                <span class="tc-btns"><button type="button" class="tc-btn go" id="tc-go" aria-label="Start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button><button type="button" class="tc-btn stop" id="tc-stop" aria-label="Stop and reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg></button></span></div>
-              <div class="tc-stats" id="tc-stats"></div>
-            </div>
-            <div class="card rest-card" id="rest-card">
-              <div class="tc-top"><span class="mini-k">Rest between sets</span><span class="mini-k" id="rest-state"></span></div>
-              <div class="tc-row"><span class="tc-time" id="rest-time">1:30</span>
-                <span class="tc-btns"><button type="button" class="tc-btn plus" id="rest-plus" aria-label="15 seconds more">+15</button><button type="button" class="tc-btn go" id="rest-go" aria-label="Start rest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button></span></div>
-              <div class="rest-presets" id="rest-presets">
-                <button type="button" data-s="60">1:00</button><button type="button" data-s="90">1:30</button><button type="button" data-s="120">2:00</button><button type="button" data-s="180">3:00</button>
-              </div>
-              <div class="rest-bar"><i id="rest-bar"></i></div>
-            </div>
-            <div class="card list-card" id="gym-last"><div class="card-h"><h3>Recent sessions</h3></div><div id="gym-recent"></div></div>
+            <div class="card gx-w" id="gx-week"></div>
+            <details class="card fold" id="gx-prog-f"><summary class="card-h"><h3>Progress</h3><span class="acc-sum" id="gx-prog-sum"></span><i class="chev" aria-hidden="true"></i></summary><div id="gx-prog"></div></details>
+            <details class="card fold list-card" id="gx-hist-f"><summary class="card-h"><h3>Recent sessions</h3><i class="chev" aria-hidden="true"></i></summary><div id="gym-recent"></div></details>
+            <details class="card fold" id="gx-3d-f"><summary class="card-h"><h3>Muscles</h3><span class="acc-sum" id="gx-3d-sum"></span><i class="chev" aria-hidden="true"></i></summary><div class="hero-3d tall gx-3d" id="athlete3d"></div></details>
           </div>
-          <div class="span-12"><div class="card-h pad"><div><h3>Your program</h3><p>Tap a weight to change it, drag the handle to reorder</p></div><button type="button" class="info-btn" data-info="gym" aria-label="How to progress">i</button></div><div id="gym-list" class="gym-list"></div></div>
         </div>
       </section>
 
@@ -413,6 +408,19 @@
   <button class="sheet-btn ghost" data-close type="button">Close</button>
 </div>
 
+<div class="sheet hidden" id="month-sheet" role="dialog" aria-labelledby="ms-title">
+  <div class="grab"></div>
+  <div class="ms-top">
+    <button type="button" class="cal-ib" id="ms-prev" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 id="ms-title"></h2>
+    <button type="button" class="cal-ib" id="ms-next" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="ms-sum" id="ms-sum"></div>
+  <div class="ms-wd" aria-hidden="true"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+  <div class="ms-grid" id="ms-grid"></div>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
 <div class="sheet hidden" id="detail" role="dialog" aria-labelledby="detail-title">
   <div class="grab"></div>
   <h2 id="detail-title"></h2>
@@ -483,11 +491,11 @@
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.19-2"></script>
-<script src="os-calc.js?v=2026.12.19-2"></script>
-<script src="os.js?v=2026.12.19-2"></script>
-<script src="motion.js?v=2026.12.19-2"></script>
-<script src="food.js?v=2026.12.19-2"></script>
-<script src="app.js?v=2026.12.19-2"></script>
+<script src="plan.js?v=2026.12.19-4"></script>
+<script src="os-calc.js?v=2026.12.19-4"></script>
+<script src="os.js?v=2026.12.19-4"></script>
+<script src="motion.js?v=2026.12.19-4"></script>
+<script src="food.js?v=2026.12.19-4"></script>
+<script src="app.js?v=2026.12.19-4"></script>
 </body>
 </html>
