@@ -1,4 +1,4 @@
-// 3D scenes for the Coach page: an unbranded gravel bike built from simple shapes in code
+// 3D scenes for the Coach page: Max's bike model with crisp code-built wheels (a fully code-built bike is the fallback)
 // (optionally on a generic smart trainer), and a realistic athlete body made from the
 // MakeHuman base mesh (CC0 1.0) with highlighted muscle groups.
 import * as T from "./vendor/three-r187-hd.min.js";
@@ -416,9 +416,11 @@ export function mountBike(host, opt) {
   let rear = null;
   if (!indoor) { rear = wheel(true); rear.position.copy(R); bike.add(rear); }
   // calipers
+  const calipers = [];
   for (const [P, ang] of [[F, 2.1], [R, 0.35]]) {
     const c = add(new T.Mesh(ext(roundRect(0.058, 0.026, 0.01), 0.024, 0.003), satin));
     c.position.set(P.x + Math.cos(ang) * 0.072, P.y + Math.sin(ang) * 0.072, -0.05); c.rotation.z = ang + Math.PI / 2;
+    calipers.push(c); c.userData.ang = ang;
   }
 
   // ---- drivetrain: cassette, derailleur, chainset, chain, pedals
@@ -532,25 +534,24 @@ export function mountBike(host, opt) {
     new T.GLTFLoader().load(url, (g) => {
       const m = g.scene;
       m.traverse((o) => { if (o.isMesh) { o.castShadow = true; const mt = o.material; if (mt.normalScale) mt.normalScale.multiplyScalar(0.6); } });
+      // the generated wheels are lumpy (wobbly spokes, blobby tyres): drop them and keep the crisp code-built
+      // wheels, hubs and calipers instead (the front-wheel triangles are already cut out of the file)
       const rearW = m.getObjectByName("rear");
-      if (indoor && rearW) rearW.parent.remove(rearW); // direct-drive trainer: no rear wheel
+      if (rearW) rearW.parent.remove(rearW);
       m.scale.setScalar(MS); m.position.set(R.x - MR[0] * MS, R.y - MR[1] * MS, 0);
-      for (const c of [...bike.children]) if (!kit.includes(c)) { bike.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+      const keep = [...kit, front, ...calipers]; if (rear) keep.push(rear);
+      for (const c of [...bike.children]) if (!keep.includes(c)) { bike.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
       bike.add(m);
       const Fm = W2(MF[0], MF[1]);
       if (blkRef) blkRef.position.x = Fm.x;
+      front.position.set(Fm.x, Fm.y, 0);
+      calipers[0].position.set(Fm.x + Math.cos(calipers[0].userData.ang) * 0.072, Fm.y + Math.sin(calipers[0].userData.ang) * 0.072, -0.05);
       // bottle cages on the model's down tube and seat tube
       const dA = W2(-0.0412, 0.1643), dB = W2(0.1655, 0.4195), sA = W2(-0.0537, 0.1717), sB = W2(-0.1256, 0.4312);
       const dD = new T.Vector3().subVectors(dB, dA).normalize(), sD = new T.Vector3().subVectors(sB, sA).normalize();
       const dN = V(-dD.y, dD.x), sN = V(sD.y, -sD.x);
       bike.add(cage(dA.clone().lerp(dB, 0.3).addScaledVector(dN, 0.033), dD, dN));
       bike.add(cage(sA.clone().lerp(sB, 0.2).addScaledVector(sN, 0.027), sD, sN));
-      // DT SWISS on the rims
-      if (opt.logos !== false) for (const [c, on] of [[Fm, true], [R, !indoor]]) {
-        if (!on) continue;
-        const a = rimDecal(0.2728, 0.2933, 0.0216, false), b = rimDecal(0.2728, 0.2933, -0.0216, true);
-        a.position.x = b.position.x = c.x; a.position.y = b.position.y = c.y; bike.add(a, b);
-      }
       bike.traverse((o) => { if (o.isMesh && !o.userData.decal) o.castShadow = true; });
       S.model = m;
     }, undefined, (e) => console.warn("bike model", e));
