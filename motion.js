@@ -192,7 +192,7 @@
   }
 
   // ------------------------------------------------------------ confetti burst
-  const CONF = ["#7B61FF", "#A594FF", "#C9BDFF", "#D8FF4F", "#34C759", "#FFFFFF", "#FF9F5A"];
+  const CONF = ["#7B61FF", "#A594FF", "#C9BDFF", "#D8FF4F", "#34C759", "#FFFFFF", "#FF7B7B"];
   function confetti(x, y, n) {
     if (!ok()) return;
     if (x == null) { x = window.innerWidth / 2; y = window.innerHeight * 0.35; }
