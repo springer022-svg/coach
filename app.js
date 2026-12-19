@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.19-2";
+  const BUILD = "2026.12.19-3";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -641,7 +641,11 @@
     $("ss-title").textContent = s.title;
     const st = ds.state === "ok" ? "Done" : ds.state === "skip" ? "Rest day" : ds.state === "part" ? "Partly done" : s.kind === "rest" ? "Rest day" : "Planned";
     $("ss-sub").textContent = fmtDate(d, { weekday: "long" }) + " · " + st;
-    const body = clear($("ss-body"));
+    sessionBody(d, r, clear($("ss-body")), true);
+  }
+  /** The session as tiles and rows; used in the Details sheet and in an opened Plan row. */
+  function sessionBody(d, r, body, recovery) {
+    const s = r.s;
 
     // structure: from the calendar workout when there is one, else from the plan text
     const text = (s.evs || []).map((e) => e.description).join("\n");
@@ -699,6 +703,7 @@
     if (rest.length) body.append(ssCard("Notes", ...rest.map((n) => ssRow(/zone 2 =|watts|ftp/i.test(n) ? "bike" : /gym|sets|reps/i.test(n) ? "gym" : "info", n.replace(/\.$/, "")))));
 
     // recovery numbers instead of sentences
+    if (!recovery) return;
     const w = S.wellness[d] || {}, base = baselineRhr(d), hn = hrvNorm(d), sl = sleepH(d);
     const rhr = w.restingHR != null ? Math.round(w.restingHR) : null, up = rhr != null && base ? Math.round(rhr - base) : null;
     body.append(ssCard("Recovery today", el("div", { class: "ss-stats four" },
@@ -1603,25 +1608,25 @@
       grip.innerHTML = GRIP; // constant markup only
       if (!mv) grip.disabled = true;
       const a0 = acts.find(isRideAct) || acts[0];
-      const sub = L && !a0 ? (L.s === "skip" ? "Rest day" + (L.moved ? " · moved to " + wday(L.moved) : "") : lg ? "Logged instead of: " + s.title : "Logged: as planned" + (s.mins ? " · " + hm(s.mins) : ""))
+      const sub = L && !a0 ? (L.s === "skip" ? (L.moved ? s.title + " moved to " + wday(L.moved) : "Time to recharge") : lg ? "Logged instead of: " + s.title : "Logged: as planned" + (s.mins ? " · " + hm(s.mins) : ""))
         : a0 ? "Done: " + (a0.distance ? round(a0.distance / 1000, 1) + " km · " : "") + hm((a0.moving_time || a0.elapsed_time || 0) / 60)
         : s.swapped ? (s.mins ? hm(s.mins) + " · " : "") + "changed" : s.mins ? hm(s.mins) : "";
-      const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: lg && !a0 ? lg.title : s.title }), sub ? el("small", { class: (s.swapped || L) && !a0 ? "mv" : "", text: sub }) : null);
+      const t = el("button", { type: "button", class: "wk-t", "aria-expanded": openRow === d ? "true" : "false" }, el("b", { text: L && L.s === "skip" && !a0 ? "Rest day" : lg && !a0 ? lg.title : s.title }), sub ? el("small", { class: (s.swapped || L) && !a0 ? "mv" : "", text: sub }) : null);
       t.addEventListener("click", () => { openRow = openRow === d ? null : d; renderWeek(); });
-      const c = el("span", { class: "wk-c" + (ds.state === "ok" ? " on" : "") }); if (ds.state === "ok") { c.append(icon("check")); if (window.FX.first("wk:" + d)) c.classList.add("fresh"); }
+      const c = el("span", { class: "wk-c" + (ds.state === "ok" ? " on" : ds.state === "skip" ? " rest" : "") }); if (ds.state === "skip") c.append(icon("moon")); if (ds.state === "ok") { c.append(icon("check")); if (window.FX.first("wk:" + d)) c.classList.add("fresh"); }
       row.append(grip, el("div", { class: "wk-d" }, el("b", { text: parse(d).toLocaleDateString("en-GB", { weekday: "short" }).replace(".", "") }), el("span", { text: parse(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) })), t, c);
       if (openRow === d) {
         const x = el("div", { class: "wk-x" });
-        const ul = el("ul", { class: "lines" });
-        if (s.adjusted) ul.append(el("li", { class: "adj", text: s.adjusted }));
-        for (const l of s.lines) ul.append(el("li", { text: l }));
-        x.append(ul);
-        for (const a of acts) x.append(el("div", { class: "done" }, el("span", { class: "check", text: "✓" }), el("span", { text: `${a.name || a.type} · ${hm((a.moving_time || a.elapsed_time || 0) / 60)}${a.icu_training_load ? " · " + a.icu_training_load + " load" : ""}` })));
+        const skip = L && L.s === "skip";
+        if (skip) x.append(el("div", { class: "ss-card rest" }, ssRow("moon", L.auto ? "Nothing recorded, so this was a rest day" : "Rest day instead"), ssRow("info", "Planned", s.title, "muted"), L.moved ? ssRow("bike", "Session moved to", wday(L.moved), "muted") : null));
+        else {
+          if (lg) x.append(el("div", { class: "ss-card" }, ssRow("check", "You did", lg.title)));
+          if (acts.length) x.append(el("div", { class: "ss-card" }, ...acts.map((a) => ssRow(isGymAct(a) ? "gym" : "bike", a.name || a.type, [hm((a.moving_time || a.elapsed_time || 0) / 60), a.icu_training_load ? a.icu_training_load + " load" : null].filter(Boolean).join(" · ")))));
+          sessionBody(d, isT ? decide(d) : { s, plan: s, a: { reasons: [] }, changed: false }, x, false);
+        }
         const btns = el("div", { class: "wk-btns" });
         if (d >= today() && ds.state !== "ok" && ds.state !== "skip") btns.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
         if (d <= today()) btns.append(moBtn(L ? "Edit what you did" : d === today() ? "Log what you did" : "What did you do?", "sheet-btn" + (d === today() && ds.state !== "ok" ? " ghost" : ""), () => openLog(d)));
-        if (lg) ul.prepend(el("li", { class: "adj", text: "You did: " + lg.title }));
-        if (L && L.s === "skip") ul.prepend(el("li", { class: "adj", text: L.auto ? "Nothing was recorded, so this day counts as a rest day." : "Skipped: counts as a rest day." }));
         x.append(btns);
         row.append(x);
       }
