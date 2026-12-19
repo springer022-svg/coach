@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.19-5";
+  const BUILD = "2026.12.19-9";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -1393,7 +1393,7 @@
     if (window.OS && window.OS.placeKnob) window.OS.placeKnob($("bike-mode"));
     if (bike3d && bikeMode === mode) return;
     const M = await scenes(); if (!M) { $("bike3d").classList.add("hidden"); return; }
-    try { if (bike3d) bike3d.dispose(); bike3d = M.mountBike($("bike3d"), { indoor: mode === "indoor", model: "vendor/models/grizl.glb?v=" + BUILD }); bikeMode = mode; }
+    try { if (bike3d) bike3d.dispose(); bike3d = M.mountBike($("bike3d"), { indoor: mode === "indoor" }); bikeMode = mode; }
     catch (e) { $("bike3d").classList.add("hidden"); }
   }
 

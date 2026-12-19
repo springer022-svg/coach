@@ -1,4 +1,4 @@
-// 3D scenes for the Coach page: an unbranded gravel bike built from simple shapes in code
+// 3D scenes for the Coach page: Max's bike model with crisp code-built wheels (a fully code-built bike is the fallback)
 // (optionally on a generic smart trainer), and a realistic athlete body made from the
 // MakeHuman base mesh (CC0 1.0) with highlighted muscle groups.
 import * as T from "./vendor/three-r187-hd.min.js";
@@ -228,7 +228,7 @@ function rimDecal(r0, r1, z, mirror) {
   m.position.z = z; if (mirror) m.rotation.y = Math.PI; return m;
 }
 
-// ---- Max's bottle: pearly translucent white, white cap, "RIDE WITH FRIENDS" box label
+// ---- Max's bottle: pearly translucent white, white cap, no label
 function bottle(face) {
   const g = new T.Group(), H = 0.155, n = 40, prof = [[0, 0]];
   for (let i = 0; i <= n; i++) {
@@ -238,20 +238,9 @@ function bottle(face) {
     if (y > 0.135) r = lerp(0.0365, 0.029, (y - 0.135) / 0.02);
     prof.push([r, y]);
   }
-  const tex = canvasTex(2048, 1024, (c, W, Hc) => {
-    const sx = W / (TAU * 0.0365), sy = Hc / H;
-    const X = (u) => W / 2 + u * sx, Y = (y) => Hc - y * sy;
-    c.fillStyle = "#121214"; c.strokeStyle = "#121214";
-    for (const yl of [0.101, 0.06]) { c.fillRect(X(-0.07), Y(yl) - 0.0013 * sy / 2, 0.14 * sx, 0.0013 * sy); }
-    const text = (str, u, y, capM, font, stretch) => { c.save(); c.translate(X(u), Y(y)); c.scale((stretch || 1) * (sx / sy), 1); c.font = font.replace("#", Math.round(capM * sy * 1.38) + "px"); c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText(str, 0, 0); c.restore(); };
-    text("RIDE WITH", 0, 0.0835, 0.0135, `italic 900 # ${FONT}`, 0.92);
-    text("FRIENDS", 0, 0.0655, 0.0135, `italic 900 # ${FONT}`, 0.92);
-    text("CAF\u00c9 DU CYCLISTE", 0, 0.045, 0.0068, `800 # ${FONT}`, 0.62);
-  });
   const pearl = new T.MeshPhysicalMaterial({ color: 0xf3f0e8, roughness: 0.32, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.25, sheen: 0.6, sheenColor: new T.Color(0xffffff), transparent: true, opacity: 0.94 });
   const body = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)), 96), pearl);
-  const lab = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r * 1.004, y)), 96), decalMat(tex));
-  lab.rotation.y = face || 0; g.add(body, lab);
+  g.add(body);
   const capM = new T.MeshPhysicalMaterial({ color: 0xf1eee6, roughness: 0.45, clearcoat: 0.3, sheen: 0.5, sheenColor: new T.Color(0xffffff) });
   const cap = [[0, H - 0.002], [0.0305, H - 0.002], [0.031, H + 0.004], [0.0315, H + 0.016], [0.026, H + 0.03], [0.012, H + 0.036], [0.0085, H + 0.037], [0.0085, H + 0.05], [0.006, H + 0.052], [0, H + 0.052]];
   g.add(new T.Mesh(new T.LatheGeometry(cap.map(([r, y]) => new T.Vector2(r, y)), 64), capM));
@@ -287,7 +276,7 @@ export function mountBike(host, opt) {
   // ---- frame
   const dtPts = [BB.clone().add(V(0.01, 0.01)), BB.clone().lerp(HB, 0.5).add(V(0, 0.004)), HB.clone().add(V(-0.005, 0.012))], dtProf = taper(0.03, 0.04, 0.036, 0.031);
   add(new T.Mesh(sweep(dtPts, dtProf, { n: 2.7 }), paint));
-  const logos = opt.logos !== false;
+  const logos = opt.logos === true;
   if (logos) add(tubeDecal(dtPts, dtProf, 0.42, 0.97, "CANYON", { n: 2.7, h: 0.8, fit: 0.95, spacing: 0.42, font: `800 # ${FONT}`, color: "#1a1930" }));
   const ttPts = [SC.clone().add(V(-0.01, 0.0)), SC.clone().lerp(HT, 0.5).add(V(0, 0.006)), HT.clone().add(V(0.004, -0.012))], ttProf = taper(0.019, 0.022, 0.021, 0.024);
   add(new T.Mesh(sweep(ttPts, ttProf, { n: 2.4 }), paint));
@@ -300,7 +289,7 @@ export function mountBike(host, opt) {
     add(new T.Mesh(sweep([V(BB.x - 0.03, BB.y - 0.006, 0.03 * z), V(lerp(BB.x, R.x, 0.45), lerp(BB.y, R.y, 0.45) - 0.008, 0.058 * z), V(R.x + 0.022, R.y + 0.002, 0.066 * z)], taper(0.017, 0.010, 0.013, 0.009)), paint));
     const ssPts = [V(SSJ.x + 0.006, SSJ.y, 0.012 * z), V(lerp(SSJ.x, R.x, 0.35), lerp(SSJ.y, R.y, 0.35) + 0.004, 0.05 * z), V(R.x + 0.012, R.y + 0.024, 0.066 * z)], ssProf = taper(0.012, 0.008, 0.011, 0.008);
     add(new T.Mesh(sweep(ssPts, ssProf), paint));
-    if (opt.logos !== false) add(tubeDecal(ssPts, ssProf, 0.2, 0.34, "GRIZL", { h: 0.62, fit: 0.9, spacing: 0.2, sx: 0.6, font: `800 # ${FONT}`, color: "#1a1930", rev: true }));
+    if (opt.logos === true) add(tubeDecal(ssPts, ssProf, 0.2, 0.34, "GRIZL", { h: 0.62, fit: 0.9, spacing: 0.2, sx: 0.6, font: `800 # ${FONT}`, color: "#1a1930", rev: true }));
     add(blobAt(V(R.x + 0.012, R.y + 0.006, 0.066 * z), 0.02, 0.026, 0.008, paint));
     // fork legs
     add(new T.Mesh(sweep([V(HB.x - 0.004, HB.y - 0.018, 0.044 * z), V(HB.x + 0.03, HB.y - 0.12, 0.054 * z), V(F.x - 0.035, F.y + 0.09, 0.058 * z), V(F.x - 0.002, F.y + 0.006, 0.058 * z)], taper(0.021, 0.011, 0.016, 0.0095)), paint));
@@ -344,8 +333,6 @@ export function mountBike(host, opt) {
     add(new T.Mesh(sweep(bar, (t) => [t < 0.1 ? 0.0159 : 0.0125, t < 0.1 ? 0.0159 : 0.0125], { segs: 90, rad: 18 }), tape));
     add(new T.Mesh(sweep([V(ST.x + 0.07, ST.y - 0.002, 0.209 * z), V(ST.x + 0.1, ST.y + 0.008, 0.212 * z), V(ST.x + 0.125, ST.y + 0.03, 0.214 * z)], (t) => [0.013 + 0.005 * Math.sin(Math.PI * t * 0.9), 0.0125 - 0.003 * t], { segs: 24 }), satin));
     add(new T.Mesh(sweep([V(ST.x + 0.118, ST.y + 0.018, 0.215 * z), V(ST.x + 0.13, ST.y - 0.03, 0.218 * z), V(ST.x + 0.122, ST.y - 0.085, 0.224 * z), V(ST.x + 0.105, ST.y - 0.115, 0.228 * z)], taper(0.009, 0.006, 0.005, 0.004), { segs: 24, rad: 14 }), satin));
-    // brake hose / wire
-    add(new T.Mesh(sweep([V(ST.x + 0.07, ST.y - 0.01, 0.2 * z), V(ST.x + 0.02, ST.y - 0.06, 0.12 * z), V(HT.x + 0.02, HT.y - 0.03, 0.03 * z), V(HT.x - 0.01, HT.y - 0.05, 0.02 * z)], () => [0.0028, 0.0028], { rad: 8 }), satin));
   }
   // ---- bottle cages
   function cage(p, d, n) {
@@ -416,9 +403,11 @@ export function mountBike(host, opt) {
   let rear = null;
   if (!indoor) { rear = wheel(true); rear.position.copy(R); bike.add(rear); }
   // calipers
+  const calipers = [];
   for (const [P, ang] of [[F, 2.1], [R, 0.35]]) {
     const c = add(new T.Mesh(ext(roundRect(0.058, 0.026, 0.01), 0.024, 0.003), satin));
     c.position.set(P.x + Math.cos(ang) * 0.072, P.y + Math.sin(ang) * 0.072, -0.05); c.rotation.z = ang + Math.PI / 2;
+    calipers.push(c); c.userData.ang = ang;
   }
 
   // ---- drivetrain: cassette, derailleur, chainset, chain, pedals
@@ -532,25 +521,24 @@ export function mountBike(host, opt) {
     new T.GLTFLoader().load(url, (g) => {
       const m = g.scene;
       m.traverse((o) => { if (o.isMesh) { o.castShadow = true; const mt = o.material; if (mt.normalScale) mt.normalScale.multiplyScalar(0.6); } });
+      // the generated wheels are lumpy (wobbly spokes, blobby tyres): drop them and keep the crisp code-built
+      // wheels, hubs and calipers instead (the front-wheel triangles are already cut out of the file)
       const rearW = m.getObjectByName("rear");
-      if (indoor && rearW) rearW.parent.remove(rearW); // direct-drive trainer: no rear wheel
+      if (rearW) rearW.parent.remove(rearW);
       m.scale.setScalar(MS); m.position.set(R.x - MR[0] * MS, R.y - MR[1] * MS, 0);
-      for (const c of [...bike.children]) if (!kit.includes(c)) { bike.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+      const keep = [...kit, front, ...calipers]; if (rear) keep.push(rear);
+      for (const c of [...bike.children]) if (!keep.includes(c)) { bike.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
       bike.add(m);
       const Fm = W2(MF[0], MF[1]);
       if (blkRef) blkRef.position.x = Fm.x;
+      front.position.set(Fm.x, Fm.y, 0);
+      calipers[0].position.set(Fm.x + Math.cos(calipers[0].userData.ang) * 0.072, Fm.y + Math.sin(calipers[0].userData.ang) * 0.072, -0.05);
       // bottle cages on the model's down tube and seat tube
       const dA = W2(-0.0412, 0.1643), dB = W2(0.1655, 0.4195), sA = W2(-0.0537, 0.1717), sB = W2(-0.1256, 0.4312);
       const dD = new T.Vector3().subVectors(dB, dA).normalize(), sD = new T.Vector3().subVectors(sB, sA).normalize();
       const dN = V(-dD.y, dD.x), sN = V(sD.y, -sD.x);
       bike.add(cage(dA.clone().lerp(dB, 0.3).addScaledVector(dN, 0.033), dD, dN));
       bike.add(cage(sA.clone().lerp(sB, 0.2).addScaledVector(sN, 0.027), sD, sN));
-      // DT SWISS on the rims
-      if (opt.logos !== false) for (const [c, on] of [[Fm, true], [R, !indoor]]) {
-        if (!on) continue;
-        const a = rimDecal(0.2728, 0.2933, 0.0216, false), b = rimDecal(0.2728, 0.2933, -0.0216, true);
-        a.position.x = b.position.x = c.x; a.position.y = b.position.y = c.y; bike.add(a, b);
-      }
       bike.traverse((o) => { if (o.isMesh && !o.userData.decal) o.castShadow = true; });
       S.model = m;
     }, undefined, (e) => console.warn("bike model", e));
