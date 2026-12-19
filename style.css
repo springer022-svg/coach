@@ -7,7 +7,7 @@
   --ink: #F5F5F7; --ink-2: #C4C4CC; --ink-3: #A8A8B2; --deco: #5E5E66;
   --u: #7B61FF; --u2: #A594FF; --u-fill: #6A4FF0; --on-light: #17151F; --ut: #C9BDFF; --us: rgba(123, 97, 255, .2);
   --r1: #2E2759; --r2: #463A9E; --r3: #6650E0; --r4: #8B78FF; --r5: #B4A6FF;
-  --lime: #D8FF4F; --warn: #FF9F5A; --warn-bg: rgba(255, 140, 60, .16); --red: #FF453A; --neu: #4A4A52;
+  --lime: #D8FF4F; --warn: #FF7B7B; --warn-bg: rgba(255, 105, 105, .16); --red: #FF453A; --neu: #4A4A52;
   --good: #34C759;
   /* names the older components use */
   --c1: var(--u); --c2: var(--ink); --blue: var(--u); --blue-2: var(--u2); --blue-soft: var(--us); --blue-ink: var(--ut);
@@ -1579,7 +1579,7 @@ body.skel .fab { display: none; }
 .wk-btns .sheet-btn { flex: 1 1 140px; }
 .wk-row.isskip .wk-t b { color: rgba(255, 140, 130, .8); text-decoration: line-through; text-decoration-color: rgba(255, 105, 97, .75); text-decoration-thickness: 1.5px; }
 .wk-row.isskip .wk-t small { color: var(--ink-2); }
-.th-st.skip { background: rgba(255, 159, 10, .22); color: #FFC56B; }
+.th-st.skip { background: rgba(255, 105, 105, .2); color: #FFA3A3; }
 @media (hover: hover) { .ce-chips button:not(.on):hover, .ce-open:not(.on):hover, .ce-step:hover { background-color: rgba(255, 255, 255, .16); } }
 
 /* ===================== iOS pass (18 Dec): the 10 navigation patterns, Apple style ===================== */
@@ -1726,7 +1726,7 @@ body.skel .fab { display: none; }
   background: rgba(118, 118, 128, .2); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .1); animation: ncin .5s var(--ios-spring) both; }
 button.nc-n:active { transform: scale(.98); }
 .nc-ic { display: block; width: 38px; height: 38px; padding: 9px; box-sizing: border-box; border-radius: 10px; background: linear-gradient(180deg, #8F7BFF, #5B3CF0); color: #fff; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.k-ok .nc-ic { background: linear-gradient(180deg, #34C759, #1E9E43); } .k-warn .nc-ic { background: linear-gradient(180deg, #FFB340, #FF9500); }
+.k-ok .nc-ic { background: linear-gradient(180deg, #34C759, #1E9E43); } .k-warn .nc-ic { background: linear-gradient(180deg, #FF8A8A, #F05A5A); }
 .nc-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .nc-n.new .nc-top b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #0A84FF; vertical-align: middle; }
 .nc-top { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; }

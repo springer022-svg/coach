@@ -9,7 +9,7 @@
   const NS = "http://www.w3.org/2000/svg";
   const COL = {
     u: "#7B61FF", u2: "#9580FF", ut: "#C9BDFF", us: "rgba(123,97,255,.2)", ramp: ["#2E2759", "#463A9E", "#6650E0", "#8B78FF", "#B4A6FF"],
-    empty: "rgba(255,255,255,.06)", lime: "#D8FF4F", warn: "#FF9F5A", warnBg: "rgba(255,140,60,.16)", neu: "#4A4A52", ink: "#F5F5F7", ink2: "#C4C4CC", ink3: "#93939C",
+    empty: "rgba(255,255,255,.06)", lime: "#D8FF4F", warn: "#FF7B7B", warnBg: "rgba(255,105,105,.16)", neu: "#4A4A52", ink: "#F5F5F7", ink2: "#C4C4CC", ink3: "#93939C",
     grid: "rgba(255,255,255,.08)", red: "#FF453A"
   };
   /** 0–1 to a colour from red (0) over yellow to green (1), for every 0–100 score on the page */
