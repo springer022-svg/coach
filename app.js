@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.19-4";
+  const BUILD = "2026.12.19-5";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -493,7 +493,7 @@
     return true;
   }
   // only the fields the page uses go into the offline copy
-  const KEEP = ["id", "start_date_local", "type", "name", "description", "moving_time", "elapsed_time", "distance", "trainer", "average_heartrate", "max_heartrate", "total_elevation_gain", "calories", "average_cadence", "icu_weighted_avg_watts", "icu_average_watts", "icu_training_load", "icu_intensity", "icu_rolling_ftp", "icu_ftp", "average_speed", "gear", "device_name", "kg_lifted", "icu_efficiency_factor", "external_id", "source", "icu_zone_times", "icu_hr_zone_times", "decoupling", "icu_variability_index"];
+  const KEEP = ["id", "start_date_local", "type", "name", "description", "moving_time", "elapsed_time", "distance", "trainer", "average_heartrate", "max_heartrate", "total_elevation_gain", "calories", "average_cadence", "icu_weighted_avg_watts", "icu_average_watts", "icu_training_load", "icu_intensity", "icu_rolling_ftp", "icu_ftp", "average_speed", "gear", "device_name", "kg_lifted", "icu_efficiency_factor", "external_id", "source", "icu_zone_times", "icu_hr_zone_times", "decoupling", "icu_variability_index", "icu_rpe"];
   // intervals.icu hides activities it got from Strava (only id + date come through). Zwift rides arrive directly,
   // so a Strava activity is almost always a Bevel gym session: on a gym day it counts as that session.
   function fillStravaStubs() {
@@ -568,12 +568,13 @@
     lastToday.d = d; lastToday.state = ds.state;
     clear($("today-ic")).append(icon(kindIcon(r.s)));
     const dn = clear($("today-done"));
-    dn.classList.toggle("hidden", !ds.acts.length);
-    for (const a of ds.acts.slice(0, 2)) {
+    const shown = dayActs(d);
+    dn.classList.toggle("hidden", !shown.length);
+    for (const a of shown.slice(0, 3)) {
       const mins = (a.moving_time || a.elapsed_time || 0) / 60;
       const bits = [hm(mins)]; if (a.distance) bits.push(de(round(a.distance / 1000, 1)) + " km"); if (a.icu_training_load) bits.push(a.icu_training_load + " load");
       const row = el("button", { type: "button", class: "th-done" }, el("span", { class: "ck", text: "✓" }), el("span", null, el("b", { text: a.name || a.type }), document.createTextNode(" · " + bits.join(" · "))));
-      row.addEventListener("click", (e) => { e.stopPropagation(); openActivity(a.id); });
+      row.addEventListener("click", (e) => { e.stopPropagation(); openAct(a); });
       dn.append(row);
     }
     // before the session: change it; once done (or skipped): edit what you actually did
@@ -833,6 +834,9 @@
     fork: '<svg viewBox="0 0 24 24"><path d="M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M9 3v6M16.5 21V3c-2 1-3 3.5-3 7 0 1.5 1 2.5 3 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     alert: '<svg viewBox="0 0 24 24"><path d="M12 4l9 16H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    merge: '<svg viewBox="0 0 24 24"><path d="M6 4v4a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M18 4v4a4 4 0 0 1-4 4M6 20v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    split: '<svg viewBox="0 0 24 24"><path d="M12 20v-7M12 13L6 6M12 13l6-7M6 6v4M6 6h4M18 6v4M18 6h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
   function icon(name) { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; } // constant markup only
@@ -1781,7 +1785,235 @@
 
   // ------------------------------------------------------------ render: week
   const isRide = (a) => /Ride/.test(a.type || "");
-  function actsOn(d) { return S.activities.filter((a) => (a.start_date_local || "").slice(0, 10) === d); }
+  // ------------------------------------------------------------ several sessions per day
+  // coach.extra.<date> = [{ id, t: gym|ride|out|run|other, m, rpe, g, n, link, icu }]: sessions you add yourself.
+  // link = a recorded activity (Zwift, Strava, Bevel…) that belongs to this entry; icu = the manual activity this page made in intervals.icu.
+  LS.extra = (d) => "coach.extra." + d;
+  LS.split = (d) => "coach.split." + d;
+  let exCache = null;
+  function extrasOf(d) { try { return JSON.parse(localStorage.getItem(LS.extra(d)) || "[]") || []; } catch (e) { return []; } }
+  function setExtras(d, arr) { exCache = null; if (arr && arr.length) localStorage.setItem(LS.extra(d), JSON.stringify(arr)); else localStorage.removeItem(LS.extra(d)); }
+  /** which recorded activity was linked to which day (and how hard it felt) */
+  function linkMap() {
+    if (exCache) return exCache;
+    const to = {}, rpe = {}, entry = {};
+    for (let k = 0; k < localStorage.length; k++) {
+      const key = localStorage.key(k); if (!key || key.indexOf("coach.extra.") !== 0) continue;
+      const d = key.slice(12);
+      for (const e of extrasOf(d)) if (e.link) { to[String(e.link)] = d; if (e.rpe) rpe[String(e.link)] = e.rpe; entry[String(e.link)] = { d, id: e.id }; }
+    }
+    return (exCache = { to, rpe, entry });
+  }
+  const EX_TYPE = { gym: "WeightTraining", ride: "VirtualRide", out: "Ride", run: "Run", other: "Workout" };
+  const EX_NAME = (e) => e.t === "gym" ? (P.gym[e.g] ? P.gym[e.g].name : "Gym session") : e.t === "ride" ? "Indoor ride" : e.t === "out" ? "Outdoor ride" : e.t === "run" ? "Run" : (e.n || "Other training");
+  /** an entry you added, shaped like an activity so the day, the week and "done" treat it the same */
+  function manualAct(d, e) {
+    return { id: "m:" + d + ":" + e.id, manual: true, entry: e, day: d, type: EX_TYPE[e.t] || "Workout", name: EX_NAME(e), moving_time: (e.m || 0) * 60, start_date_local: d + "T" + (e.time || "12:00") + ":00", icu_rpe: e.rpe || null, description: e.t !== "other" ? e.n || "" : "" };
+  }
+  /** made by this page in intervals.icu (not a real recording) */
+  const coachMade = (a) => /^coach-/.test(a.external_id || "") || /Added in Coach/.test(a.description || "");
+  const sameKind = (e, a) => e.t === "gym" ? isGymAct(a) : e.t === "run" ? /Run|Walk/.test(a.type || "") : e.t === "other" ? !isRideAct(a) && !isGymAct(a) : isRideAct(a);
+  function actsOn(d) {
+    const L = linkMap(), out = [];
+    for (const a of S.activities) {
+      const to = L.to[String(a.id)];
+      if (to ? to === d : (a.start_date_local || "").slice(0, 10) === d) { if (L.rpe[String(a.id)] && !a.icu_rpe) a.coachRpe = L.rpe[String(a.id)]; out.push(a); }
+    }
+    // an added session only counts while nothing real of the same kind was recorded that day
+    const ex = extrasOf(d), has = (id) => S.activities.some((a) => String(a.id) === String(id));
+    const claimed = new Set(ex.filter((e) => e.link && String(e.link) !== String(e.icu || "")).map((e) => String(e.link)));
+    for (const e of ex) {
+      const own = e.icu && String(e.link) === String(e.icu);
+      if (e.link && !own) { if (!has(e.link)) out.push(manualAct(d, e)); continue; }
+      const cover = out.find((a) => !a.manual && !coachMade(a) && !claimed.has(String(a.id)) && sameKind(e, a));
+      if (cover) {
+        claimed.add(String(cover.id));
+        if (e.rpe && !cover.icu_rpe) cover.coachRpe = e.rpe;
+        if (own) { const k = out.findIndex((a) => String(a.id) === String(e.icu)); if (k >= 0) out.splice(k, 1); }
+        replaceLater(d, e, cover);
+        continue;
+      }
+      if (!own || !has(e.icu)) out.push(manualAct(d, e));
+    }
+    return out;
+  }
+  /** a real recording arrived: link it to your entry, carry over how hard it was, remove the stand-in this page put in intervals.icu */
+  const replacing = new Set();
+  function replaceLater(d, e, a) {
+    const key = d + e.id; if (replacing.has(key)) return; replacing.add(key);
+    setTimeout(() => {
+      const arr = extrasOf(d), x = arr.find((y) => y.id === e.id); if (!x) return;
+      const stand = x.icu; x.link = a.id; delete x.icu; setExtras(d, arr);
+      if (x.rpe && !a.icu_rpe) api(`/activity/${a.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ icu_rpe: x.rpe }) }).catch(() => {});
+      if (stand) { api(`/activity/${stand}`, { method: "DELETE" }).catch(() => {}); S.activities = S.activities.filter((y) => String(y.id) !== String(stand)); }
+      showToast(`${EX_NAME(x)} on ${fmtDate(d, { weekday: "short", day: "numeric" })} was recorded after all (${SRC(a)}). Using that one.`, a.id, "ok");
+      renderAll();
+    }, 0);
+  }
+  /** rides of one day (Zwift challenges, a coffee stop, a dropped file) count as ONE ride unless you split them */
+  const realRide = (a) => isRideAct(a) && !a.manual;
+  function dayActs(d) {
+    const acts = actsOn(d), rides = acts.filter(realRide);
+    if (rides.length < 2 || localStorage.getItem(LS.split(d)) === "1") return acts;
+    const c = combineRides(rides), out = [];
+    let put = false;
+    for (const a of acts) { if (!realRide(a)) out.push(a); else if (!put) { out.push(c); put = true; } }
+    return out;
+  }
+  function combineRides(parts) {
+    parts = parts.slice().sort((a, b) => (a.start_date_local || "").localeCompare(b.start_date_local || ""));
+    const T = (a) => a.moving_time || a.elapsed_time || 0, tt = parts.reduce((x, a) => x + T(a), 0) || 1;
+    const sum = (k) => { let s = 0, any = false; for (const a of parts) if (num(a[k]) != null) { s += +a[k]; any = true; } return any ? s : null; };
+    const avg = (k) => { let s = 0, t = 0; for (const a of parts) if (num(a[k]) != null) { s += a[k] * T(a); t += T(a); } return t ? s / t : null; };
+    let s4 = 0, t4 = 0; for (const a of parts) if (a.icu_weighted_avg_watts) { s4 += Math.pow(a.icu_weighted_avg_watts, 4) * T(a); t4 += T(a); }
+    const np = t4 ? Math.round(Math.pow(s4 / t4, 0.25)) : null, f = (parts.find((a) => a.icu_ftp) || {}).icu_ftp || ftp();
+    const zones = {}; for (const a of parts) for (const z of a.icu_zone_times || []) if (z && z.id) zones[z.id] = (zones[z.id] || 0) + (z.secs || 0);
+    const hz = []; for (const a of parts) (a.icu_hr_zone_times || []).forEach((x, k) => { hz[k] = (hz[k] || 0) + (x || 0); });
+    const last = parts[parts.length - 1], end = new Date((last.start_date_local || "").replace("Z", "")).getTime() + (last.elapsed_time || T(last)) * 1000;
+    const dist = sum("distance"), load = sum("icu_training_load"), r = (v) => v == null ? null : Math.round(v);
+    const names = [...new Set(parts.map((a) => (a.name || "").replace(/^Zwift\s*-\s*/i, "").trim()).filter(Boolean))];
+    return {
+      id: "c:" + parts.map((a) => a.id).join(","), combined: true, parts, type: parts.every((a) => /Virtual/.test(a.type || "")) ? "VirtualRide" : "Ride",
+      trainer: parts.every((a) => a.trainer || /Virtual/.test(a.type || "")), name: "Combined ride", sub: names.slice(0, 3).join(" + "),
+      start_date_local: parts[0].start_date_local, end: isFinite(end) ? new Date(end).toTimeString().slice(0, 5) : "",
+      moving_time: sum("moving_time") || tt, elapsed_time: sum("elapsed_time"), distance: dist, icu_training_load: load != null ? Math.round(load) : null,
+      icu_average_watts: r(avg("icu_average_watts")), icu_weighted_avg_watts: np, icu_intensity: np && f ? np / f * 100 : null,
+      average_heartrate: avg("average_heartrate"), max_heartrate: Math.max(0, ...parts.map((a) => a.max_heartrate || 0)) || null, average_cadence: avg("average_cadence"),
+      calories: sum("calories"), total_elevation_gain: sum("total_elevation_gain"), average_speed: dist ? dist / tt : null, icu_ftp: f,
+      icu_zone_times: Object.keys(zones).sort().map((id) => ({ id, secs: zones[id] })), icu_hr_zone_times: hz,
+      device_name: [...new Set(parts.map((a) => a.device_name).filter(Boolean))].join(", "), coachRpe: Math.max(0, ...parts.map((a) => a.icu_rpe || a.coachRpe || 0)) || null
+    };
+  }
+  const SRC = (a) => { const s = String(a.source || "").toUpperCase(), dv = a.device_name || ""; return /zwift/i.test(dv + " " + (a.name || "")) ? "Zwift" : s === "STRAVA" || a.fromStrava ? "Strava" : /GARMIN/.test(s) ? "Garmin" : /WAHOO/.test(s) || /wahoo/i.test(dv) ? "Wahoo" : /bevel/i.test(a.description || "") ? "Bevel" : s === "MANUAL" ? "Manual" : s === "OAUTH_CLIENT" ? "App" : s ? s.charAt(0) + s.slice(1).toLowerCase() : "intervals.icu"; };
+  const RPE_W = (r) => r <= 3 ? "Easy" : r <= 5 ? "Moderate" : r <= 7 ? "Hard" : r <= 9 ? "Very hard" : "Max";
+  function openAct(a) {
+    if (a.manual) return openAdd(a.day, a.entry);
+    if (a.combined) { selDay = (a.start_date_local || "").slice(0, 10); switchTab("week"); renderAll(); return; }
+    openActivity(a.id);
+  }
+
+  /** Add a session to a day afterwards: what (icons), how long, how hard; optionally link a recorded activity */
+  function openAdd(d, cur, after) {
+    const box = clear($("swap-body"));
+    $("swap-title").textContent = (cur ? "Edit session · " : "Add a session · ") + fmtDate(d, { weekday: "long", day: "numeric", month: "short" });
+    const e = Object.assign({ t: "gym", m: 60, rpe: 0, g: planned(d).gym || "A", n: "" }, cur || {});
+    const L = linkMap();
+    const lab = (t) => el("p", { class: "ce-l", text: t });
+    // same kind first (a gym entry wants the Bevel session), then the same day
+    const kindHit = (a) => (e.t === "gym" ? isGymAct(a) : e.t === "run" ? /Run|Walk/.test(a.type || "") : e.t === "other" ? !isRideAct(a) && !isGymAct(a) : isRideAct(a)) * 2 + ((a.start_date_local || "").slice(0, 10) === d);
+    // what
+    const types = el("div", { class: "ax-types", role: "radiogroup", "aria-label": "Type" });
+    for (const [v, ic, t] of [["gym", "gym", "Gym"], ["ride", "bike", "Indoor"], ["out", "bike", "Outdoor"], ["run", "run", "Run"], ["other", "wave", "Other"]]) {
+      const b = el("button", { type: "button", role: "radio", class: "ax-t " + (v === "gym" ? "k-gym" : v === "run" ? "k-run" : v === "other" ? "k-run" : "k-bike") + (e.t === v ? " on" : ""), "aria-checked": e.t === v ? "true" : "false", "data-v": v }, el("span", { class: "ax-ti" }, icon(ic)), el("span", { text: t }));
+      b.addEventListener("click", () => { e.t = v; for (const x of types.children) { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on ? "true" : "false"); } sync(); });
+      types.append(b);
+    }
+    // gym day
+    const gymRow = el("div", { class: "ce-chips ce-3" });
+    for (const [v, t] of [["A", "A · Push"], ["B", "B · Pull"], ["C", "C · Upper + core"]]) {
+      const b = el("button", { type: "button", class: e.g === v ? "on" : "", text: t });
+      b.addEventListener("click", () => { e.g = v; for (const x of gymRow.children) x.classList.toggle("on", x === b); });
+      gymRow.append(b);
+    }
+    const gymW = el("div", null, lab("Gym day"), gymRow);
+    // how long
+    const minV = el("b", { class: "ce-min", text: hm(e.m) });
+    const quick = el("div", { class: "ce-chips ce-q" });
+    const setM = (m) => { e.m = clampN(m, 5, 600); minV.textContent = hm(e.m); for (const x of quick.children) x.classList.toggle("on", +x.dataset.m === e.m); };
+    const minus = el("button", { type: "button", class: "ce-step", text: "−", "aria-label": "5 minutes less" }), plus = el("button", { type: "button", class: "ce-step", text: "+", "aria-label": "5 minutes more" });
+    minus.addEventListener("click", () => setM(e.m - 5)); plus.addEventListener("click", () => setM(e.m + 5));
+    for (const m of [30, 45, 60, 90, 120, 180]) { const b = el("button", { type: "button", class: e.m === m ? "on" : "", text: hm(m), "data-m": String(m) }); b.addEventListener("click", () => setM(m)); quick.append(b); }
+    const durW = el("div", null, lab("Minutes"), el("div", { class: "ce-dur" }, minus, minV, plus), quick);
+    // how hard (session RPE 1–10)
+    const rpeV = el("span", { class: "ax-rv", text: e.rpe ? e.rpe + " · " + RPE_W(e.rpe) : "optional" });
+    const rpeRow = el("div", { class: "ax-rpe", role: "radiogroup", "aria-label": "How hard, 1 to 10" });
+    for (let k = 1; k <= 10; k++) {
+      const b = el("button", { type: "button", role: "radio", class: "r" + Math.ceil(k / 2) + (e.rpe === k ? " on" : ""), text: String(k), "aria-checked": e.rpe === k ? "true" : "false", "aria-label": k + " " + RPE_W(k) });
+      b.addEventListener("click", () => { e.rpe = e.rpe === k ? 0 : k; for (const x of rpeRow.children) { const on = +x.textContent === e.rpe; x.classList.toggle("on", on); x.setAttribute("aria-checked", on ? "true" : "false"); } rpeV.textContent = e.rpe ? e.rpe + " · " + RPE_W(e.rpe) : "optional"; });
+      rpeRow.append(b);
+    }
+    const rpeW = el("div", null, el("p", { class: "ce-l ax-lh" }, document.createTextNode("How hard"), rpeV), rpeRow);
+    // link a recorded activity (Zwift, Strava/Bevel, Garmin… everything intervals.icu has) from around this day
+    const cands = S.activities.filter((a) => { const ad = (a.start_date_local || "").slice(0, 10), to = L.to[String(a.id)]; return ad >= addDays(d, -3) && ad <= addDays(d, 1) && (!to || String(a.id) === String(e.link)) && String(a.id) !== String(e.icu || "") && !coachMade(a); })
+      .sort((a, b) => kindHit(b) - kindHit(a) || (b.start_date_local || "").localeCompare(a.start_date_local || "")).slice(0, 12);
+    const linkW = el("div", { class: "ax-links" });
+    const drawLinks = () => {
+      clear(linkW);
+      for (const a of cands) {
+        const on = String(a.id) === String(e.link || ""), ad = (a.start_date_local || "").slice(0, 10);
+        const b = el("button", { type: "button", class: "ax-lk " + KCLS[actIc(a)] + (on ? " on" : ""), "aria-pressed": on ? "true" : "false" },
+          el("span", { class: "cw-i" }, icon(actIc(a))),
+          el("span", { class: "cw-t" }, el("b", { text: a.name || a.type || "Activity" }), el("small", { text: [ad === d ? "Same day" : fmtDate(ad, { weekday: "short", day: "numeric" }), (a.start_date_local || "").slice(11, 16), hm((a.moving_time || a.elapsed_time || 0) / 60), SRC(a)].join(" · ") })),
+          el("span", { class: "ax-ck" }, on ? icon("check") : null));
+        b.addEventListener("click", () => {
+          e.link = on ? null : a.id;
+          if (e.link) { setM(Math.round((a.moving_time || a.elapsed_time || 0) / 60) || e.m); e.t = isGymAct(a) ? "gym" : isRideAct(a) ? (a.trainer || /Virtual/.test(a.type || "") ? "ride" : "out") : /Run|Walk/.test(a.type || "") ? "run" : "other"; for (const x of types.children) { const o = x.dataset.v === e.t; x.classList.toggle("on", o); x.setAttribute("aria-checked", o ? "true" : "false"); } }
+          drawLinks(); sync();
+        });
+        linkW.append(b);
+      }
+    };
+    drawLinks();
+    const recNote = el("p", { class: "cw-note ax-rec" });
+    const linkBox = el("div", null, lab("Link a recorded activity"), recNote, cands.length ? linkW : el("p", { class: "cw-note", text: "Nothing recorded around this day yet. Zwift, Strava (Bevel) and Garmin show up here once they reach intervals.icu." }));
+    // note + save to intervals
+    const note = el("input", { type: "text", class: "ce-note", maxlength: "80", placeholder: "Note (optional), e.g. Zwift challenge, leg day", value: e.n || "" });
+    note.addEventListener("input", () => { e.n = note.value; });
+    const icuOn = cur ? !!cur.icu : localStorage.getItem("coach.extraIcu") !== "0";
+    const tog = el("button", { type: "button", class: "ax-tog" + (icuOn ? " on" : ""), role: "switch", "aria-checked": icuOn ? "true" : "false" }, el("span", { class: "ax-tt" }, el("b", { text: "Also add to intervals.icu" }), el("small", { text: "Counts for fitness and load there" })), el("i", { class: "ax-sw", "aria-hidden": "true" }));
+    tog.addEventListener("click", () => { const on = !tog.classList.contains("on"); tog.classList.toggle("on", on); tog.setAttribute("aria-checked", on ? "true" : "false"); localStorage.setItem("coach.extraIcu", on ? "1" : "0"); });
+    const ok = el("button", { type: "button", class: "primary", text: cur ? "Save" : "Add session" });
+    box.append(lab("What"), types, gymW, durW, rpeW, linkBox, lab("Note"), note, tog, ok);
+    function sync() {
+      gymW.classList.toggle("hidden", e.t !== "gym");
+      const rec = !cur && !e.link && S.activities.filter((a) => (L.to[String(a.id)] || (a.start_date_local || "").slice(0, 10)) === d && !coachMade(a) && sameKind(e, a));
+      recNote.textContent = rec && rec.length ? `Already recorded today: ${rec.map((a) => (a.name || a.type) + " (" + SRC(a) + ")").join(", ")}. Link it below instead of adding it again.` : "";
+      recNote.classList.toggle("hidden", !recNote.textContent);
+      const linked = !!e.link && String(e.link) !== String(e.icu || "");
+      tog.classList.toggle("hidden", linked);
+      durW.classList.toggle("dim", linked);
+    }
+    sync();
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      const arr = extrasOf(d), rec = { id: cur ? cur.id : Date.now().toString(36), t: e.t, m: e.m, at: Date.now() };
+      if (e.rpe) rec.rpe = e.rpe; if (e.t === "gym") rec.g = e.g; if ((e.n || "").trim()) rec.n = e.n.trim();
+      const linked = e.link && String(e.link) !== String(e.icu || "");
+      if (linked) rec.link = e.link;
+      // the entry this page wrote to intervals.icu earlier: update it, or remove it when a real recording replaces it
+      if (cur && cur.icu) {
+        if (linked) api(`/activity/${cur.icu}`, { method: "DELETE" }).catch(() => {});
+        else { rec.icu = cur.icu; rec.link = cur.icu; api(`/activity/${cur.icu}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(icuBody(d, rec)) }).catch(() => {}); }
+      }
+      const i = arr.findIndex((x) => x.id === rec.id); if (i >= 0) arr[i] = rec; else arr.push(rec);
+      setExtras(d, arr);
+      if (linked && rec.rpe) api(`/activity/${rec.link}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ icu_rpe: rec.rpe }) }).catch(() => {});
+      let msg = cur ? "Session saved." : "Session added.";
+      if (!linked && !rec.icu && tog.classList.contains("on")) {
+        try {
+          const r = await api("/activities/manual", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign(icuBody(d, rec), { external_id: "coach-" + d + "-" + rec.id })) });
+          const id = r && (r.id || (Array.isArray(r) && r[0] && r[0].id));
+          if (id) { rec.icu = id; rec.link = id; setExtras(d, arr); msg += " Also in intervals.icu."; }
+        } catch (err) { msg += " Kept here, intervals.icu didn't answer."; }
+      }
+      closeSwap(); showToast(msg, null, "ok");
+      if (after) after(); renderAll();
+      if (rec.icu) setTimeout(() => quietRefresh(0), 1500);
+    });
+    if (cur) box.append(moBtn("Remove this session", "sheet-btn", () => {
+      setExtras(d, extrasOf(d).filter((x) => x.id !== cur.id));
+      if (cur.icu) api(`/activity/${cur.icu}`, { method: "DELETE" }).then(() => quietRefresh(0)).catch(() => {});
+      if (cur.icu) S.activities = S.activities.filter((a) => String(a.id) !== String(cur.icu));
+      closeSwap(); showToast("Session removed.", null, "ok"); if (after) after(); renderAll();
+    }));
+    window.FX.show($("swap-scrim")); window.FX.show($("swap-sheet"));
+  }
+  function icuBody(d, rec) {
+    const b = { start_date_local: d + "T" + (rec.time || (d === today() ? new Date(Date.now() - rec.m * 60000).toTimeString().slice(0, 5) : "18:00")) + ":00", type: EX_TYPE[rec.t] || "Workout", name: EX_NAME(rec), moving_time: rec.m * 60, elapsed_time: rec.m * 60, description: [rec.n, "Added in Coach"].filter(Boolean).join("\n") };
+    if (b.start_date_local.slice(0, 10) !== d) b.start_date_local = d + "T00:05:00";
+    if (rec.rpe) b.icu_rpe = rec.rpe;
+    return b;
+  }
 
   let selDay = null;
   function kindIcon(s) {
@@ -1800,8 +2032,8 @@
     const ds = doneState(d, s), shown = lg || s;
     const skip = L && L.s === "skip" && !acts.length;
     const ic = acts.length ? actIc(acts.find(isRideAct) || acts[0]) : gl ? "gym" : skip ? "moon" : kindIcon(shown);
-    const n = acts.length + (gl && !acts.some(isGymAct) ? 1 : 0);
-    return { d, isT, s, shown, acts, L, lg, gl, ds, ic, n, skip, done: ds.state === "ok" || ds.state === "part" || n > 0 };
+    const shownActs = dayActs(d), n = shownActs.length + (gl && !acts.some(isGymAct) ? 1 : 0);
+    return { d, isT, s, shown, acts, shownActs, L, lg, gl, ds, ic, n, skip, done: ds.state === "ok" || ds.state === "part" || n > 0 };
   }
   function calRange() {
     const t = today(), first = S.activities.reduce((m, a) => { const d = (a.start_date_local || "").slice(0, 10); return d && d < m ? d : m; }, addDays(t, -63));
@@ -1902,13 +2134,15 @@
 
     // the numbers of the day: what you did, else what is planned
     const stats = el("div", { class: "ss-stats cd-stats" });
-    const rides = i.acts.filter(isRideAct), gyms = i.acts.filter(isGymAct);
+    const SA = i.shownActs, rides = SA.filter(isRideAct), gyms = SA.filter(isGymAct);
     const sum = (arr, f) => arr.reduce((x, a) => x + (f(a) || 0), 0);
-    if (i.acts.length) {
-      const mins = sum(i.acts, (a) => (a.moving_time || a.elapsed_time || 0) / 60), km = sum(rides, (a) => a.distance) / 1000, ld = sum(i.acts, (a) => a.icu_training_load);
+    if (SA.length) {
+      const mins = sum(SA, (a) => (a.moving_time || a.elapsed_time || 0) / 60), km = sum(rides, (a) => a.distance) / 1000, ld = sum(SA, (a) => a.icu_training_load);
       stats.append(ssStat("clock", hm(mins), "", "Time"));
+      if (SA.length > 1) stats.append(ssStat(rides.length && gyms.length ? "gym" : "check", String(SA.length), "", "Sessions"));
       if (km) stats.append(ssStat("bike", String(round(km, 1)), "km", "Distance"));
-      if (rides[0] && rides[0].icu_weighted_avg_watts) stats.append(ssStat("test", String(rides[0].icu_weighted_avg_watts), "W", "Norm. power"));
+      const np = rides.slice().sort((a, b) => (b.moving_time || 0) - (a.moving_time || 0))[0];
+      if (np && np.icu_weighted_avg_watts && SA.length < 2) stats.append(ssStat("test", String(np.icu_weighted_avg_watts), "W", "Norm. power"));
       if (ld) stats.append(ssStat("flame", String(Math.round(ld)), "", "Load"));
       if (!rides.length && gyms[0] && gyms[0].average_heartrate) stats.append(ssStat("heart", String(Math.round(gyms[0].average_heartrate)), "bpm", "Avg HR"));
     } else if (i.gl) {
@@ -1918,9 +2152,9 @@
     if (stats.children.length) box.append(stats);
 
     // what you did: one widget per activity, the full ride one tap away
-    for (const a of rides) box.append(rideWidget(a));
-    for (const a of gyms) box.append(gymActWidget(a));
-    for (const a of i.acts.filter((x) => !isRideAct(x) && !isGymAct(x))) box.append(otherWidget(a));
+    const nReal = i.acts.filter(realRide).length;
+    if (nReal > 1 && localStorage.getItem(LS.split(d)) === "1") box.append(mergeBtn(d, nReal, false));
+    for (const a of SA.slice().sort((a, b) => (a.start_date_local || "").localeCompare(b.start_date_local || ""))) box.append(withEdit(a.manual ? manualWidget(a) : isRideAct(a) ? rideWidget(a) : isGymAct(a) ? gymActWidget(a) : otherWidget(a), a));
     if (i.gl && !gyms.some((a) => parseBevel(a.description || "").length)) box.append(gymLogWidget(i.gl, d));
     if (i.lg && !i.acts.length) box.append(el("div", { class: "ss-card" }, ssRow("check", "You logged", i.lg.title), i.lg.mins ? ssRow("clock", "Time", hm(i.lg.mins), "muted") : null));
     if (i.skip) box.append(el("div", { class: "ss-card" }, ssRow("moon", i.L.auto ? "Nothing recorded" : "Rest day instead"), ssRow("info", "Planned", s.title, "muted"), i.L.moved ? ssRow("bike", "Moved to", wday(i.L.moved), "muted") : null));
@@ -1956,6 +2190,7 @@
     if (d >= today() && i.ds.state !== "ok" && i.ds.state !== "skip") btns.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
     if (d <= today()) btns.append(moBtn(i.L ? "Edit what you did" : d === today() ? "Log what you did" : "What did you do?", "sheet-btn ghost", () => openLog(d)));
     if (btns.children.length) box.append(btns);
+    if (d <= today()) { const ad = el("button", { type: "button", class: "ax-add" }, el("span", { class: "ax-pi" }, icon("plus")), el("span", { text: SA.length ? "Add another session" : "Add a session" })); ad.addEventListener("click", () => openAdd(d)); box.append(ad); }
   }
   /** collapsible widget; remembers open/closed per kind on this device */
   function fold(title, sum, body, open, key) {
@@ -1978,7 +2213,8 @@
   function rideWidget(a) {
     const indoor = a.trainer || /Virtual/.test(a.type || "");
     const w = el("div", { class: "cw-a" });
-    w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-bike" }, icon("bike")), el("span", { class: "cw-t" }, el("b", { text: a.name || "Ride" }), el("small", { text: [(a.start_date_local || "").slice(11, 16), indoor ? "Indoor" : "Outdoor", a.device_name].filter(Boolean).join(" · ") }))));
+    const from = (a.start_date_local || "").slice(11, 16);
+    w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-bike" }, icon("bike")), el("span", { class: "cw-t" }, el("b", { text: a.name || "Ride" }), el("small", { text: a.combined ? [from + (a.end ? "–" + a.end : ""), indoor ? "Indoor" : "Outdoor"].join(" · ") : [from, indoor ? "Indoor" : "Outdoor", a.device_name].filter(Boolean).join(" · ") })), a.combined ? el("span", { class: "cw-n" }, el("span", { text: a.parts.length + " parts" })) : null));
     const g = el("div", { class: "ss-stats four" },
       ssStat("clock", hm((a.moving_time || 0) / 60), "", "Time"),
       ssStat("test", a.icu_average_watts != null ? String(a.icu_average_watts) : "–", a.icu_average_watts != null ? "W" : "", "Avg power"),
@@ -1988,11 +2224,19 @@
     const pz = (a.icu_zone_times || []).filter((z) => /^Z\d$/.test(z.id)).map((z) => z.secs);
     const zb = pz.length ? miniZones(pz, ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"]) : null;
     const more = el("div", {});
-    const ch = chipRow([["IF", a.icu_intensity != null ? Math.round(a.icu_intensity) + "%" : null], ["NP", a.icu_weighted_avg_watts ? a.icu_weighted_avg_watts + " W" : null], ["rpm", a.average_cadence != null ? Math.round(a.average_cadence) : null], ["max HR", a.max_heartrate], ["kcal", a.calories], ["m up", !indoor && a.total_elevation_gain ? Math.round(a.total_elevation_gain) : null], ["km/h", a.average_speed ? round(a.average_speed * 3.6, 1) : null], ["EF", a.icu_efficiency_factor != null ? round(a.icu_efficiency_factor, 2) : null], ["HR drift", a.decoupling != null ? round(a.decoupling, 1) + "%" : null], ["W/kg", a.icu_weighted_avg_watts ? round(a.icu_weighted_avg_watts / (((lastWith((a.start_date_local || "").slice(0, 10), "weight") || {}).v) || 79), 2) : null]]);
+    const ch = chipRow([["IF", a.icu_intensity != null ? Math.round(a.icu_intensity) + "%" : null], ["NP", a.icu_weighted_avg_watts ? a.icu_weighted_avg_watts + " W" : null], ["rpm", a.average_cadence != null ? Math.round(a.average_cadence) : null], ["max HR", a.max_heartrate], ["kcal", a.calories], ["m up", !indoor && a.total_elevation_gain ? Math.round(a.total_elevation_gain) : null], ["km/h", a.average_speed ? round(a.average_speed * 3.6, 1) : null], ["EF", a.icu_efficiency_factor != null ? round(a.icu_efficiency_factor, 2) : null], ["HR drift", a.decoupling != null ? round(a.decoupling, 1) + "%" : null], ["RPE", a.icu_rpe || a.coachRpe || null], ["W/kg", a.icu_weighted_avg_watts ? round(a.icu_weighted_avg_watts / (((lastWith((a.start_date_local || "").slice(0, 10), "weight") || {}).v) || 79), 2) : null]]);
     if (zb) more.append(el("p", { class: "ss-h", text: "Power zones" }), zb);
     const hz = a.icu_hr_zone_times || [];
     if (hz.some((x) => x)) { const h = miniZones(hz, ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"]); if (h) more.append(el("p", { class: "ss-h", text: "Heart rate zones" }), h); }
     if (ch) more.append(ch);
+    if (a.combined) {
+      w.append(partsList(a));
+      w.append(fold("More", a.distance ? round(a.distance / 1000, 1) + " km" : "", more, false, "ride"));
+      const sp = el("button", { type: "button", class: "ax-merge" }, el("span", { class: "ax-pi" }, icon("split")), el("span", { text: "Show as " + a.parts.length + " rides" }));
+      sp.addEventListener("click", () => { localStorage.setItem(LS.split((a.start_date_local || "").slice(0, 10)), "1"); renderAll(); });
+      w.append(sp);
+      return w;
+    }
     const open = el("button", { type: "button", class: "cw-more" }, el("span", { text: "Charts, intervals and best power" }), el("i", { class: "chev r", "aria-hidden": "true" }));
     open.addEventListener("click", () => openRide(a));
     more.append(open);
@@ -2028,6 +2272,47 @@
       ssStat("run", a.distance ? String(round(a.distance / 1000, 1)) : "–", a.distance ? "km" : "", "Distance"),
       ssStat("heart", a.average_heartrate != null ? String(Math.round(a.average_heartrate)) : "–", a.average_heartrate != null ? "bpm" : "", "Avg HR"),
       ssStat("flame", a.icu_training_load != null ? String(a.icu_training_load) : "–", "", "Load")));
+    return w;
+  }
+  /** the parts of a combined ride, each one tap from its charts */
+  function partsList(a) {
+    const box = el("div", { class: "cw-parts" });
+    a.parts.forEach((p, k) => {
+      const b = el("button", { type: "button", class: "cw-part" },
+        el("span", { class: "cw-pn", text: String(k + 1) }),
+        el("span", { class: "cw-t" }, el("b", { text: (p.name || "Ride").replace(/^Zwift\s*-\s*/i, "") }), el("small", { text: [(p.start_date_local || "").slice(11, 16), SRC(p)].join(" · ") })),
+        el("span", { class: "cw-pv" }, el("b", { text: hm((p.moving_time || 0) / 60) }), el("small", { text: p.icu_average_watts ? p.icu_average_watts + " W" : p.distance ? round(p.distance / 1000, 1) + " km" : "" })),
+        el("i", { class: "chev r", "aria-hidden": "true" }));
+      b.addEventListener("click", () => openRide(p));
+      box.append(b);
+    });
+    return fold("Parts", a.parts.length + " rides · " + hm((a.moving_time || 0) / 60), box, true, "parts");
+  }
+  function mergeBtn(d, n) {
+    const b = el("button", { type: "button", class: "ax-merge" }, el("span", { class: "ax-pi" }, icon("merge")), el("span", { text: "Combine " + n + " rides into one" }));
+    b.addEventListener("click", () => { localStorage.removeItem(LS.split(d)); showToast(n + " rides combined.", null, "ok"); renderAll(); });
+    return b;
+  }
+  /** a session you added yourself */
+  function manualWidget(a) {
+    const e = a.entry, ic = actIc(a), w = el("div", { class: "cw-a" });
+    w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i " + KCLS[ic] }, icon(ic)), el("span", { class: "cw-t" }, el("b", { text: a.name }), el("small", { text: [e.icu ? "Added by you · in intervals.icu" : "Added by you", e.n && e.t !== "other" ? e.n : null].filter(Boolean).join(" · ") }))));
+    w.append(el("div", { class: "ss-stats three" },
+      ssStat("clock", hm(e.m || 0), "", "Time"),
+      ssStat("flame", e.rpe ? String(e.rpe) : "–", e.rpe ? "/10" : "", e.rpe ? RPE_W(e.rpe) : "How hard"),
+      e.t === "gym" ? ssStat("gym", P.gym[e.g] ? e.g : "–", "", "Gym day") : ssStat("wave", e.t === "out" ? "Outdoor" : e.t === "ride" ? "Indoor" : e.t === "run" ? "Run" : "Other", "", "Type")));
+    // a recording of the same kind arrived later: offer to link it
+    const L = linkMap(), same = actsOn(a.day).filter((x) => !x.manual && !L.to[String(x.id)] && (e.t === "gym" ? isGymAct(x) : e.t === "run" ? /Run|Walk/.test(x.type || "") : e.t === "other" ? !isRideAct(x) && !isGymAct(x) : isRideAct(x)));
+    if (same.length && !e.link) w.append(el("p", { class: "cw-note", text: same.length === 1 ? "A recorded " + (e.t === "gym" ? "gym session" : "activity") + " arrived for this day. Tap Edit to link it." : same.length + " recorded activities arrived for this day. Tap Edit to link one." }));
+    return w;
+  }
+  /** an Edit chip on sessions you added or linked */
+  function withEdit(w, a) {
+    const ent = a.manual ? { d: a.day, e: a.entry } : (() => { const x = linkMap().entry[String(a.id)]; return x ? { d: x.d, e: extrasOf(x.d).find((y) => y.id === x.id) } : null; })();
+    if (!ent || !ent.e) return w;
+    const b = el("button", { type: "button", class: "cw-edit", "aria-label": "Edit this session" }, el("span", { text: "Edit" }));
+    b.addEventListener("click", () => openAdd(ent.d, ent.e));
+    const h = w.querySelector(".cw-h"); if (h) h.append(b);
     return w;
   }
   function bodyWidget(d) {
@@ -3359,6 +3644,7 @@
       if (after) after(); renderAll();
     });
     if (cur) box.append(moBtn("Remove my entry", "sheet-btn", () => { setLog(d, null); closeSwap(); showToast("Entry removed.", null, "ok"); if (after) after(); renderAll(); }));
+    box.append(moBtn("+ Add another session (gym, ride…)", "sheet-btn ghost", () => openAdd(d, null, after)));
     if (cur && cur.s === "other") bs[2].click();
     window.FX.show($("swap-scrim")); window.FX.show($("swap-sheet"));
   }
@@ -3598,6 +3884,7 @@
   for (const id of ["m-off", "fab-off"]) $(id).addEventListener("click", () => $("q-timeoff").click());
   $("m-guide").addEventListener("click", openGuide);
   $("fab-food").addEventListener("click", openFuel);
+  $("fab-add").addEventListener("click", () => openAdd(today()));
   $("close-settings").addEventListener("click", closeSheets);
   $("app-version").textContent = BUILD;
   $("force-update").addEventListener("click", () => freshLoad(BUILD + "-" + Date.now()));
