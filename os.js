@@ -382,6 +382,7 @@
   let yearMode = localStorage.getItem("os.year") || "km";
   function renderYear() {
     const box = clear($("yearcard")), y = D.year;
+    if ($("bw-mv-year")) $("bw-mv-year").textContent = nf(y.km) + " km";
     const top = el("div", { class: "yc-top" }, el("span", { class: "yc-k", text: "Always the last 12 months" }));
     const seg = el("div", { class: "segc light", role: "radiogroup", "aria-label": "Skyline" }, el("i", { class: "knob" }),
       el("button", { type: "button", "data-v": "km", class: yearMode === "km" ? "on" : null, text: "Kilometer" }),
@@ -645,21 +646,40 @@
   let rdTarget = null;
   /** the next test: your chance, one slider, one sentence */
   function renderRaceDay() {
-    const box = clear($("raceday")), w = D.ways.ramp || D.ways.t20 || D.ways.model;
-    box.append(cardHead("Next test", D.test ? "Ramp test on " + dL(D.test.d) + (D.test.inDays === 0 ? ", today" : D.test.inDays === 1 ? ", tomorrow" : ", in " + D.test.inDays + " days") : "No test planned yet"));
+    const w = D.ways.ramp || D.ways.t20 || D.ways.model;
+    if (rdTarget == null) rdTarget = D.testInfo ? D.testInfo.target : w ? w.pred : null;
+    // the widget on the Bike tab: days to go, target, chance
+    const card = clear($("raceday")), t = D.test;
+    const SVG = (inner) => { const tpl = document.createElement("template"); tpl.innerHTML = inner; return tpl.content.firstChild; };
+    card.append(el("div", { class: "bw-h" }, el("span", { class: "bw-k" }, SVG('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>'), el("span", { text: t && /ramp/i.test(t.title) ? "Ramp test" : t ? t.title.replace(/^.*?:\s*/, "").replace(/\s*\(.*$/, "") : "Next test" })),
+      el("span", { class: "bw-sub", text: t ? dS(t.d) : "" })));
+    const row = el("div", { class: "bw-row" });
+    row.append(el("div", { class: "bw-grow" }, el("div", { class: "bw-n lg" }, el("span", { text: t ? String(t.inDays) : "–" }), el("small", { text: t ? (t.inDays === 1 ? "day" : "days") : "" })), t ? null : el("div", { class: "bw-sub", text: "no test planned" })));
+    if (w && rdTarget) {
+      const p = D.chanceFor(w, rdTarget);
+      row.append(el("div", { class: "bw-right" }, el("div", { class: "bw-n md" }, el("span", { text: String(rdTarget) }), el("small", { text: "W" })), el("div", { class: "bw-sub", text: "target" })));
+      const r = 28, c = 2 * Math.PI * r;
+      const rs = SVG(`<svg class="bw-ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="tr" cx="32" cy="32" r="${r}" stroke-width="8"/><circle class="fg" cx="32" cy="32" r="${r}" stroke-width="8" stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}"/></svg>`);
+      const fg = rs.querySelector(".fg"); fg.style.setProperty("--c", c.toFixed(1)); fg.style.stroke = RG(p / 100);
+      row.append(el("div", { class: "bw-ringbox sm" }, rs, el("b", { text: p + "%" })));
+    }
+    card.append(row);
+    card.setAttribute("aria-label", (t ? `${t.title} in ${t.inDays} days` : "Next test") + ". Open details");
+    // the full version with the slider lives in the sheet
+    const box = clear($("rd-full"));
+    box.append(el("p", { class: "muted small", text: t ? "Ramp test on " + dL(t.d) + (t.inDays === 0 ? ", today" : t.inDays === 1 ? ", tomorrow" : ", in " + t.inDays + " days") : "No test planned yet" }));
     if (!w) { box.append(el("p", { class: "muted", text: "No rides with a power meter yet. Once Zwift rides with watts are in, your chance shows here." })); return; }
-    if (rdTarget == null) rdTarget = D.testInfo ? D.testInfo.target : w.pred;
     const ch = el("div", { class: "rd-ch" }), lbl = el("p", { class: "rd-cl" }), tv = el("b", { class: "rd-tv" });
     const lo = Math.round(w.pred * 0.9), hi = Math.round(w.pred * 1.1);
     const slider = el("input", { type: "range", min: Math.min(lo, rdTarget), max: Math.max(hi, rdTarget), step: 1, value: rdTarget, "aria-label": "Target in watts" });
     box.append(ch, lbl, el("div", { class: "rd-trow" }, el("span", { text: "Your target" }), tv), slider,
       el("p", { class: "muted small rd-note", text: `Estimated: you can do ${w.pred} W. Drag the slider to check another target.` }));
     const update = () => {
-      const t = +slider.value; rdTarget = t; const p = D.chanceFor(w, t);
+      const tt = +slider.value; rdTarget = tt; const p = D.chanceFor(w, tt);
       clear(ch).append(...bigParts(String(p)), el("small", { text: "%" }));
-      clear(lbl).append("Chance of ", el("b", { text: t + " W" }), ", " + chanceWord(p)); tv.textContent = t + " W";
+      clear(lbl).append("Chance of ", el("b", { text: tt + " W" }), ", " + chanceWord(p)); tv.textContent = tt + " W";
     };
-    slider.addEventListener("input", update); update();
+    slider.addEventListener("input", update); slider.addEventListener("change", () => { const keep = rdTarget; renderRaceDay(); rdTarget = keep; }); update();
   }
   function drawSpeed(box, inBefund) {
     const sp = D.speedHr;
@@ -695,6 +715,7 @@
   // ------------------------------------------------------------ 5 volume
   function renderWeeks() {
     const box = clear($("weekcard"));
+    { const full = D.weeks.filter((x) => !x.current).slice(-4); if ($("bw-mv-vol") && full.length) $("bw-mv-vol").textContent = "Ø " + hh(full.reduce((t, x) => t + x.h, 0) / full.length) + " / week"; }
     const n = RANGE === 90 ? 13 : RANGE === 180 ? 26 : 53, wk = D.weeks.slice(-n);
     box.append(cardHead("Weekly volume", `${rangeLabel()} · weekly target ${hh(D.target.h)} (${D.target.src === "Plan" ? "from the plan" : "from the last four weeks"})`));
     const host = el("div", { class: "chart2" }); box.append(host);
@@ -735,9 +756,11 @@
       const isNew = r.day && K.diff(r.day, D.T) <= 21;
       const val = r.time ? r.time : r.unit === "km" ? nf(r.v, r.d || 0) : nf(r.v);
       g.append(el("div", { class: "rec" }, isNew ? chip("New", "acc new") : null, el("span", { text: r.k }), big(val, "rec-v", r.time ? "" : " " + r.unit),
-        el("small", { text: (r.sub ? nf(r.sub, 2) + " W/kg · " : "") + (r.week ? "Week of " : "") + dY(r.day) })));
+        el("small", { text: (r.sub ? nf(r.sub, 2) + " W/kg · " : "") + (r.week ? "Week of " : "") + (r.day ? dY(r.day) : "") })));
     }
     box.append(g);
+    const top = D.rec.find((r) => /20/.test(r.k) && r.unit === "W") || D.rec[0];
+    if ($("bw-mv-rec") && top) $("bw-mv-rec").textContent = top.k + " · " + (top.time ? top.time : nf(top.v, top.d || 0) + " " + top.unit);
   }
   let numTimer = 0;
 
@@ -955,5 +978,7 @@
   }
   /** key number on each closed category */
 
-  window.OS = { render, renderCoach, knobs, jump, isMobile, nf, placeKnob, segc };
+  /** a Bike sheet opened: draw its chart now that it has a width */
+  function drawBike(k) { if (!D) return; try { if (k === "year") renderYear(); else if (k === "vol") renderWeeks(); } catch (e) { console.error("Training OS", e); } }
+  window.OS = { render, renderCoach, knobs, jump, isMobile, nf, placeKnob, segc, drawBike };
 })();

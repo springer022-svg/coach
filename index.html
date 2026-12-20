@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.19-9">
+<link rel="stylesheet" href="style.css?v=2026.12.20-1">
 <meta name="description" content="Your training day at a glance: plan, recovery, bike and gym from your intervals.icu data.">
 <title>Training OS · Coach</title>
 </head>
@@ -171,32 +171,16 @@
         </div>
       </section>
 
-      <!-- Rad: the bike, this week, the next test, the last rides. Everything else is behind one fold. -->
+      <!-- Bike: widgets. Next ride, four small numbers, the next test, the last rides, then a list that opens the rest. -->
       <section class="sec" id="s-bike" data-group="rad" data-title="Bike">
         <div class="sec-h"><h2>Bike</h2></div>
-        <div class="grid" id="tab-cycling">
-          <div class="card span-8 hero hero-bike">
-            <div class="km-box" id="bike-km"><span>On the bike</span><b>–</b><small></small></div>
-            <div class="hero-3d" id="bike3d"></div>
-            <div class="segc hero-seg" id="bike-mode" role="radiogroup" aria-label="Bike view">
-              <i class="knob" aria-hidden="true"></i>
-              <button type="button" data-v="indoor">On the trainer</button>
-              <button type="button" data-v="outdoor">Outdoors</button>
-            </div>
-          </div>
-          <div class="span-4 tiles" id="cyc-tiles"></div>
-          <div class="card span-7" id="weekcard"></div>
-          <div class="card span-5 raceday" id="raceday"></div>
-          <div class="card span-12 list-card"><div class="card-h"><h3>Recent rides</h3></div><div id="ride-list"></div></div>
-          <details class="card fold span-12" id="more-rad">
-            <summary class="card-h"><h3>Your year, records and zones</h3><i class="chev" aria-hidden="true"></i></summary>
-            <div class="grid">
-              <div class="card yearcard span-12" id="yearcard"></div>
-              <div class="span-7"><div id="reccard"></div></div>
-              <div class="span-5"><div class="card-h"><h3>Bike zones</h3><p id="ftp-note"></p></div><div id="zones"></div>
-                <button type="button" class="sheet-btn" id="open-guide">Plan guide</button></div>
-            </div>
-          </details>
+        <div class="grid bw-board" id="tab-cycling">
+          <button type="button" class="card bw bw-next span-6" id="bw-next"></button>
+          <div class="span-6 bw-small" id="bw-small"></div>
+          <button type="button" class="card bw bw-test span-6" id="raceday"></button>
+          <div class="card bw bw-rides span-6"><div class="bw-h"><span class="bw-k" id="bw-rides-k"></span><button type="button" class="bw-all" id="bw-all">All</button></div><div id="bw-ride-list"></div></div>
+          <div class="card bw bw-split span-12" id="bw-split"></div>
+          <div class="card bw bw-more span-12" id="bw-more"></div>
         </div>
       </section>
 
@@ -422,6 +406,18 @@
   <button class="sheet-btn ghost" data-close type="button">Close</button>
 </div>
 
+<div class="sheet tall hidden" id="bike-sheet" role="dialog" aria-labelledby="bs-title">
+  <div class="grab"></div>
+  <h2 id="bs-title"></h2>
+  <div class="bs-p" data-p="year"><div class="card yearcard" id="yearcard"></div></div>
+  <div class="bs-p" data-p="rec"><div id="reccard"></div></div>
+  <div class="bs-p" data-p="vol"><div id="weekcard"></div></div>
+  <div class="bs-p" data-p="test"><div class="bs-rd" id="rd-full"></div></div>
+  <div class="bs-p" data-p="zones"><p class="muted small" id="ftp-note"></p><div id="zones"></div><button type="button" class="sheet-btn" id="open-guide">Plan guide</button></div>
+  <div class="bs-p" data-p="rides"><div id="ride-all"></div></div>
+  <button class="sheet-btn ghost" data-close type="button">Close</button>
+</div>
+
 <div class="sheet hidden" id="detail" role="dialog" aria-labelledby="detail-title">
   <div class="grab"></div>
   <h2 id="detail-title"></h2>
@@ -492,11 +488,11 @@
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.19-9"></script>
-<script src="os-calc.js?v=2026.12.19-9"></script>
-<script src="os.js?v=2026.12.19-9"></script>
-<script src="motion.js?v=2026.12.19-9"></script>
-<script src="food.js?v=2026.12.19-9"></script>
-<script src="app.js?v=2026.12.19-9"></script>
+<script src="plan.js?v=2026.12.20-1"></script>
+<script src="os-calc.js?v=2026.12.20-1"></script>
+<script src="os.js?v=2026.12.20-1"></script>
+<script src="motion.js?v=2026.12.20-1"></script>
+<script src="food.js?v=2026.12.20-1"></script>
+<script src="app.js?v=2026.12.20-1"></script>
 </body>
 </html>

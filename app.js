@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.19-9";
+  const BUILD = "2026.12.20-1";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -837,6 +837,17 @@
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     merge: '<svg viewBox="0 0 24 24"><path d="M6 4v4a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M18 4v4a4 4 0 0 1-4 4M6 20v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     split: '<svg viewBox="0 0 24 24"><path d="M12 20v-7M12 13L6 6M12 13l6-7M6 6v4M6 6h4M18 6v4M18 6h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    screen: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    mtn: '<svg viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-4 5 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    trend: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    road: '<svg viewBox="0 0 24 24"><path d="M8 3L5 21M16 3l3 18M12 5v2M12 11v2M12 17v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    trophy: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    zones: '<svg viewBox="0 0 24 24"><path d="M5 20v-6M10 20V10M15 20V6M20 20V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
   function icon(name) { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; } // constant markup only
@@ -1119,34 +1130,178 @@
     if (isRideAct(a)) openRide(a); else openOtherAct(a);
   }
 
-  // ------------------------------------------------------------ cycling tab
-  function renderCycling() {
-    const t = today(), mon = mondayOf(t);
-    const rides = S.activities.filter(isRideAct);
-    const wk = rides.filter((a) => (a.start_date_local || "").slice(0, 10) >= mon);
-    const sum = (arr, f) => arr.reduce((x, a) => x + (f(a) || 0), 0);
-    const r28 = rides.filter((a) => (a.start_date_local || "").slice(0, 10) >= addDays(t, -27));
-    const kg = (lastWith(t, "weight") || {}).v || 79;
-    clear($("cyc-tiles")).append(
-      tile("This week", hm(sum(wk, (a) => a.moving_time) / 60), "", `${round(sum(wk, (a) => a.distance) / 1000, 0)} km · Load ${sum(wk, (a) => a.icu_training_load)}`, "v-blue"),
-      tile("Last 4 weeks", hm(sum(r28, (a) => a.moving_time) / 60), "", `${r28.length} rides · ${round(sum(r28, (a) => a.distance) / 1000, 0)} km`, "v-white"),
-      tile("FTP", ftp(), "W", de(round(ftp() / kg, 2)) + " W/kg", "v-blue"),
-      tile("Longest (4 wk)", r28.length ? hm(Math.max(...r28.map((a) => a.moving_time || 0)) / 60) : "–", "", "Goal: 4 h+", "v-good"));
-    const box = clear($("ride-list"));
-    if (!rides.length) box.append(el("p", { class: "muted card", text: "No rides in the last 4 months." }));
-    for (const a of rides.slice(0, 6)) {
-      const d = (a.start_date_local || "").slice(0, 10);
-      const row = el("button", { type: "button", class: "card ride-row" },
-        el("span", { class: "rr-d" }, el("b", { text: String(parse(d).getDate()) }), el("span", { text: parse(d).toLocaleDateString("en-GB", { month: "short" }) })),
-        el("span", { class: "rr-t" }, el("b", { text: a.name || a.type }, favs().includes(String(a.id)) ? el("i", { class: "rr-fav", "aria-label": "Favourite" }) : null), el("span", { class: "mini-s", text: [hm((a.moving_time || 0) / 60), a.distance ? de(round(a.distance / 1000, 1)) + " km" : null, a.trainer || /Virtual/.test(a.type) ? "Indoor" : "Outdoor"].filter(Boolean).join(" · ") })),
-        el("span", { class: "rr-n" }, el("b", { class: "v-blue", text: a.icu_weighted_avg_watts ? a.icu_weighted_avg_watts + " W" : "–" }), el("span", { text: a.icu_training_load != null ? "Load " + a.icu_training_load : "" })));
-      row.addEventListener("click", () => openRide(a));
-      box.append(row);
-    }
-    renderZones();
-    ensureBike();
-    renderBikeKm(rides);
+  // ------------------------------------------------------------ bike tab: widgets (next ride, week, FTP, fitness, long ride, test, rides, more)
+  const isIndoor = (a) => !!(a.trainer || /Virtual/.test(a.type || ""));
+  /** a ring as SVG; p 0..1. The fill runs once when the tab is drawn (CSS, off with reduced motion). */
+  function ringSvg(p, size, sw, cls) {
+    const r = (size - sw) / 2, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, p || 0));
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", `0 0 ${size} ${size}`); s.setAttribute("class", "bw-ring " + (cls || "")); s.setAttribute("aria-hidden", "true");
+    const mk = (k) => { const n = document.createElementNS("http://www.w3.org/2000/svg", "circle"); n.setAttribute("cx", size / 2); n.setAttribute("cy", size / 2); n.setAttribute("r", r); n.setAttribute("class", k); n.setAttribute("stroke-width", sw); return n; };
+    const tr = mk("tr"), fg = mk("fg");
+    fg.setAttribute("stroke-dasharray", `${(c * f).toFixed(1)} ${c.toFixed(1)}`); fg.style.setProperty("--c", c.toFixed(1));
+    s.append(tr, fg); return s;
   }
+  function sparkSvg(vals) {
+    const v = vals.filter((x) => x != null); if (v.length < 2) return null;
+    const lo = Math.min(...v), hi = Math.max(...v), w = 160, h = 36, pad = 4;
+    const pts = v.map((x, i) => [i / (v.length - 1) * (w - 2 * pad) + pad, h - pad - (hi === lo ? 0.5 : (x - lo) / (hi - lo)) * (h - 2 * pad)]);
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", `0 0 ${w} ${h}`); s.setAttribute("preserveAspectRatio", "none"); s.setAttribute("class", "bw-spark"); s.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(""));
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle"); const L = pts[pts.length - 1];
+    dot.setAttribute("cx", L[0]); dot.setAttribute("cy", L[1]); dot.setAttribute("r", 3.5);
+    s.append(path, dot); return s;
+  }
+  const bwHead = (ic, label, side) => el("div", { class: "bw-h" }, el("span", { class: "bw-k" }, icon(ic), el("span", { text: label })), side || null);
+  const bwNum = (v, unit, cls) => el("div", { class: "bw-n" + (cls ? " " + cls : "") }, el("span", { text: v }), unit ? el("small", { text: unit }) : null);
+  const bwChip = (v, cls) => el("span", { class: "bw-chip" + (cls ? " " + cls : "") }, icon(cls === "dn" ? "down" : "up"), el("span", { text: v }));
+  const shortDay = (d) => d === today() ? "Today" : d === addDays(today(), 1) ? "Tomorrow" : Math.abs(parse(d) - parse(today())) < 6.5 * DAY ? fmtDate(d, { weekday: "short", day: "numeric" }) : fmtDate(d, { day: "numeric", month: "short" });
+
+  /** the next ride: today if today's ride isn't done yet, else the next day with a ride in the plan */
+  function nextRide() {
+    const t = today();
+    for (let i = 0; i < 21; i++) {
+      const d = addDays(t, i), r = i ? null : decide(d), s = r ? r.s : planned(d);
+      if (!s || !hasBike(s)) continue;
+      if (!i) { const ds = doneState(d, s); if (ds.state === "ok" || ds.state === "skip") continue; }
+      return { d, s, r: r || { s, plan: s, a: { reasons: [], signals: 0, level: "go", info: [] }, changed: false } };
+    }
+    return null;
+  }
+  function workoutBar(s) {
+    const wk = parseWorkout((s.evs || []).map((e) => e.description).join("\n"));
+    if (!wk.blocks.length) return { bar: null, main: null };
+    const tot = wk.blocks.reduce((a, b) => a + b.reps * b.steps.reduce((x, y) => x + y.min, 0), 0) || 1;
+    const bar = el("div", { class: "ss-bar bw-bar", "aria-hidden": "true" });
+    for (const b of wk.blocks) for (let i = 0; i < b.reps; i++) for (const x of b.steps) {
+      const seg = el("i", { class: ZCOL(x.hi) });
+      seg.style.flexGrow = String(x.min / tot * 100); seg.style.height = Math.max(22, Math.min(100, (x.ramp ? x.lo : x.hi) / 1.2)) + "%";
+      bar.append(seg);
+    }
+    const all = wk.blocks.flatMap((b) => b.steps);
+    const main = all.reduce((a, b) => (b.min * (b.hi + b.lo) > a.min * (a.hi + a.lo) ? b : a));
+    return { bar, main, tot };
+  }
+  function renderNextRide() {
+    const box = clear($("bw-next")), n = nextRide();
+    if (!n) { box.append(bwHead("bike", "Next ride"), el("div", { class: "bw-title", text: "No ride planned" }), el("div", { class: "bw-sub", text: "next 3 weeks" })); box.dataset.d = ""; return; }
+    const { d, s } = n, wb = workoutBar(s);
+    const load = (s.evs || []).reduce((a, e) => a + (e.load || 0), 0);
+    const wm = (s.lines || []).join(" ").match(/(\d{2,3})(?:–(\d{2,3}))? W/);
+    const target = wb.main ? W2(wb.main.lo, wb.main.hi).replace(" W", "") : wm ? wm[0].replace(" W", "") : null;
+    box.dataset.d = d;
+    box.setAttribute("aria-label", `Next ride ${shortDay(d)}: ${s.title}. Open details`);
+    box.append(bwHead(kindIcon(s), "Next ride · " + shortDay(d), el("span", { class: "bw-chev" }, icon("chev"))));
+    box.append(el("div", { class: "bw-row" },
+      el("div", { class: "bw-grow" }, el("div", { class: "bw-title", text: s.title }), el("div", { class: "bw-sub", text: [s.mins ? hm(s.mins) : null, load ? "Load " + load : null].filter(Boolean).join(" · ") })),
+      target ? el("div", { class: "bw-right" }, bwNum(target, "W", "md"), el("div", { class: "bw-sub", text: wb.main ? ZNAME[ZCOL(wb.main.hi)] : "target" })) : null));
+    if (wb.bar) box.append(wb.bar, el("div", { class: "bw-axis" }, el("span", { text: "0" }), el("span", { text: hm(wb.tot / 2) }), el("span", { text: hm(wb.tot) })));
+  }
+  function weekPlanH() {
+    const mon = mondayOf(today()); let m = 0;
+    for (let i = 0; i < 7; i++) { const s = planned(addDays(mon, i)); if (s && hasBike(s) && s.mins) m += s.mins; }
+    return m / 60;
+  }
+  function renderSmall(rides) {
+    const t = today(), mon = mondayOf(t);
+    const sum = (arr, f) => arr.reduce((x, a) => x + (f(a) || 0), 0);
+    const wkH = sum(rides.filter((a) => (a.start_date_local || "").slice(0, 10) >= mon), (a) => a.moving_time) / 3600;
+    const goal = weekPlanH();
+    const week = el("div", { class: "card bw bw-s" }, bwHead("clock", "Week"),
+      el("div", { class: "bw-row bw-ringrow" },
+        el("div", { class: "bw-ringbox" }, ringSvg(goal ? wkH / goal : 0, 76, 9), el("b", { text: goal ? Math.round(100 * wkH / goal) + "%" : "–" })),
+        el("div", null, bwNum(hmShort(wkH * 60), "", "md"), el("div", { class: "bw-sub", text: goal ? "of " + hmShort(goal * 60) + " h" : "no plan" }))));
+    const f = ftp(), kg = (lastWith(t, "weight") || {}).v || 79, gain = f - P.planFtp;
+    const ftpW = el("div", { class: "card bw bw-s" }, bwHead("test", "FTP"), bwNum(String(f), "W", "lg"),
+      el("div", { class: "bw-row bw-tight" }, el("span", { class: "bw-sub", text: de(round(f / kg, 2)) + " W/kg" }), gain ? bwChip(String(Math.abs(gain)), gain < 0 ? "dn" : "") : null));
+    // fitness = intervals.icu CTL; arrow vs 4 weeks ago; line = last 6 weeks
+    const ctl = []; for (let i = 41; i >= 0; i--) { const w = S.wellness[addDays(t, -i)]; ctl.push(w && w.ctl != null ? w.ctl : null); }
+    const now = ctl.filter((x) => x != null).pop(), was = ctl[13];
+    const fit = el("div", { class: "card bw bw-s" }, bwHead("trend", "Fitness"),
+      el("div", { class: "bw-row bw-tight" }, bwNum(now != null ? String(Math.round(now)) : "–", "", "md"), now != null && was != null && Math.round(now - was) ? bwChip(String(Math.abs(Math.round(now - was))), now < was ? "dn" : "") : null),
+      sparkSvg(ctl) || el("div", { class: "bw-sub", text: "no data yet" }));
+    const r28 = rides.filter((a) => (a.start_date_local || "").slice(0, 10) >= addDays(t, -27));
+    const longest = r28.length ? Math.max(...r28.map((a) => a.moving_time || 0)) / 60 : 0, GOAL = 240;
+    let nl = null; for (let i = 0; i < 21 && !nl; i++) { const d = addDays(t, i), s = planned(d); if (s && hasBike(s) && s.mins >= 150) nl = { d, s }; }
+    const prog = el("div", { class: "bw-prog" }, el("i")); prog.firstChild.style.transform = `scaleX(${Math.min(1, longest / GOAL).toFixed(3)})`;
+    const long = el("div", { class: "card bw bw-s" }, bwHead("road", "Long ride"), bwNum(longest ? hmShort(longest) : "–", "/ " + GOAL / 60 + " h", "md"), prog,
+      el("div", { class: "bw-sub", text: nl ? "next: " + shortDay(nl.d) + " · " + hmShort(nl.s.mins) + " h" : "last 4 weeks" }));
+    clear($("bw-small")).append(week, ftpW, fit, long);
+  }
+  const hmShort = (mins) => { mins = Math.round(mins); return Math.floor(mins / 60) + ":" + pad(mins % 60); };
+  function rideRow(a) {
+    const d = (a.start_date_local || "").slice(0, 10);
+    const row = el("button", { type: "button", class: "bw-li" },
+      el("span", { class: "bw-ic" }, icon(isIndoor(a) ? "screen" : "mtn")),
+      el("span", { class: "bw-grow" }, el("b", null, el("span", { text: a.name || a.type }), favs().includes(String(a.id)) ? el("i", { class: "rr-fav", "aria-label": "Favourite" }) : null),
+        el("span", { class: "bw-sub", text: shortDay(d) + " · " + hm((a.moving_time || 0) / 60) })),
+      el("span", { class: "bw-v" }, el("b", { text: a.icu_weighted_avg_watts ? a.icu_weighted_avg_watts + " W" : a.icu_training_load != null ? "Load " + a.icu_training_load : "–" }), el("span", { class: "bw-sub", text: a.distance ? de(round(a.distance / 1000, 0)) + " km" : "" })),
+      el("span", { class: "bw-chev" }, icon("chev")));
+    row.addEventListener("click", () => openRide(a));
+    return row;
+  }
+  function renderCycling() {
+    const rides = S.activities.filter(isRideAct);
+    renderNextRide();
+    renderSmall(rides);
+    $("bw-rides-k").replaceChildren(icon("bike"), el("span", { text: "Rides" }));
+    const box = clear($("bw-ride-list"));
+    if (!rides.length) box.append(el("p", { class: "bw-sub", text: "No rides in the last 4 months." }));
+    for (const a of rides.slice(0, 3)) box.append(rideRow(a));
+    const all = clear($("ride-all")); for (const a of rides.slice(0, 30)) all.append(rideRow(a));
+    renderSplit(rides);
+    renderMore();
+    renderZones();
+    renderBikeKm(rides);
+    const tab = $("tab-cycling"); tab.classList.remove("bw-go"); void tab.offsetWidth; tab.classList.add("bw-go");
+  }
+  /** trainer vs outside: all-time totals from Strava (health-sync writes BikeKmIn/Out etc.), else the last 12 months on intervals.icu */
+  function renderSplit(rides) {
+    const t = today(); let src = null;
+    for (let i = 0; i < 30 && !src; i++) { const w = S.wellness[addDays(t, -i)]; if (w && (w.BikeKmIn != null || w.BikeKmOut != null)) src = { in: { km: w.BikeKmIn || 0, h: w.BikeHoursIn || 0, n: w.BikeRidesIn || 0 }, out: { km: w.BikeKmOut || 0, h: w.BikeHoursOut || 0, n: w.BikeRidesOut || 0 }, k: "All time · Strava" }; }
+    if (!src) {
+      const from = addDays(t, -364), tot = (f) => rides.filter((a) => (a.start_date_local || "").slice(0, 10) >= from && f(a)).reduce((o, a) => ({ km: o.km + (a.distance || 0) / 1000, h: o.h + (a.moving_time || 0) / 3600, n: o.n + 1 }), { km: 0, h: 0, n: 0 });
+      src = { in: tot(isIndoor), out: tot((a) => !isIndoor(a)), k: "Last 12 months" };
+    }
+    const all = src.in.h + src.out.h || 1, pIn = src.in.h / all;
+    const side = (ic, label, x, cls) => el("div", { class: "bw-half " + cls }, el("span", { class: "bw-k" }, icon(ic), el("span", { text: label })),
+      el("div", { class: "bw-n md" }, el("span", { text: Math.round(x.km).toLocaleString("en-GB") }), el("small", { text: "km" })),
+      el("div", { class: "bw-sub", text: Math.round(x.h).toLocaleString("en-GB") + " h · " + x.n + " rides" }));
+    const bar = el("div", { class: "bw-split-bar", "aria-hidden": "true" }, el("i", { class: "in" }), el("i", { class: "out" }));
+    bar.children[0].style.flexGrow = String(Math.max(0.02, pIn)); bar.children[1].style.flexGrow = String(Math.max(0.02, 1 - pIn));
+    clear($("bw-split")).append(bwHead("bike", "Trainer · Outside", el("span", { class: "bw-sub", text: src.k })),
+      el("div", { class: "bw-row bw-halves" }, side("screen", "Trainer", src.in, "in"), side("mtn", "Outside", src.out, "out")), bar,
+      el("div", { class: "bw-axis" }, el("span", { text: Math.round(pIn * 100) + "% of your time" }), el("span", { text: Math.round((1 - pIn) * 100) + "%" })));
+  }
+  // the rest: one row each, opens a sheet. Values are filled by os.js (year, records, volume) and renderBikeKm (bike).
+  const MORE = [["year", "cal", "Last 12 months"], ["rec", "trophy", "Records"], ["vol", "zones", "Weekly volume"], ["zones", "bike", "Zones"], ["bike", "bike", "Bike"]];
+  function renderMore() {
+    const box = $("bw-more"); if (box.children.length) { box.querySelector('[data-p="zones"] .bw-mv').textContent = "Z2 " + z2(); return; }
+    for (const [k, ic, t] of MORE) {
+      const b = el("button", { type: "button", class: "bw-li", "data-p": k }, el("span", { class: "bw-ic" }, icon(ic)), el("span", { class: "bw-grow" }, el("b", { text: t })),
+        el("span", { class: "bw-mv", id: "bw-mv-" + k, text: k === "zones" ? "Z2 " + z2() : "" }), k === "bike" ? null : el("span", { class: "bw-chev" }, icon("chev")));
+      if (k !== "bike") b.addEventListener("click", () => openBikeSheet(k, t));
+      else b.disabled = true;
+      box.append(b);
+    }
+  }
+  function openBikeSheet(k, title) {
+    $("bs-title").textContent = title;
+    for (const p of $("bike-sheet").querySelectorAll(".bs-p")) p.classList.toggle("hidden", p.dataset.p !== k);
+    openSheet("bike-sheet");
+    $("bike-sheet").scrollTop = 0;
+    // charts measure their box, so draw them once the sheet is visible
+    requestAnimationFrame(() => { if (window.OS && window.OS.drawBike) window.OS.drawBike(k); });
+  }
+  function openNextRide() {
+    const d = $("bw-next").dataset.d; if (!d) return;
+    const r = d === today() ? decide(d) : { s: planned(d), plan: planned(d), a: { reasons: [], signals: 0, level: "go", info: [] }, changed: false };
+    renderSessionSheet(d, r, doneState(d, r.s));
+    openSheet("session-sheet");
+  }
+  function openTodaySheet() { const d = today(), r = decide(d); renderSessionSheet(d, r, doneState(d, r.s)); openSheet("session-sheet"); }
 
   // total distance on the bike: intervals.icu gear if there is a bike, else all rides on intervals.icu
   let bikeKmBusy = false;
@@ -1156,17 +1311,11 @@
     return null;
   }
   function showBikeKm(c) {
-    const box = $("bike-km");
-    const sv = (localStorage.getItem("coach.bikeMode") || autoBikeMode()) === "outdoor" ? stravaBike() : null;
-    if (sv) {
-      box.querySelector("span").textContent = "On the bike · Strava";
-      box.querySelector("b").textContent = Math.round(sv.km).toLocaleString("en-GB") + " km";
-      box.querySelector("small").textContent = [sv.h != null ? Math.round(sv.h).toLocaleString("en-GB") + " h" : null, sv.n != null ? sv.n + " rides" : null, "total"].filter(Boolean).join(" · ");
-      return;
-    }
-    box.querySelector("span").textContent = "On the bike";
-    box.querySelector("b").textContent = c ? Math.round(c.km).toLocaleString("en-GB") + " km" : "–";
-    box.querySelector("small").textContent = !c ? "" : c.src === "gear" ? c.name || "Bike" : "all rides" + (c.since ? " since " + fmtDate(c.since, { month: "short", year: "numeric" }) : "");
+    const v = $("bw-mv-bike"); if (!v) return;
+    const sv = stravaBike();
+    const km = c ? c.km : sv ? sv.km : null;
+    v.textContent = km != null ? Math.round(km).toLocaleString("en-GB") + " km" : "–";
+    const name = $("bw-more").querySelector('[data-p="bike"] .bw-grow b'); if (name) name.textContent = c && c.src === "gear" && c.name ? c.name : "Bike";
   }
   async function renderBikeKm(rides) {
     let c = null;
@@ -1378,25 +1527,11 @@
     return out.filter((e) => e.sets.length);
   }
   // ------------------------------------------------------------ 3D heroes (loaded only when Cycling or Gym is opened)
-  let sceneMod = null, bike3d = null, bikeMode = null, athlete3d = null, athleteKey = "";
+  let sceneMod = null, athlete3d = null, athleteKey = "";
   function scenes() {
     if (!sceneMod) sceneMod = import("./scene3d.js?v=" + BUILD).catch(() => null);
     return sceneMod;
   }
-  function autoBikeMode() {
-    const r = S.activities.find(isRideAct);
-    return r && (r.trainer || /Virtual/.test(r.type || "")) ? "indoor" : r ? "outdoor" : "indoor";
-  }
-  async function ensureBike() {
-    const mode = localStorage.getItem("coach.bikeMode") || autoBikeMode();
-    for (const b of $("bike-mode").querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === mode);
-    if (window.OS && window.OS.placeKnob) window.OS.placeKnob($("bike-mode"));
-    if (bike3d && bikeMode === mode) return;
-    const M = await scenes(); if (!M) { $("bike3d").classList.add("hidden"); return; }
-    try { if (bike3d) bike3d.dispose(); bike3d = M.mountBike($("bike3d"), { indoor: mode === "indoor" }); bikeMode = mode; }
-    catch (e) { $("bike3d").classList.add("hidden"); }
-  }
-
   // ------------------------------------------------------------ gym: routine cards (Set · KG · Reps · Rest), live tracking, progress
   const gymWeights = () => { try { return JSON.parse(localStorage.getItem(LS.gym) || "{}"); } catch (e) { return {}; } };
   const jget = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || "null") || def; } catch (e) { return def; } };
@@ -3724,7 +3859,7 @@
     if (visible("tab-trends")) renderTrends();
     if (visible("tab-gym")) renderGym();
     if (visible("tab-cycling")) renderCycling();
-    if (window.OS) window.OS.render({ bodyInsights, gymInsights, S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, reveal, setRange: (v) => { S.range = v; if (visible("tab-trends")) renderTrends(); }, targetFtp: P.planFtp });
+    if (window.OS) window.OS.render({ bodyInsights, gymInsights, S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, reveal, setRange: (v) => { S.range = v; if (visible("tab-trends")) renderTrends(); }, targetFtp: Math.max(P.planFtp, Math.ceil(ftp() * 1.05 / 5) * 5) });
   }
 
   function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
@@ -3892,7 +4027,7 @@
   $("swap-scrim").addEventListener("click", closeSwap);
   $("swap-cancel").addEventListener("click", closeSwap);
   $("today-change").addEventListener("click", (e) => { e.stopPropagation(); if (e.currentTarget.dataset.log) openLog(today()); else openSwap(today()); });
-  $("today-details").addEventListener("click", (e) => { e.stopPropagation(); openSheet("session-sheet"); });
+  $("today-details").addEventListener("click", (e) => { e.stopPropagation(); openTodaySheet(); });
   $("coach-w").addEventListener("click", openCoach);
   document.addEventListener("click", (e) => { const h = e.target.closest(".acc-h"); if (h) toggleAcc(h.closest("section.sec")); });
   document.addEventListener("click", (e) => { const b = e.target.closest(".info-btn"); if (b) openInfo(b.dataset.info); });
@@ -3902,8 +4037,8 @@
   $("q-close").addEventListener("click", closeSheets);
   $("q-checkin").addEventListener("click", () => { closeSheets(); openCheckin(); });
   document.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeSheets(); });
-  $("verdict").addEventListener("click", () => openSheet("session-sheet"));
-  $("verdict").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet("session-sheet"); } });
+  $("verdict").addEventListener("click", openTodaySheet);
+  $("verdict").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openTodaySheet(); } });
   $("mini-checkin").addEventListener("click", openCheckin);
   $("mini-sleep").addEventListener("click", openSleep);
   $("mini-fuel").addEventListener("click", openFuel);
@@ -3930,7 +4065,9 @@
     try { await navigator.clipboard.writeText(f.value); } catch (e) { document.execCommand("copy"); }
     window.FX.swapText($("strava-copy"), "Copied");
   });
-  $("bike-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; localStorage.setItem("coach.bikeMode", b.dataset.v); ensureBike(); renderBikeKm(S.activities.filter(isRideAct)); });
+  $("bw-next").addEventListener("click", openNextRide);
+  $("bw-all").addEventListener("click", () => openBikeSheet("rides", "Rides"));
+  $("raceday").addEventListener("click", () => openBikeSheet("test", "Ramp test"));
   $("gx-start").addEventListener("click", startGym);
   $("gx-finish").addEventListener("click", finishGym);
   $("gx-rest").addEventListener("click", restToggle);
