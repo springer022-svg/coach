@@ -1,31 +1,29 @@
 ---
 name: Training OS · Coach
-description: Dark glass training dashboard over a dark grey foil background, one violet accent.
+description: Cinema look. Warm near-black base with glow, vignette and grain; olive glass cards; teal #85CED1 + stone #F0EEE9 accents.
 colors:
-  page: "#141416"
-  card: "rgba(28, 28, 32, .82)"
-  solid: "#1F1F23"
+  page: "#0A0806"
+  card: "linear-gradient(180deg, rgba(96, 94, 76, .42), rgba(50, 50, 39, .5))"
+  solid: "#1E1C17"
   card-2: "rgba(255, 255, 255, .06)"
   line: "rgba(255, 255, 255, .08)"
-  ink: "#F5F5F7"
-  ink-2: "#C4C4CC"
-  ink-3: "#A8A8B2"
-  on-light: "#17151F"
-  accent: "#7B61FF"
-  accent-fill: "#6A4FF0"
-  accent-fill-hover: "#5B40E0"
-  accent-text: "#A594FF"
-  accent-soft-text: "#C9BDFF"
-  accent-soft: "rgba(123, 97, 255, .2)"
-  ramp-1: "#2E2759"
-  ramp-2: "#463A9E"
-  ramp-3: "#6650E0"
-  ramp-4: "#8B78FF"
-  ramp-5: "#B4A6FF"
+  ink: "#F4F1EC"
+  ink-2: "rgba(236, 230, 220, .78)"
+  ink-3: "rgba(236, 230, 220, .58)"
+  on-light: "#12100D"
+  accent: "#85CED1"
+  accent-2: "#BFE0DF"
+  stone: "#F0EEE9"
+  blend: "linear-gradient(100deg, #85CED1, #BFE0DF 45%, #F0EEE9)"
+  accent-soft: "rgba(133, 206, 209, .18)"
+  ramp-1: "#24484A"
+  ramp-2: "#3C7A7E"
+  ramp-3: "#5FA9AD"
+  ramp-4: "#85CED1"
+  ramp-5: "#C9E6E4"
   good: "#34C759"
-  warn: "#FF9F5A"
+  warn: "#FF7B7B"
   red: "#FF453A"
-  lime: "#D8FF4F"
 typography:
   figure: { fontSize: "72px", fontWeight: 600, lineHeight: 1 }
   figure-sm: { fontSize: "56px", fontWeight: 600, lineHeight: 1 }
@@ -155,6 +153,14 @@ areas: 44-48px targets, the plus at the thumb. Hick and Miller: menus of 3 to 5 
 feedback. Postel: food text parsed loosely, empty input shakes instead of failing. Jakob: iOS patterns (sheets, swipe to delete,
 tab bar). Frequency of use: the three most used actions sit on the plus.
 
+## Cinema look (v 2026.12.20-3)
+- Background: `.bgimg` is four soft radial glows (amber top, teal top, brown middle, brown bottom) on `--page`, a vignette (`::before`) and film grain (`::after`). No photos.
+- Cards are olive glass: `--card` gradient + `backdrop-filter: blur(26px) saturate(1.15)`, top highlight `inset 0 1px 0 rgba(255,255,255,.2)`.
+- Accent is teal `--u` with stone; `--blend` for big lead numbers and lit pills. Primary buttons stay the light pill.
+- Overview starts with the Ride/Gym Galaxy (cinema.js) and has Ghost Mode, Activity, Performance DNA, Pulse, Soundwave and Form wave cards. All numbers are computed in cinema.js from intervals.icu activities and Bevel sets.
+- Morning: sunrise.js sky stays dark (warm black, stone/teal glass sun, black hills, system font). The board tiles are dark glass.
+- Widgets explain themselves with a small looping picture (bed, window, toothbrush, breathing circle, stretch, tea steam, heartbeat, bowl, moon). No sub line under a widget title, no tag labels under bars.
+
 ## Do's and Don'ts
 
 - **Do** use `--u-fill` behind white text and `--u2` for violet text.
@@ -168,6 +174,7 @@ tab bar). Frequency of use: the three most used actions sit on the plus.
 - **Don't** use emoji as icons. Use the line icons in `ICON` (app.js) or `IC` (os.js).
 - **Don't** add glow blobs, spinning gradient orbs, shimmer text or fully violet fills. Primary buttons are the light pill (`--ink` on `--on-light`).
 - **Don't** credit an AI model for analysis. The coach is rule-based and says so.
+- **Don't** put a description line under a widget or a label under every tag. Use a looping picture or the number itself.
 - **Don't** add cheer copy ("Let's go", "Have a good day!", exclamation marks) or a sentence that repeats the headline above it.
 
 ## What the review changed

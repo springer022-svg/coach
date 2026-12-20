@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://intervals.icu https://api.github.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://intervals.icu https://api.github.com https://wbsapi.withings.net; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.20-2">
+<link rel="stylesheet" href="style.css?v=2026.12.20-3">
 <meta name="description" content="Your training day at a glance: plan, recovery, bike and gym from your intervals.icu data.">
 <title>Training OS · Coach</title>
 </head>
@@ -98,6 +98,7 @@
 
       <!-- Übersicht: today's training, one analysis widget, the key numbers -->
       <section class="sec" id="s-today" data-group="home" data-title="Overview">
+        <div class="cine-top" id="cine-top"></div>
         <div class="grid" id="tab-today">
           <div class="span-7 vstack">
             <div class="card today-hero tap" id="verdict" role="button" tabindex="0" aria-label="Session details">
@@ -138,6 +139,7 @@
             <button type="button" class="card mini wide" id="mini-fuel"></button>
             <div class="hidden"><div id="tiles"></div><button type="button" id="last-act"></button><div id="greet"></div><div id="testcard"></div></div>
           </div>
+          <div class="span-12 cine-cards" id="cine-cards"></div>
         </div>
       </section>
 
@@ -354,6 +356,15 @@
   </label>
   <button class="sheet-btn" id="gh-save" type="button">Save token</button>
   <button class="danger" id="gh-forget" type="button">Remove token from this device</button>
+  <p class="muted small">Smart scale (Withings Body Smart): every weigh-in lands in the morning widget by itself. Client ID and Secret come from your app on developer.withings.com and stay on this device. <b id="wi-status">Not connected</b></p>
+  <label class="field">Withings Client ID
+    <input id="wi-id" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="From developer.withings.com">
+  </label>
+  <label class="field">Withings Client Secret
+    <input id="wi-secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client Secret">
+  </label>
+  <button class="sheet-btn" id="wi-connect" type="button">Connect scale</button>
+  <button class="danger" id="wi-forget" type="button">Forget the scale on this device</button>
   <p class="muted small">Does the page look out of date? Load the newest version here.</p>
   <button class="sheet-btn" id="force-update" type="button">Load newest version</button>
   <button class="sheet-btn ghost" id="close-settings" type="button">Close</button>
@@ -460,6 +471,41 @@
 </div>
 
 
+<div class="rise hidden" id="rise" role="dialog" aria-modal="true" aria-label="Morning routine">
+  <canvas id="rise-sky" tabindex="0" aria-label="The sun. Swipe it up, or press Enter, to start your morning."></canvas>
+  <div class="ri-intro" aria-hidden="false">
+    <p class="ri-date" id="ri-date"></p>
+    <h1 class="ri-line">A new day<br>is here.</h1>
+    <p class="ri-sub" id="ri-sub"></p>
+    <p class="ri-hint"><span class="ri-chev" aria-hidden="true"></span>Swipe up to rise</p>
+  </div>
+  <p class="sr-only" aria-live="polite" id="ri-live"></p>
+  <div class="ri-board" id="ri-board">
+    <header class="rb-h">
+      <div class="rb-t">
+        <small id="rb-date"></small>
+        <h2>Good morning, <i>Max.</i></h2>
+        <p id="rb-hello-sub"></p>
+      </div>
+      <div class="rb-side">
+        <div class="rb-sun" id="rb-sun" aria-label="Routines done"><b id="rb-n">0</b><small id="rb-of">/10</small></div>
+        <span class="rb-streak" id="rb-streak"></span>
+      </div>
+    </header>
+    <div class="rb-grid" id="rb-grid"></div>
+    <footer class="rb-f">
+      <button type="button" class="rb-snd" id="rb-sound" aria-label="Sounds" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="snd-w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="snd-x" d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      <span class="rb-open" id="rb-open"></span>
+      <button type="button" class="ri-ghost" id="rb-go">Skip to hub</button>
+    </footer>
+  </div>
+  <div class="rp-scrim hidden" id="rp-scrim"></div>
+  <div class="rp hidden" id="rp" role="dialog" aria-modal="true">
+    <button type="button" class="rp-x" id="rp-x" aria-label="Close">✕</button>
+    <div id="rp-body"></div>
+  </div>
+</div>
+
 <div class="morning hidden" id="morning" role="dialog" aria-modal="true" aria-label="Morning routine">
   <div class="mo-in">
     <div class="mo-prog" id="mo-prog"></div>
@@ -487,11 +533,13 @@
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.20-2"></script>
-<script src="os-calc.js?v=2026.12.20-2"></script>
-<script src="os.js?v=2026.12.20-2"></script>
-<script src="motion.js?v=2026.12.20-2"></script>
-<script src="food.js?v=2026.12.20-2"></script>
-<script src="app.js?v=2026.12.20-2"></script>
+<script src="plan.js?v=2026.12.20-3"></script>
+<script src="os-calc.js?v=2026.12.20-3"></script>
+<script src="os.js?v=2026.12.20-3"></script>
+<script src="motion.js?v=2026.12.20-3"></script>
+<script src="sunrise.js?v=2026.12.20-3"></script>
+<script src="food.js?v=2026.12.20-3"></script>
+<script src="cinema.js?v=2026.12.20-3"></script>
+<script src="app.js?v=2026.12.20-3"></script>
 </body>
 </html>
