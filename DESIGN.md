@@ -165,6 +165,10 @@ tab bar). Frequency of use: the three most used actions sit on the plus.
 - **Do** put a new chart behind a fold unless it changes what Max does this week. Charts show the last three months.
 - **Don't** show a number without saying what it means.
 - **Don't** place text on the photo without the overlay.
+- **Don't** use emoji as icons. Use the line icons in `ICON` (app.js) or `IC` (os.js).
+- **Don't** add glow blobs, spinning gradient orbs, shimmer text or fully violet fills. Primary buttons are the light pill (`--ink` on `--on-light`).
+- **Don't** credit an AI model for analysis. The coach is rule-based and says so.
+- **Don't** add cheer copy ("Let's go", "Have a good day!", exclamation marks) or a sentence that repeats the headline above it.
 
 ## What the review changed
 

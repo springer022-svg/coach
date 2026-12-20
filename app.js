@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.20-1";
+  const BUILD = "2026.12.20-2";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -536,7 +536,7 @@
     const off = d >= P.weeks[0].mon ? missedBefore(mondayOf(d)) : 0;
     const av = availOn(d);
     $("phase").textContent = av ? "Time off" : ph ? ph.name + (w && w.easy ? " · easy week" : "") : "";
-    $("today-date").textContent = "Today · " + fmtDate(d, { weekday: "long", day: "numeric", month: "long" });
+    $("today-date").textContent = "Today";
     renderRings(d);
     renderMonitor(d);
 
@@ -780,7 +780,7 @@
   function scoreRow(o) {
     const row = el("button", { type: "button", class: "dc" + (o.tone ? " " + o.tone : "") });
     row.append(el("span", { class: "dc-k", text: o.label }), el("span", { class: "dc-v" }, window.FX.pop(el("b"), o.value, "score:" + o.label), o.unit ? el("small", { text: " " + o.unit }) : ""),
-      el("strong", { class: "dc-w", text: o.word }), el("span", { class: "dc-m", text: o.meaning }));
+      el("strong", { class: "dc-w", text: o.word }), o.meaning ? el("span", { class: "dc-m", text: o.meaning }) : "");
     if (o.zones) {
       const bar = el("span", { class: "dc-scale", "aria-hidden": "true" });
       o.zones.forEach(([from, to, name], i) => {
@@ -805,19 +805,40 @@
     box.append(scoreRow(Object.assign({ label: "Readiness", info: "readiness" }, rd == null ? none : {
       value: String(Math.round(rd)), unit: "of 100", at: zr, pos: rd, tone: zr === 0 ? "low" : "", zones: [[0, lo, "under " + lo], [lo, 70, "normal"], [70, 100, "70+"]],
       word: ["Take it easy today", "Normally recovered", "Well recovered"][zr],
-      meaning: zr > 0 && warn ? "In range overall, but one value is warning. Better nothing hard today." : ["Your body is not recovered. Easy only today.", "Your body is ready for the planned training.", "Your body is fresh. A good day for something hard."][zr] })));
+      meaning: zr > 0 && warn ? "One value is off. Keep it easy." : ["Easy only today.", "Train as planned.", "Hard session is fine."][zr] })));
     box.append(scoreRow(Object.assign({ label: "Sleep last night", info: "sleepscore" }, ss == null ? none : {
       value: String(Math.round(ss)), unit: "of 100", at: zs, pos: ss, tone: zs === 0 ? "low" : "", zones: [[0, 60, "under 60"], [60, 70, "okay"], [70, 100, "70+"]],
       word: ["Poor night", "Slept okay", "Slept well"][zs],
-      meaning: ["Too short or restless. Go to bed earlier tonight.", "Duration and quality were okay.", "Duration and quality were good."][zs] })));
+      meaning: ["Go to bed earlier tonight.", "", ""][zs] })));
     const left = wk.plan - wk.done, behind = wk.done < wk.due * 0.85, full = wk.plan > 0 && left <= 0;
     box.append(scoreRow(Object.assign({ label: "Endurance this week", info: "week" }, !wk.plan ? { value: hm(wk.done), word: "Nothing planned", meaning: "No endurance training planned this week." } : {
       value: hm(wk.done), unit: "of " + hm(wk.plan), fill: 100 * wk.done / wk.plan, mark: 100 * wk.due / wk.plan, tone: full ? "done" : behind ? "low" : "",
       word: full ? "Week done" : behind ? "A bit behind plan" : "On plan",
-      meaning: full ? "Everything planned is done." : `${hm(left)} of bike or running left until Sunday.` })));
+      meaning: full ? "Everything planned is done." : `${hm(left)} left until Sunday.` })));
   }
 
   const ICON = {
+    sun: '<svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    scale: '<svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 9a5 5 0 0 1 7 0M12 9.5 13 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    breath: '<svg viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    stretch: '<svg viewBox="0 0 24 24"><path d="M12 4.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM5 10l7 1.5L19 10M12 11.5V15l-4 5M12 15l4 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    tooth: '<svg viewBox="0 0 24 24"><path d="M7 4c-2 0-3 1.6-3 3.6 0 3 1.6 4.4 2 7.4.3 2.6.8 5 2 5s1.5-2.8 2-5c.3-1.3 1.7-1.3 2 0 .5 2.2.8 5 2 5s1.7-2.4 2-5c.4-3 2-4.4 2-7.4C20 5.6 19 4 17 4c-2 0-3 1-5 1S9 4 7 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    note: '<svg viewBox="0 0 24 24"><path d="M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM9 8h6M9 12h6M9 16h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19zM9 8V6a3 3 0 0 1 6 0v2M5 13h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    phone: '<svg viewBox="0 0 24 24"><path d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM11 18h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    phoneoff: '<svg viewBox="0 0 24 24"><path d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM4 4l16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    glass: '<svg viewBox="0 0 24 24"><path d="M7 3h10l-1 7a4 4 0 0 1-8 0zM12 14v7M8.5 21h7M7.4 7h9.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cup: '<svg viewBox="0 0 24 24"><path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2M11 3.5v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    candy: '<svg viewBox="0 0 24 24"><path d="M8.5 8.5a5 5 0 1 1 7 7 5 5 0 0 1-7-7zM8.5 8.5 4 7l1-3 3.5 4.5M15.5 15.5 20 17l-1 3-3.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    smile: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8.5 14a4.5 4.5 0 0 0 7 0M9 9.5v.5M15 9.5v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    frown: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8.5 16a4.5 4.5 0 0 1 7 0M9 9.5v.5M15 9.5v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    leg: '<svg viewBox="0 0 24 24"><path d="M10 3v8l-1.5 7.5c-.2 1 .5 2 1.5 2h6.5M14 3v8.5l1 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    shoe: '<svg viewBox="0 0 24 24"><path d="M3 15V8h4l2 2 4 1 5 1.5c1.7.5 3 1.8 3 3.5V17H4a1 1 0 0 1-1-1zM3 17v1h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    leaf: '<svg viewBox="0 0 24 24"><path d="M5 19C5 10 10 5 20 4c-1 10-6 15-15 15zM5 19l8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    bed: '<svg viewBox="0 0 24 24"><path d="M3 7v12M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6M7 12.5a1.5 1.5 0 1 0 0-.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    ok: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8 12.3l2.8 2.7L16 9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M12 16V7M17 16v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg>',
     wave: '<svg viewBox="0 0 24 24"><path d="M2 12h4l2-5 4 10 2-5h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg>',
@@ -1913,7 +1934,7 @@
   }
   function flashRest() {
     const c = $("gx-live"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
-    showToast("Rest over. Next set!", null, "info");
+    showToast("Rest over", null, "info");
   }
   function restToggle() { const r = restState(); if (r.end && r.end > Date.now()) { r.end = null; saveRest(r); renderRest(); } else startRest(r.len || 90); }
   function restPlus() { const r = restState(); if (r.end && r.end > Date.now()) { r.end += 15000; r.len += 15; } else { r.len = Math.min(600, (r.len || 90) + 15); r.end = Date.now() + r.len * 1000; } saveRest(r); renderRest(); }
@@ -2352,7 +2373,7 @@
     w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-bike" }, icon("bike")), el("span", { class: "cw-t" }, el("b", { text: a.name || "Ride" }), el("small", { text: a.combined ? [from + (a.end ? "–" + a.end : ""), indoor ? "Indoor" : "Outdoor"].join(" · ") : [from, indoor ? "Indoor" : "Outdoor", a.device_name].filter(Boolean).join(" · ") })), a.combined ? el("span", { class: "cw-n" }, el("span", { text: a.parts.length + " parts" })) : null));
     const g = el("div", { class: "ss-stats four" },
       ssStat("clock", hm((a.moving_time || 0) / 60), "", "Time"),
-      ssStat("test", a.icu_average_watts != null ? String(a.icu_average_watts) : "–", a.icu_average_watts != null ? "W" : "", "Avg power"),
+      ssStat("test", a.icu_average_watts != null ? String(Math.round(a.icu_average_watts)) : "–", a.icu_average_watts != null ? "W" : "", "Avg power"),
       ssStat("heart", a.average_heartrate != null ? String(Math.round(a.average_heartrate)) : "–", a.average_heartrate != null ? "bpm" : "", "Avg HR"),
       ssStat("flame", a.icu_training_load != null ? String(a.icu_training_load) : "–", "", "Load"));
     w.append(g);
@@ -2416,7 +2437,7 @@
       const b = el("button", { type: "button", class: "cw-part" },
         el("span", { class: "cw-pn", text: String(k + 1) }),
         el("span", { class: "cw-t" }, el("b", { text: (p.name || "Ride").replace(/^Zwift\s*-\s*/i, "") }), el("small", { text: [(p.start_date_local || "").slice(11, 16), SRC(p)].join(" · ") })),
-        el("span", { class: "cw-pv" }, el("b", { text: hm((p.moving_time || 0) / 60) }), el("small", { text: p.icu_average_watts ? p.icu_average_watts + " W" : p.distance ? round(p.distance / 1000, 1) + " km" : "" })),
+        el("span", { class: "cw-pv" }, el("b", { text: hm((p.moving_time || 0) / 60) }), el("small", { text: p.icu_average_watts ? Math.round(p.icu_average_watts) + " W" : p.distance ? round(p.distance / 1000, 1) + " km" : "" })),
         el("i", { class: "chev r", "aria-hidden": "true" }));
       b.addEventListener("click", () => openRide(p));
       box.append(b);
@@ -3072,13 +3093,13 @@
   const TRI = [["no", "No"], ["na", "Not sure"], ["yes", "Yes"]];
   // evening habits: asked at night, or the next morning if the good-night routine was skipped
   const EVENING = [
-    ["alcohol", "🍷", "Alcohol today?", "Even 1–2 drinks measurably lower HRV and deep sleep."],
-    ["lateCaffeine", "☕", "Caffeine after 3 pm?", "Caffeine works for 6–8 hours."],
-    ["lateMeal", "🍽️", "Big meal in the last 2 hours before bed?", "Digestion raises your heart rate at night."],
-    ["sugar", "🍬", "Lots of added sugar today?", null],
-    ["lateTraining", "🏋️", "Hard training after 8 pm?", "Heart rate stays up longer afterwards."],
-    ["stress", "😣", "Stressful day?", null],
-    ["daylight", "☀️", "20+ minutes of daylight outside?", "Daylight makes you tired in the evening."]
+    ["alcohol", "glass", "Alcohol today?", "Even 1–2 drinks measurably lower HRV and deep sleep."],
+    ["lateCaffeine", "cup", "Caffeine after 3 pm?", "Caffeine works for 6–8 hours."],
+    ["lateMeal", "fork", "Big meal in the last 2 hours before bed?", "Digestion raises your heart rate at night."],
+    ["sugar", "candy", "Lots of added sugar today?", null],
+    ["lateTraining", "gym", "Hard training after 8 pm?", "Heart rate stays up longer afterwards."],
+    ["stress", "frown", "Stressful day?", null],
+    ["daylight", "sun", "20+ minutes of daylight outside?", "Daylight makes you tired in the evening."]
   ];
   const STRETCHES = [
     ["Cat-cow", "On all fours, slowly round and arch your back.", 40],
@@ -3103,30 +3124,30 @@
 
   function morningItems(d) {
     const its = [{ id: "intro", kind: "intro" },
-      { id: "weigh", kind: "weigh", t: "Weigh in", ic: "⚖️" },
-      { id: "breath", kind: "breath", t: "Calm breathing", ic: "🌬️", pat: [4, 2, 6], secs: 120 },
-      { id: "stretch", kind: "stretch", t: "Stretch", ic: "🧘" },
-      { id: "teeth", kind: "timer", t: "Brush teeth", ic: "🪥", secs: 120, sub: "2 minutes. Start the timer when you begin." },
-      { id: "sleepFeel", kind: "pick", t: "How did you sleep?", ic: "🌙", key: "sleepFeel", opts: SLEEPFEEL.map((x, i) => [i + 1, x]) },
-      { id: "feel", kind: "pick", t: "How do you feel, from 1 to 10?", ic: "💪", key: "feel", grid: true, opts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => [x, String(x)]) },
-      { id: "sore", kind: "pick", t: "Heavy legs on the stairs?", ic: "🦵", key: "sore", opts: [[false, "No"], [true, "Yes"]] },
-      { id: "sick", kind: "pick", t: "Sick?", ic: "🤒", key: "sick", opts: [["no", "No, healthy"], ["above", "Above the neck (runny nose, throat)"], ["below", "Fever or chest"]] },
-      { id: "device", kind: "tri", t: "Used your phone in bed?", ic: "📱", key: "device", sub: "Screens and stimulation delay falling asleep." }];
+      { id: "weigh", kind: "weigh", t: "Weigh in", ic: "scale" },
+      { id: "breath", kind: "breath", t: "Calm breathing", ic: "breath", pat: [4, 2, 6], secs: 120 },
+      { id: "stretch", kind: "stretch", t: "Stretch", ic: "stretch" },
+      { id: "teeth", kind: "timer", t: "Brush teeth", ic: "tooth", secs: 120, sub: "2 minutes. Start the timer when you begin." },
+      { id: "sleepFeel", kind: "pick", t: "How did you sleep?", ic: "moon", key: "sleepFeel", opts: SLEEPFEEL.map((x, i) => [i + 1, x]) },
+      { id: "feel", kind: "pick", t: "How do you feel, from 1 to 10?", ic: "gym", key: "feel", grid: true, opts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => [x, String(x)]) },
+      { id: "sore", kind: "pick", t: "Heavy legs on the stairs?", ic: "leg", key: "sore", opts: [[false, "No"], [true, "Yes"]] },
+      { id: "sick", kind: "pick", t: "Sick?", ic: "temp", key: "sick", opts: [["no", "No, healthy"], ["above", "Above the neck (runny nose, throat)"], ["below", "Fever or chest"]] },
+      { id: "device", kind: "tri", t: "Used your phone in bed?", ic: "phone", key: "device", sub: "Screens and stimulation delay falling asleep." }];
     if (!nightOf(addDays(d, -1))) for (const [k, ic, t, sub] of EVENING) its.push({ id: k, kind: "tri", t: "Yesterday: " + t.replace(" today?", "?").replace("today", "yesterday"), ic, key: k, sub });
     its.push({ id: "effect", kind: "effect", t: "What your night means", fixed: true }, { id: "plan", kind: "plan", t: "Your session today", fixed: true });
     return its;
   }
   function nightItems() {
     return [{ id: "intro", kind: "nintro" },
-      { id: "mood", kind: "pick", t: "How was your day?", ic: "🙂", key: "mood", opts: MOOD.map((x, i) => [i + 1, x]) },
+      { id: "mood", kind: "pick", t: "How was your day?", ic: "smile", key: "mood", opts: MOOD.map((x, i) => [i + 1, x]) },
       ...EVENING.map(([k, ic, t, sub]) => ({ id: k, kind: "tri", t, ic, key: k, sub })),
-      { id: "water", kind: "water", t: "How much water today?", ic: "💧" },
-      { id: "tomorrow", kind: "tomorrow", t: "Prepare for tomorrow", ic: "🎒" },
-      { id: "room", kind: "tip", t: "Cool, dark room", ic: "🌡️", sub: "16–19 °C is best for sleep. Open the window for 5 minutes, close the blinds, cover small lights." },
-      { id: "lights", kind: "tip", t: "Dim the lights", ic: "💡", sub: "Only warm, dim light in the last hour. iPhone: Control Centre, long-press brightness, Night Shift on." },
-      { id: "brain", kind: "note", t: "Clear your head", ic: "📝", sub: "Jot down what is on tomorrow. A to-do list before bed is shown to help you fall asleep faster." },
-      { id: "breath", kind: "breath", t: "Wind down: 4-7-8 breathing", ic: "🌬️", pat: [4, 7, 8], secs: 114, sub: "4 s in through the nose, hold 7 s, 8 s slowly out. 6 rounds." },
-      { id: "phone", kind: "tip", t: "Put the phone away", ic: "📵", sub: "Charger out of reach of the bed. The alarm still rings." },
+      { id: "water", kind: "water", t: "How much water today?", ic: "drop" },
+      { id: "tomorrow", kind: "tomorrow", t: "Prepare for tomorrow", ic: "bag" },
+      { id: "room", kind: "tip", t: "Cool, dark room", ic: "temp", sub: "16–19 °C is best for sleep. Open the window for 5 minutes, close the blinds, cover small lights." },
+      { id: "lights", kind: "tip", t: "Dim the lights", ic: "bulb", sub: "Only warm, dim light in the last hour. iPhone: Control Centre, long-press brightness, Night Shift on." },
+      { id: "brain", kind: "note", t: "Clear your head", ic: "note", sub: "Jot down what is on tomorrow. A to-do list before bed is shown to help you fall asleep faster." },
+      { id: "breath", kind: "breath", t: "Wind down: 4-7-8 breathing", ic: "breath", pat: [4, 7, 8], secs: 114, sub: "4 s in through the nose, hold 7 s, 8 s slowly out. 6 rounds." },
+      { id: "phone", kind: "tip", t: "Put the phone away", ic: "phoneoff", sub: "Charger out of reach of the bed. The alarm still rings." },
       { id: "sleep", kind: "sleep", t: "Go to sleep", fixed: true }];
   }
   function openItems(kind, d) {
@@ -3199,7 +3220,7 @@
     row.append(btn("Skip, do it later", "sheet-btn ghost", () => { skipItem(it.id); next(); }));
     body.append(row);
   }
-  function qHead(it, sub) { return el("div", { class: "mo-qh" }, it.ic ? el("div", { class: "mo-qi", text: it.ic }) : null, el("h2", { text: it.t }), sub || it.sub ? el("p", { class: "muted", text: sub || it.sub }) : null); }
+  function qHead(it, sub) { return el("div", { class: "mo-qh" }, it.ic ? el("div", { class: "mo-qi" }, icon(it.ic)) : null, el("h2", { text: it.t }), sub || it.sub ? el("p", { class: "muted", text: sub || it.sub }) : null); }
   function breathing(body, it, onDone) {
     const [a, h, b] = it.pat, cyc = a + h + b;
     const orb = el("div", { class: "mo-breath" }, el("div", { class: "mo-orb" }), el("div", { class: "mo-ph", text: "Ready" }));
@@ -3220,21 +3241,21 @@
     if (F.at !== F.i) { body.classList.remove("mo-step", "mo-back"); void body.offsetWidth; body.classList.add("mo-step"); if (F.at != null && F.i < F.at) body.classList.add("mo-back"); F.at = F.i; }
     const k = it.kind;
     if (k === "intro") {
-      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "☀️" }), el("h1", { text: `${greeting()}, Max` }),
-        el("p", { class: "muted", text: "Morning routine first, then the page. One question at a time. Skip anything that doesn't fit right now and do it later." })));
+      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun" }, icon("sun")), el("h1", { text: `${greeting()}, Max` }),
+        el("p", { class: "muted", text: "One step at a time. Skip anything and do it later." })));
       const ul = el("ol", { class: "mo-list" });
-      [["⚖️", "Weigh in"], ["🌬️", "Breathe, 2 min"], ["🧘", "Stretch, 4 min"], ["🪥", "Brush teeth"], ["📓", "A few questions about the night"], ["✅", "Accept your session"]]
-        .forEach(([ic, t]) => ul.append(el("li", null, el("span", { class: "mo-ic", text: ic }), el("b", { text: t }))));
-      body.append(ul, btn("Let's go", "primary", next));
+      [["scale", "Weigh in"], ["breath", "Breathe, 2 min"], ["stretch", "Stretch, 4 min"], ["tooth", "Brush teeth"], ["note", "A few questions about the night"], ["ok", "Accept your session"]]
+        .forEach(([ic, t]) => ul.append(el("li", null, el("span", { class: "mo-ic" }, icon(ic)), el("b", { text: t }))));
+      body.append(ul, btn("Start", "primary", next));
       return;
     }
     if (k === "nintro") {
       const wake = new Date(Date.now() + sleepMins() * 60000);
-      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "🌙" }), el("h1", { text: "Good night, Max" }),
-        el("p", { class: "muted", text: `A few questions about the day, then wind down. "Go to sleep" ends your day, and the alarm is set for ${wake.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` })));
+      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun" }, icon("moon")), el("h1", { text: "Good night, Max" }),
+        el("p", { class: "muted", text: `A few questions, then wind down. Alarm at ${wake.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` })));
       const ul = el("ol", { class: "mo-list" });
-      [["🙂", "How was your day, what happened"], ["🎒", "Prepare for tomorrow"], ["🌡️", "Room, light, clear your head"], ["🌬️", "2 min 4-7-8 breathing"], ["😴", "Go to sleep: focus and alarm"]]
-        .forEach(([ic, t]) => ul.append(el("li", null, el("span", { class: "mo-ic", text: ic }), el("b", { text: t }))));
+      [["smile", "How was your day, what happened"], ["bag", "Prepare for tomorrow"], ["temp", "Room, light, clear your head"], ["breath", "2 min 4-7-8 breathing"], ["bed", "Go to sleep: focus and alarm"]]
+        .forEach(([ic, t]) => ul.append(el("li", null, el("span", { class: "mo-ic" }, icon(ic)), el("b", { text: t }))));
       body.append(ul, btn("Start", "primary", next), btn("Go to sleep now", "sheet-btn ghost", () => { F.i = F.items.length - 1; draw(); }));
       return;
     }
@@ -3266,7 +3287,7 @@
       body.append(qHead(it));
       const cd = countdown(it.secs, "");
       const st = btn("Start timer", "sheet-btn", () => { cd.go(); st.remove(); });
-      body.append(el("div", { class: "mo-card" }, el("p", { class: "mo-big", text: it.ic }), cd.node), st,
+      body.append(el("div", { class: "mo-card" }, el("p", { class: "mo-big mo-bigic" }, icon(it.ic)), cd.node), st,
         btn("Done", "primary", () => { answer(it.id, { routine: Object.assign({}, store().routine, { [it.id]: true }) }); next(); }));
       foot(it, body); return;
     }
@@ -3279,7 +3300,7 @@
       const show = (auto) => {
         stopTimer(); clear(card);
         [...list.children].forEach((li, n) => { li.className = n < i ? "isdone" : n === i ? "now" : ""; });
-        if (i >= STRETCHES.length) { card.append(el("p", { class: "mo-big", text: "Done 💪" })); return; }
+        if (i >= STRETCHES.length) { card.append(el("p", { class: "mo-big", text: "Done" })); return; }
         const x = STRETCHES[i];
         const cd = countdown(x[2], `${i + 1} of ${STRETCHES.length}`, () => { i++; show(true); });
         card.append(el("p", { class: "mo-big", text: x[0] }), el("p", { class: "muted", text: x[1] }), cd.node);
@@ -3339,7 +3360,7 @@
       foot(it, body); return;
     }
     if (k === "sleep") {
-      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "😴" }), el("h1", { text: "Go to sleep" })));
+      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun" }, icon("bed")), el("h1", { text: "Go to sleep" })));
       let mins = sleepMins();
       const wakeT = el("div", { class: "mo-wake" });
       const upd = () => { const w = new Date(Date.now() + mins * 60000); wakeT.textContent = "Alarm " + w.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
@@ -3406,11 +3427,11 @@
       a.info.length ? el("p", { class: "muted small", text: a.info.join(" ") }) : null].filter(Boolean)));
     const y = addDays(d, -1), yw = S.wellness[y] || {}, ya = actsOn(y);
     const mins = (f) => ya.filter(f).reduce((x, q) => x + (q.moving_time || q.elapsed_time || 0) / 60, 0);
-    const goals = [["👟", "10,000+ steps", yw.steps || 0, 10000, (v) => Math.round(v).toLocaleString("en-GB")],
-      ["🚴", "30+ min bike", mins((q) => /Ride/.test(q.type || "")), 30, (v) => Math.round(v) + " min"],
-      ["🏋️", "20+ min strength", mins((q) => /Weight|Strength/.test(q.type || "")), 20, (v) => Math.round(v) + " min"]];
+    const goals = [["shoe", "10,000+ steps", yw.steps || 0, 10000, (v) => Math.round(v).toLocaleString("en-GB")],
+      ["bike", "30+ min bike", mins((q) => /Ride/.test(q.type || "")), 30, (v) => Math.round(v) + " min"],
+      ["gym", "20+ min strength", mins((q) => /Weight|Strength/.test(q.type || "")), 20, (v) => Math.round(v) + " min"]];
     const gb = el("div", { class: "mo-goals" });
-    for (const [ic, t, v, goal, f] of goals) gb.append(el("div", { class: "hab" + (v >= goal ? " hit" : "") }, el("span", { class: "mo-ic", text: ic }), el("span", { class: "hab-t", text: t }), el("b", { text: f(v) + (v >= goal ? " ✓" : "") })));
+    for (const [ic, t, v, goal, f] of goals) gb.append(el("div", { class: "hab" + (v >= goal ? " hit" : "") }, el("span", { class: "mo-ic" }, icon(ic)), el("span", { class: "hab-t", text: t }), el("b", { text: f(v) + (v >= goal ? " ✓" : "") })));
     body.append(el("p", { class: "mo-sec", text: "Yesterday, automatically" }), gb, btn("On to the plan", "primary", next));
   }
 
@@ -3424,7 +3445,7 @@
       pushCheckin(d);
       const open = openItems("morning", d);
       closeFlow();
-      showToast(open.length ? `Check-in saved. ${open.length} ${open.length > 1 ? "items" : "item"} open, catch up under "Routines".` : "Check-in saved. Have a good day!", null, "ok");
+      showToast(open.length ? `Check-in saved. ${open.length} ${open.length > 1 ? "items" : "item"} open, catch up under "Routines".` : "Check-in saved", null, "ok");
       if (!open.length) window.FX.confetti();
     };
     const sCard = (lab, x, cls) => el("div", { class: "mo-sess " + (cls || "") }, ...[el("small", { text: lab }), el("b", { text: x.title }), x.mins ? el("span", { class: "muted", text: hm(x.mins) }) : null].filter(Boolean));
@@ -3464,7 +3485,7 @@
   function routineRing(pct, ic, done) {
     const r = 19, c = 2 * Math.PI * r, t = document.createElement("template");
     t.innerHTML = `<svg class="rt-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="${r}" class="rt-tr"/><circle cx="24" cy="24" r="${r}" class="rt-fg${done ? " ok" : ""}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - Math.max(0, Math.min(1, pct)))).toFixed(1)}"/></svg>`;
-    return el("span", { class: "rt-r" }, t.content.firstChild, el("span", { class: "rt-ic", text: ic }));
+    return el("span", { class: "rt-r" }, t.content.firstChild, el("span", { class: "rt-ic" }, icon(ic)));
   }
   function renderRoutineCard() {
     const box = $("routine-card"); if (!box) return;
@@ -3484,10 +3505,10 @@
     const nAns = nSteps.filter((x) => x.key ? (nd[x.key] != null || (nd.journal || {})[x.key] != null) : x.id === "water" ? (nd.journal || {}).water != null : false).length;
     const nDone = nd.bed ? nSteps.length - nSkip : nAns;
     const tiles = [
-      ["☀️", "Morning", `${mDone}/${mSteps.length}`, mDone / mSteps.length, moDone(d) && !mSkip, () => openFlow("morning", { d, single: false })],
-      ["💪", "Check-in", c.feel != null ? c.feel + "/10" : "–", c.feel != null ? 1 : 0, c.feel != null, openCheckin],
-      ["🌿", "Habits", hAns.length ? `${hGood}/${EVENING.length}` : "–", hGood / EVENING.length, hAns.length && hGood === EVENING.length, () => openFlow("night")],
-      ["🌙", "Night", `${nDone}/${nSteps.length}`, nDone / nSteps.length, !!nd.bed, () => openFlow("night")]
+      ["sun", "Morning", `${mDone}/${mSteps.length}`, mDone / mSteps.length, moDone(d) && !mSkip, () => openFlow("morning", { d, single: false })],
+      ["gym", "Check-in", c.feel != null ? c.feel + "/10" : "–", c.feel != null ? 1 : 0, c.feel != null, openCheckin],
+      ["leaf", "Habits", hAns.length ? `${hGood}/${EVENING.length}` : "–", hGood / EVENING.length, hAns.length && hGood === EVENING.length, () => openFlow("night")],
+      ["moon", "Night", `${nDone}/${nSteps.length}`, nDone / nSteps.length, !!nd.bed, () => openFlow("night")]
     ];
     const all = tiles.filter((x) => x[4]).length;
     box.append(el("div", { class: "rt-h" }, el("h3", { text: "Routines" }), el("span", { class: "rt-n", text: `${all} of ${tiles.length} done` })));
@@ -3498,7 +3519,7 @@
     }
     box.append(grid);
     const open = moDone(d) ? openItems("morning", d) : [];
-    if (open.length) { const row = el("div", { class: "rc-open" }); for (const it of open) row.append(btn((it.ic ? it.ic + " " : "") + it.t, "rc-chip", () => openFlow("morning", { d, at: it.id, single: true }))); box.append(row); }
+    if (open.length) { const row = el("div", { class: "rc-open" }); for (const it of open) row.append(btn(it.t, "rc-chip", () => openFlow("morning", { d, at: it.id, single: true }))); box.append(row); }
     if (!nd.bed && (h >= 18 || h < 4)) box.append(btn("Start good-night routine", "primary", () => openFlow("night")));
   }
 
@@ -3526,7 +3547,7 @@
     });
     for (const ev of ["pointerup", "pointerleave", "pointercancel"]) hold.addEventListener(ev, cancel);
     hold.addEventListener("contextmenu", (e) => e.preventDefault());
-    clear($("mo-body")).append(el("div", { class: "mo-hello mo-bed" }, el("div", { class: "mo-sun", text: "🌙" }), el("h1", { text: "Good night, Max" }),
+    clear($("mo-body")).append(el("div", { class: "mo-hello mo-bed" }, el("div", { class: "mo-sun" }, icon("moon")), el("h1", { text: "Good night, Max" }),
       el("p", { class: "muted", text: "Your day is over. Put the phone away and sleep." }),
       el("div", { class: "mo-wake", text: "Alarm " + hhmm(alarm) }),
       el("p", { class: "muted small", text: "Coach opens again at " + hhmm(until) + "." })), hold);

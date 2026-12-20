@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.20-1">
+<link rel="stylesheet" href="style.css?v=2026.12.20-2">
 <meta name="description" content="Your training day at a glance: plan, recovery, bike and gym from your intervals.icu data.">
 <title>Training OS · Coach</title>
 </head>
@@ -41,7 +41,7 @@
     <div class="srccard">
       <p class="src-h"><i class="pulse"></i>intervals.icu · live</p>
       <p class="src-n" id="src-n">–</p>
-      <p class="src-m">analysed by <b>Claude Opus 5.5</b></p>
+      <p class="src-m">Rule-based, from your own data</p>
       <div class="avs" aria-label="Data sources: intervals.icu, Zwift, Google Health, Strava">
         <i class="av a1" data-n="intervals.icu">i</i><i class="av a2" data-n="Zwift">Z</i><i class="av a3" data-n="Google Health">G</i><i class="av a4" data-n="Strava · Bevel">S</i>
       </div>
@@ -76,7 +76,7 @@
     <button type="button" class="island" id="island" aria-label="Insights">
       <span class="orb sm" aria-hidden="true"></span>
       <span class="isl-s" id="isl-s">Insights</span>
-      <span class="isl-l"><small>Claude Opus 5.5 · new finding</small><b id="isl-b"></b></span>
+      <span class="isl-l"><small>New finding</small><b id="isl-b"></b></span>
       <span class="isl-go">View</span>
       <i class="lime" aria-hidden="true"></i>
     </button>
@@ -125,7 +125,6 @@
               <button type="button" class="card coach-w" id="coach-w" aria-label="Open analysis">
                 <span class="orb" aria-hidden="true"><i></i></span>
                 <span class="cw-t"><small id="cw-k">Analysis</small><b id="cw-h">…</b></span>
-                <span class="avs sm" aria-hidden="true"><i class="av a1">i</i><i class="av a2">Z</i><i class="av a3">G</i><i class="av a4">S</i></span>
               </button>
             </div>
             <div class="minis">
@@ -257,7 +256,7 @@
 <!-- Tab bar (below 1024 px) -->
 <nav class="tabbar5" id="tabs" role="tablist" aria-label="Sections">
   <button type="button" data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Overview</span></button>
-  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M12 3.5c.5 3.8 2.7 6 6.5 6.5-3.8.5-6 2.7-6.5 6.5-.5-3.8-2.7-6-6.5-6.5 3.8-.5 6-2.7 6.5-6.5z"/><path d="M18.5 15.5v4M16.5 17.5h4"/></svg><span>Insights</span></button>
+  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V7M17 16v-6"/></svg><span>Insights</span></button>
   <button type="button" data-tab="rad"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="15.5" r="3.6"/><circle cx="17.5" cy="15.5" r="3.6"/><path d="M6.5 15.5 10 9h5l2.5 6.5M10 9l2.4 6.5H11M13.4 6.5h2.4"/></svg><span>Bike</span></button>
   <button type="button" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Plan</span></button>
   <button type="button" data-tab="gym"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10"/></svg><span>Gym</span></button>
@@ -488,11 +487,11 @@
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.20-1"></script>
-<script src="os-calc.js?v=2026.12.20-1"></script>
-<script src="os.js?v=2026.12.20-1"></script>
-<script src="motion.js?v=2026.12.20-1"></script>
-<script src="food.js?v=2026.12.20-1"></script>
-<script src="app.js?v=2026.12.20-1"></script>
+<script src="plan.js?v=2026.12.20-2"></script>
+<script src="os-calc.js?v=2026.12.20-2"></script>
+<script src="os.js?v=2026.12.20-2"></script>
+<script src="motion.js?v=2026.12.20-2"></script>
+<script src="food.js?v=2026.12.20-2"></script>
+<script src="app.js?v=2026.12.20-2"></script>
 </body>
 </html>
