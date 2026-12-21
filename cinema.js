@@ -107,25 +107,25 @@
         <input type="file" id="cn-photo-in" accept="image/*" hidden>
       </div>
       <div class="cn-glass cn-label"><div class="cn-row"><div><h3 id="cn-g-title"></h3><p id="cn-g-sub"></p></div><b class="cn-n" id="cn-g-out">0</b></div>
-        <div class="cn-leg"><span><i class="hot"></i><span id="cn-g-leg"></span></span><span><i></i>On the line</span></div></div>
+        <div class="cn-leg"><span><i class="hot"></i><span id="cn-g-leg"></span></span><span><i></i>On the Line</span></div></div>
       <div class="cn-glass cn-tip" id="cn-tip"><b></b><span></span><span class="hot"></span></div>
     </div>`;
   const CARD = (id, ic, title, per, body) => `<section class="cn-glass cn-card" id="${id}"><div class="cn-hd"><span class="cn-ic">${SVG(ic)}</span><h3>${title}</h3><span class="cn-per" id="${id}-per">${per}</span></div>${body}</section>`;
   const CARDS = `<div class="cn-cards">
     ${CARD("cn-ghost", '<path d="M6 20V10a6 6 0 0 1 12 0v10l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5z"/><circle cx="10" cy="10.5" r=".9" fill="currentColor"/><circle cx="14" cy="10.5" r=".9" fill="currentColor"/>', "Ghost Mode", "",
-      `<div class="cn-days" id="cn-gdays"></div><div class="cn-gauge"><canvas id="cn-gauge"></canvas><div class="cn-mid"><small>Lead</small><b class="cn-grad" id="cn-gh-lead"></b></div></div>
+      `<div class="cn-days" id="cn-gdays"></div><div class="cn-gauge"><canvas id="cn-gauge"></canvas><div class="cn-mid"><small id="cn-gh-ll">Ahead</small><b class="cn-grad" id="cn-gh-lead"></b></div></div>
        <div class="cn-two"><div><small>Today</small><b id="cn-gh-now"></b></div><div><small id="cn-gh-rl"></small><b id="cn-gh-ref"></b></div></div>`)}
     ${CARD("cn-act", '<path d="M3 12h4l3-7 4 14 3-7h4"/>', "Activity", "", `<div class="cn-agrid" id="cn-agrid"></div><div class="cn-foot"><div><b class="cn-big" id="cn-act-amt"></b><span class="cn-u" id="cn-act-u"></span></div></div>`)}
-    ${CARD("cn-dna", '<path d="M7 3c0 6 10 6 10 12s-10 3-10 6M17 3c0 6-10 6-10 12s10 3 10 6M8.5 7h7M8.5 17h7"/>', "Performance DNA", "12 wk",
-      `<canvas class="cn-dnacv" id="cn-dnacv"></canvas><div class="cn-foot"><div><small>Form</small><b class="cn-big" id="cn-dna-form"></b></div><div class="r"><small>Fitness 4 wk</small><b class="cn-big" id="cn-dna-fit"></b></div></div>`)}
-    ${CARD("cn-hr", '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M7.5 12h2.5l1.2-2.2 1.8 4 1.2-1.8H17"/>', "Pulse", "",
+    ${CARD("cn-dna", '<path d="M7 3c0 6 10 6 10 12s-10 3-10 6M17 3c0 6-10 6-10 12s10 3 10 6M8.5 7h7M8.5 17h7"/>', "Performance DNA", "12 weeks",
+      `<canvas class="cn-dnacv" id="cn-dnacv"></canvas><div class="cn-foot"><div><small>Form</small><b class="cn-big" id="cn-dna-form"></b></div><div class="r"><small>Fitness, 4 Weeks</small><b class="cn-big" id="cn-dna-fit"></b></div></div>`)}
+    ${CARD("cn-hr", '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M7.5 12h2.5l1.2-2.2 1.8 4 1.2-1.8H17"/>', "Heart Rate", "",
       `<div class="cn-hrbars" id="cn-hrbars"></div><div class="cn-wd"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div><div class="cn-foot"><div><b class="cn-big" id="cn-hr-avg"></b><span class="cn-u">bpm</span></div></div>`)}
-    ${CARD("cn-wave", '<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/>', "Soundwave", "12 mo",
+    ${CARD("cn-wave", '<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/>', "Training Soundwave", "12 months",
       `<div class="cn-wc"><b class="cn-big cn-grad" id="cn-sw-total"></b><span class="cn-u" id="cn-sw-u"></span></div><canvas class="cn-wavecv" id="cn-wavecv"></canvas>
        <div class="cn-foot"><div><b class="cn-mid-n" id="cn-sw-n"></b><span class="cn-u" id="cn-sw-nl"></span></div><div class="r"><span class="cn-u" id="cn-sw-ll"></span><b class="cn-mid-n" id="cn-sw-long"></b></div></div>`)}
-    ${CARD("cn-form", '<path d="M2 12c2.5-4 5-4 7.5 0s5 4 7.5 0 3.5-3 5-2"/>', "Form wave", "Today",
+    ${CARD("cn-form", '<path d="M2 12c2.5-4 5-4 7.5 0s5 4 7.5 0 3.5-3 5-2"/>', "Form Wave", "Today",
       `<div class="cn-fw"><canvas class="cn-formcv" id="cn-formcv"></canvas><div class="cn-fmid"><b class="cn-big" id="cn-fw-score"></b><span id="cn-fw-word"></span></div></div>
-       <div class="cn-foot"><div><small>Per week</small><b class="cn-mid-n" id="cn-fw-amt"></b><span class="cn-u" id="cn-fw-u"></span></div><div class="r"><small id="cn-fw-nl"></small><b class="cn-mid-n" id="cn-fw-n"></b></div></div>`)}
+       <div class="cn-foot"><div><small>Weekly Avg</small><b class="cn-mid-n" id="cn-fw-amt"></b><span class="cn-u" id="cn-fw-u"></span></div><div class="r"><small id="cn-fw-nl"></small><b class="cn-mid-n" id="cn-fw-n"></b></div></div>`)}
   </div>`;
 
   /* ------------------------------------------------------------ drawing */
@@ -136,8 +136,8 @@
   const sgn = (v, d) => (v >= 0 ? "+" : "−") + nf(Math.abs(v), d);
   const dstr = (ms) => { const x = new Date(ms); return x.getUTCDate() + " " + MON[x.getUTCMonth()]; };
   const LBL = {
-    ride: { gal: "Ride Galaxy", sub: (n) => n + " rides · one star each", leg: "Pulse high for the pace", xAx: "Pace", unit: "km", amtDec: 0, nl: "rides", ll: "Longest ", longDec: 1, fwN: "Rides / wk" },
-    gym: { gal: "Gym Galaxy", sub: (n) => n + " sessions · one star each", leg: "Pulse high for the density", xAx: "Density", unit: "t", amtDec: 1, nl: "sessions", ll: "Biggest ", longDec: 2, fwN: "Sessions / wk" }
+    ride: { gal: "Ride Galaxy", sub: (n) => n + " rides with heart rate", leg: "High HR for the Pace", xAx: "Pace", unit: "km", amtDec: 0, nl: "rides", ll: "Longest ", longDec: 1, fwN: "Rides per Week" },
+    gym: { gal: "Gym Galaxy", sub: (n) => n + " sessions with heart rate", leg: "High HR for the Density", xAx: "Density", unit: "t", amtDec: 1, nl: "sessions", ll: "Biggest ", longDec: 2, fwN: "Sessions per Week" }
   };
   function sprite(rgb, core) {
     const s = 64, cv = document.createElement("canvas"); cv.width = cv.height = s; const c = cv.getContext("2d");
@@ -187,6 +187,8 @@
       const s = G.stars[j];
       G.dust.push({ x: s.x + gauss(r) * 0.11, y: s.y + gauss(r) * 0.09, z: s.z + gauss(r) * 0.13, a: 0.05 + r() * 0.2, w: r() < 0.12 ? 1.6 : 1, sx: (r() - 0.5) * 6, sy: (r() - 0.5) * 2.4, sz: (r() - 0.5) * 6 });
     }
+    // five alpha groups: one fill per group instead of one state change per grain
+    G.dustB = [0, 1, 2, 3, 4].map((k) => ({ a: 0.07 + k * 0.04, list: G.dust.filter((d) => Math.min(4, Math.floor((d.a - 0.05) / 0.04)) === k) }));
     G.chain = G.stars.slice().sort((a, b) => (a.o.t < b.o.t ? -1 : 1));
     G.top = M.top ? G.stars.find((s) => s.o === M.top) : null;
     G.months = [];
@@ -234,7 +236,7 @@
     const o = P(E.x1, E.y0, -1.08), ax = P(E.x0, E.y0, -1.08), ay = P(E.x1, E.y1, -1.08), az = P(E.x1, E.y0, 1.08);
     [ax, ay, az].forEach((p) => { c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(p.x, p.y); c.stroke(); });
     c.textAlign = "right"; c.fillText(L.xAx, Math.max(c.measureText(L.xAx).width + 4, ax.x - 8), ax.y + 4); c.textAlign = "left";
-    c.fillText("Pulse", ay.x - 10, ay.y - 8); c.fillText("Time →", az.x + 8, az.y + 4);
+    c.fillText("Heart Rate", ay.x - 10, ay.y - 8); c.fillText("Time →", az.x + 8, az.y + 4);
     c.fillStyle = `rgba(236,230,220,${0.34 * fly})`; c.font = "10.5px -apple-system,system-ui,sans-serif";
     G.months.forEach((m, mi) => { if (!wide && mi % 2) return; const p = P(E.x1, E.y0, m.z); if (Math.hypot(p.x - o.x, p.y - o.y) < 40) return; c.fillRect(p.x - 0.5, p.y - 3, 1, 6); c.fillText(m.n, p.x - 8, p.y + 15); });
     const a = G.axis, fx = (v) => kind === "ride" ? mmss(v) + " /km" : nf(v) + " kg/min";
@@ -247,9 +249,11 @@
     const cc = P(G.c.x, G.c.y, G.c.z);
     c.globalCompositeOperation = "lighter";
     c.save(); c.translate(cc.x, cc.y); c.scale(1, 0.42);
-    const gr = c.createRadialGradient(0, 0, 0, 0, 0, W * 0.3);
-    gr.addColorStop(0, `rgba(255,232,205,${0.16 * fly})`); gr.addColorStop(0.5, `rgba(133,206,209,${0.05 * fly})`); gr.addColorStop(1, "rgba(0,0,0,0)");
-    c.fillStyle = gr; c.beginPath(); c.arc(0, 0, W * 0.3, 0, 7); c.fill(); c.restore();
+    if (!G.core || G.coreW !== W) {
+      G.coreW = W; G.core = c.createRadialGradient(0, 0, 0, 0, 0, W * 0.3);
+      G.core.addColorStop(0, "rgba(255,232,205,.16)"); G.core.addColorStop(0.5, "rgba(133,206,209,.05)"); G.core.addColorStop(1, "rgba(0,0,0,0)");
+    }
+    c.globalAlpha = fly; c.fillStyle = G.core; c.beginPath(); c.arc(0, 0, W * 0.3, 0, 7); c.fill(); c.globalAlpha = 1; c.restore();
     // time line through the sessions
     c.globalCompositeOperation = "source-over";
     c.strokeStyle = `rgba(240,238,233,${0.13 * fly})`; c.lineWidth = 0.6; c.beginPath();
@@ -257,7 +261,11 @@
     c.globalCompositeOperation = "lighter";
     const de = RM ? 1 : ease((now - G.start) / 2200);
     c.fillStyle = "rgb(255,240,220)";
-    for (const d of G.dust) { const q = P(d.sx + (d.x - d.sx) * de, d.sy + (d.y - d.sy) * de, d.sz + (d.z - d.sz) * de); c.globalAlpha = d.a * de; c.fillRect(q.x, q.y, d.w * q.k, d.w * q.k); }
+    for (const grp of G.dustB) {
+      c.globalAlpha = grp.a * de; c.beginPath();
+      for (const d of grp.list) { const q = P(d.sx + (d.x - d.sx) * de, d.sy + (d.y - d.sy) * de, d.sz + (d.z - d.sz) * de), w = d.w * q.k; c.rect(q.x, q.y, w, w); }
+      c.fill();
+    }
     c.globalAlpha = 1;
     pts.sort((A, B) => B.p.d - A.p.d);
     for (const it of pts) {
@@ -294,16 +302,15 @@
       A.push({ x, y: cy + amp * s, z }); B.push({ x, y: cy - amp * s, z: -z });
     }
     const strand = (Pp, col, front) => {
-      for (let i = 1; i < Pp.length; i++) {
-        const zf = (Pp[i].z + Pp[i - 1].z) / 2; if ((zf > 0) !== front) continue;
-        c.strokeStyle = `rgba(${col},${front ? 0.95 : 0.22})`; c.lineWidth = front ? 2.4 : 1.6;
-        c.shadowColor = front ? `rgba(${col},.8)` : "transparent"; c.shadowBlur = front ? 8 : 0;
-        c.beginPath(); c.moveTo(Pp[i - 1].x, Pp[i - 1].y); c.lineTo(Pp[i].x, Pp[i].y); c.stroke();
-      }
-      c.shadowBlur = 0;
+      c.beginPath();
+      for (let i = 1; i < Pp.length; i++) { if (((Pp[i].z + Pp[i - 1].z) / 2 > 0) !== front) continue; c.moveTo(Pp[i - 1].x, Pp[i - 1].y); c.lineTo(Pp[i].x, Pp[i].y); }
+      if (front) { c.strokeStyle = `rgba(${col},.18)`; c.lineWidth = 7; c.stroke(); }
+      c.strokeStyle = `rgba(${col},${front ? 0.95 : 0.22})`; c.lineWidth = front ? 2.4 : 1.6; c.stroke();
     };
+    c.lineCap = "round";
     strand(A, "240,238,233", false); strand(B, "133,206,209", false);
-    for (let j = 0; j < N; j += 3) { c.strokeStyle = "rgba(240,238,233,.16)"; c.lineWidth = 1; c.beginPath(); c.moveTo(A[j].x, A[j].y); c.lineTo(B[j].x, B[j].y); c.stroke(); }
+    c.beginPath(); for (let j = 0; j < N; j += 3) { c.moveTo(A[j].x, A[j].y); c.lineTo(B[j].x, B[j].y); }
+    c.strokeStyle = "rgba(240,238,233,.16)"; c.lineWidth = 1; c.stroke();
     strand(A, "240,238,233", true); strand(B, "133,206,209", true);
   }
   function drawForm(now) {
@@ -413,11 +420,12 @@
     $("cn-ghost").classList.toggle("hidden", !gh);
     if (gh) {
       const yr = gh.mode === "year";
-      $("cn-ghost-per").textContent = yr ? "12 months ago" : "Your start";
+      $("cn-ghost-per").textContent = yr ? "vs. 12 months ago" : "vs. first 8 weeks";
+      $("cn-gh-ll").textContent = gh.lead >= 0 ? "Ahead" : "Behind";
       $("cn-gh-lead").textContent = gh.text;
       $("cn-gh-now").textContent = kind === "ride" ? mmss(gh.now) : nf(gh.now / 1000, 1) + " t";
       $("cn-gh-ref").textContent = kind === "ride" ? mmss(gh.ref) : nf(gh.ref / 1000, 1) + " t";
-      $("cn-gh-rl").textContent = yr ? "Ghost, a year ago" : "Ghost " + dstr(gh.refFrom) + " – " + dstr(gh.refTo);
+      $("cn-gh-rl").textContent = yr ? "Ghost, a year ago" : "Ghost · " + dstr(gh.refFrom) + " – " + dstr(gh.refTo);
       const gd = $("cn-gdays"); gd.textContent = "";
       ["M", "T", "W", "T", "F", "S", "S"].forEach((l, d) => gd.append(Object.assign(document.createElement("span"), { textContent: l, className: M.pills.some((p) => p.d === d) ? "lit" : "" })));
     }

@@ -161,6 +161,14 @@ tab bar). Frequency of use: the three most used actions sit on the plus.
 - Morning: sunrise.js sky stays dark (warm black, stone/teal glass sun, black hills, system font). The board tiles are dark glass.
 - Widgets explain themselves with a small looping picture (bed, window, toothbrush, breathing circle, stretch, tea steam, heartbeat, bowl, moon). No sub line under a widget title, no tag labels under bars.
 
+## Frame rate and type (v 2026.12.21-1)
+- All motion is time-based, so it runs at whatever the screen gives. On iPhone, CSS animations and scrolling run at 120 Hz. Safari and home-screen web apps cap `requestAnimationFrame` (the canvas: galaxy, DNA, form wave) at 60 Hz. The MacBook Air screen is 60 Hz.
+- No `backdrop-filter` on cards or tiles that scroll or sit over a moving canvas. The blur would be redrawn every frame. Glass is a gradient fill. Blur stays only on the fixed bars.
+- Canvas: no `shadowBlur`. Glow is a wide faint stroke under the line. Dust is drawn in 5 alpha groups, one fill each. Gradients are cached.
+- Endless CSS loops animate only `transform` and `opacity`. The heartbeat scrolls with translateX instead of animating stroke-dashoffset.
+- Type roles (iOS scale): Large Title 34/700, card title = Headline 17/600, eyebrow = Caption 12/600 uppercase tracked, meta = Footnote 13 secondary, big numbers SF Pro Display 700 tabular.
+- Names: card and widget titles in Title Case ("Heart Rate", "Weekly Endurance", "Make the Bed"). Buttons in Title Case. Meta and sentences in sentence case.
+
 ## Do's and Don'ts
 
 - **Do** use `--u-fill` behind white text and `--u2` for violet text.

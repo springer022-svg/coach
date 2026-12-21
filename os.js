@@ -968,7 +968,7 @@
     const r = (C.S.wellness[C.today()] || {}).readiness; put("recovery", r == null ? "" : r < 45 ? "low" : r < 70 ? "normal" : "good");
   }
   function coachWidget() {
-    $("cw-k").textContent = "Analysis of your data";
+    $("cw-k").textContent = "Analysis";
     window.FX.decode($("cw-h"), J.befund.head.join(" "));
   }
   function renderCoach() {
