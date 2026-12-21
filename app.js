@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.20-3";
+  const BUILD = "2026.12.21-1";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -580,7 +580,7 @@
     // before the session: change it; once done (or skipped): edit what you actually did
     const after = ds.state === "ok" || ds.state === "skip" || ds.state === "part";
     const tc = $("today-change"); tc.dataset.log = after ? "1" : "";
-    if (tc.textContent !== (after ? "Edit what you did" : "Change training")) window.FX.swapText(tc, after ? "Edit what you did" : "Change training");
+    if (tc.textContent !== (after ? "Edit Session" : "Change Training")) window.FX.swapText(tc, after ? "Edit Session" : "Change Training");
     const lg = loggedSession(d);
     if (lg) dn.classList.remove("hidden"), dn.prepend(el("div", { class: "th-done" }, el("span", { class: "ck", text: "✓" }), el("span", null, el("b", { text: lg.title }), document.createTextNode(" · logged by you"))));
     const mini = $("swap-mini");
@@ -805,11 +805,11 @@
     box.append(scoreRow(Object.assign({ label: "Readiness", info: "readiness" }, rd == null ? none : {
       value: String(Math.round(rd)), unit: "of 100", at: zr, pos: rd, tone: zr === 0 ? "low" : "", zones: [[0, lo, ""], [lo, 70, ""], [70, 100, ""]],
       word: zr > 0 && warn ? "One value is off" : ["Take it easy today", "Normally recovered", "Well recovered"][zr] })));
-    box.append(scoreRow(Object.assign({ label: "Sleep last night", info: "sleepscore" }, ss == null ? none : {
+    box.append(scoreRow(Object.assign({ label: "Sleep Score", info: "sleepscore" }, ss == null ? none : {
       value: String(Math.round(ss)), unit: "of 100", at: zs, pos: ss, tone: zs === 0 ? "low" : "", zones: [[0, 60, ""], [60, 70, ""], [70, 100, ""]],
       word: ["Poor night", "Slept okay", "Slept well"][zs] })));
     const left = wk.plan - wk.done, behind = wk.done < wk.due * 0.85, full = wk.plan > 0 && left <= 0;
-    box.append(scoreRow(Object.assign({ label: "Endurance this week", info: "week" }, !wk.plan ? { value: hm(wk.done), word: "Nothing planned" } : {
+    box.append(scoreRow(Object.assign({ label: "Weekly Endurance", info: "week" }, !wk.plan ? { value: hm(wk.done), word: "Nothing planned" } : {
       value: hm(wk.done), unit: "of " + hm(wk.plan), fill: 100 * wk.done / wk.plan, mark: 100 * wk.due / wk.plan, tone: full ? "done" : behind ? "low" : "",
       word: full ? "Week done" : behind ? "A bit behind plan" : "On plan" })));
   }
@@ -1075,7 +1075,7 @@
     todaySession = s;
     const w = S.wellness[d];
     const ms = clear($("mini-sleep"));
-    ms.append(el("div", { class: "mini-k", text: "Last night" }));
+    ms.append(el("div", { class: "mini-k", text: "Sleep" }));
     if (w && w.sleepSecs) {
       const h = w.sleepSecs / 3600;
       ms.append(window.FX.pop(el("div", { class: "mini-v " + (h < P.rules.sleepMinH ? "v-bad" : h < 7.5 ? "v-warn" : "v-good") }), hm(w.sleepSecs / 60), "mini:sleep"));
@@ -1211,14 +1211,14 @@
   }
   function renderNextRide() {
     const box = clear($("bw-next")), n = nextRide();
-    if (!n) { box.append(bwHead("bike", "Next ride"), el("div", { class: "bw-title", text: "No ride planned" }), el("div", { class: "bw-sub", text: "next 3 weeks" })); box.dataset.d = ""; return; }
+    if (!n) { box.append(bwHead("bike", "Next Ride"), el("div", { class: "bw-title", text: "No ride planned" }), el("div", { class: "bw-sub", text: "next 3 weeks" })); box.dataset.d = ""; return; }
     const { d, s } = n, wb = workoutBar(s);
     const load = (s.evs || []).reduce((a, e) => a + (e.load || 0), 0);
     const wm = (s.lines || []).join(" ").match(/(\d{2,3})(?:–(\d{2,3}))? W/);
     const target = wb.main ? W2(wb.main.lo, wb.main.hi).replace(" W", "") : wm ? wm[0].replace(" W", "") : null;
     box.dataset.d = d;
     box.setAttribute("aria-label", `Next ride ${shortDay(d)}: ${s.title}. Open details`);
-    box.append(bwHead(kindIcon(s), "Next ride · " + shortDay(d), el("span", { class: "bw-chev" }, icon("chev"))));
+    box.append(bwHead(kindIcon(s), "Next Ride · " + shortDay(d), el("span", { class: "bw-chev" }, icon("chev"))));
     box.append(el("div", { class: "bw-row" },
       el("div", { class: "bw-grow" }, el("div", { class: "bw-title", text: s.title }), el("div", { class: "bw-sub", text: [s.mins ? hm(s.mins) : null, load ? "Load " + load : null].filter(Boolean).join(" · ") })),
       target ? el("div", { class: "bw-right" }, bwNum(target, "W", "md"), el("div", { class: "bw-sub", text: wb.main ? ZNAME[ZCOL(wb.main.hi)] : "target" })) : null));
@@ -1251,7 +1251,7 @@
     const longest = r28.length ? Math.max(...r28.map((a) => a.moving_time || 0)) / 60 : 0, GOAL = 240;
     let nl = null; for (let i = 0; i < 21 && !nl; i++) { const d = addDays(t, i), s = planned(d); if (s && hasBike(s) && s.mins >= 150) nl = { d, s }; }
     const prog = el("div", { class: "bw-prog" }, el("i")); prog.firstChild.style.transform = `scaleX(${Math.min(1, longest / GOAL).toFixed(3)})`;
-    const long = el("div", { class: "card bw bw-s" }, bwHead("road", "Long ride"), bwNum(longest ? hmShort(longest) : "–", "/ " + GOAL / 60 + " h", "md"), prog,
+    const long = el("div", { class: "card bw bw-s" }, bwHead("road", "Long Ride"), bwNum(longest ? hmShort(longest) : "–", "/ " + GOAL / 60 + " h", "md"), prog,
       el("div", { class: "bw-sub", text: nl ? "next: " + shortDay(nl.d) + " · " + hmShort(nl.s.mins) + " h" : "last 4 weeks" }));
     clear($("bw-small")).append(week, ftpW, fit, long);
   }
@@ -1296,7 +1296,7 @@
       el("div", { class: "bw-sub", text: Math.round(x.h).toLocaleString("en-GB") + " h · " + x.n + " rides" }));
     const bar = el("div", { class: "bw-split-bar", "aria-hidden": "true" }, el("i", { class: "in" }), el("i", { class: "out" }));
     bar.children[0].style.flexGrow = String(Math.max(0.02, pIn)); bar.children[1].style.flexGrow = String(Math.max(0.02, 1 - pIn));
-    clear($("bw-split")).append(bwHead("bike", "Trainer · Outside", el("span", { class: "bw-sub", text: src.k })),
+    clear($("bw-split")).append(bwHead("bike", "Trainer · Outdoor", el("span", { class: "bw-sub", text: src.k })),
       el("div", { class: "bw-row bw-halves" }, side("screen", "Trainer", src.in, "in"), side("mtn", "Outside", src.out, "out")), bar,
       el("div", { class: "bw-axis" }, el("span", { text: Math.round(pIn * 100) + "% of your time" }), el("span", { text: Math.round((1 - pIn) * 100) + "%" })));
   }
@@ -1662,7 +1662,7 @@
     head.append(seg);
     // live bar
     $("gx-live").classList.toggle("hidden", !L);
-    $("gx-rh-t").textContent = L ? "Log your sets" : "Routine";
+    $("gx-rh-t").textContent = L ? "Log Sets" : "Routine";
     const eb = $("gx-edit"); eb.classList.toggle("hidden", !!L); eb.classList.toggle("on", gxEdit); eb.querySelector("span").textContent = gxEdit ? "Done" : "Edit";
     $("gx-actions").classList.toggle("hidden", !!L || gxEdit);
     // exercise cards
@@ -1830,7 +1830,7 @@
     let sets = 0, vol = 0; const per = {};
     for (const h of wk) for (const e of h.ex) for (const s2 of e.sets) { sets++; vol += (s2.kg || 0) * (s2.reps || 0); for (const m of musclesOf(e.n)) per[m] = (per[m] || 0) + 1; }
     const stub = S.activities.filter((a) => isGymAct(a) && (a.start_date_local || "") >= mon && !wk.find((h) => h.d === (a.start_date_local || "").slice(0, 10))).length;
-    box.append(el("div", { class: "card-h" }, el("h3", { text: "This week" })),
+    box.append(el("div", { class: "card-h" }, el("h3", { text: "This Week" })),
       el("div", { class: "ss-stats four gx-ws" },
         ssStat("gym", (wk.length + stub) + "/" + nPlan, "", "Sessions"),
         ssStat("check", String(sets), "", "Sets"),
@@ -1842,7 +1842,7 @@
       const fill = el("i", { class: v >= 10 ? "ok" : "" }); fill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
       bars.append(el("div", { class: "gx-mr" }, el("span", { text: MUSCLE_NAME[m] }), el("span", { class: "gx-mt" }, fill, el("u")), el("b", { text: String(v) })));
     }
-    box.append(el("p", { class: "ss-h", text: "Sets per muscle · aim 10–20" }), bars);
+    box.append(el("p", { class: "ss-h", text: "Sets per Muscle · Target 10–20" }), bars);
   }
   /** progress: best estimated 1-rep max per exercise of this program, with a small trend line */
   function renderGymProgress(g, items) {
@@ -1860,7 +1860,7 @@
       if (bf.best) n++;
       box.append(row);
     }
-    $("gx-prog-sum").textContent = n ? n + " exercises tracked" : "";
+    $("gx-prog-sum").textContent = n ? n + (n === 1 ? " exercise" : " exercises") : "";
   }
   function renderGymRecent() {
     const box = $("gym-recent"); if (!box) return;
@@ -2347,7 +2347,7 @@
       }
     }
     const btns = el("div", { class: "wk-btns" });
-    if (d >= today() && i.ds.state !== "ok" && i.ds.state !== "skip") btns.append(moBtn("Change training", "sheet-btn", () => openSwap(d)));
+    if (d >= today() && i.ds.state !== "ok" && i.ds.state !== "skip") btns.append(moBtn("Change Training", "sheet-btn", () => openSwap(d)));
     if (d <= today()) btns.append(moBtn(i.L ? "Edit what you did" : d === today() ? "Log what you did" : "What did you do?", "sheet-btn ghost", () => openLog(d)));
     if (btns.children.length) box.append(btns);
     if (d <= today()) { const ad = el("button", { type: "button", class: "ax-add" }, el("span", { class: "ax-pi" }, icon("plus")), el("span", { text: SA.length ? "Add another session" : "Add a session" })); ad.addEventListener("click", () => openAdd(d)); box.append(ad); }
@@ -3444,16 +3444,16 @@
   const TEAS = [["Green", 150, "80 °C"], ["Black", 240, "95 °C"], ["Herbal", 360, "100 °C"], ["Rooibos", 300, "100 °C"]];
   const DRINK = [["water", "drop", "Water", "500 ml"], ["creatine", "spark2", "Creatine", "5 g"], ["electrolytes", "salt", "Electrolytes", "1 serving"]];
   const ROUTINES = [
-    { id: "bed", ic: "bed", t: "Make the bed", kind: "slide" },
-    { id: "air", ic: "window", t: "Fresh air", kind: "timer", secs: () => parseInt(localStorage.getItem("coach.airSecs") || "300", 10) || 300 },
-    { id: "teeth", ic: "tooth", t: "Brush teeth", kind: "timer", secs: () => 120, segs: [["Upper left", 30], ["Upper right", 30], ["Lower left", 30], ["Lower right", 30]] },
-    { id: "weigh", ic: "scale", t: "Weigh in", kind: "weigh" },
-    { id: "drink", ic: "glass", t: "Water mix", kind: "drink" },
+    { id: "bed", ic: "bed", t: "Make the Bed", kind: "slide" },
+    { id: "air", ic: "window", t: "Fresh Air", kind: "timer", secs: () => parseInt(localStorage.getItem("coach.airSecs") || "300", 10) || 300 },
+    { id: "teeth", ic: "tooth", t: "Brush Teeth", kind: "timer", secs: () => 120, segs: [["Upper left", 30], ["Upper right", 30], ["Lower left", 30], ["Lower right", 30]] },
+    { id: "weigh", ic: "scale", t: "Weigh In", kind: "weigh" },
+    { id: "drink", ic: "glass", t: "Water Mix", kind: "drink" },
     { id: "breath", ic: "breath", t: "Breathe", kind: "timer", secs: () => 120, pat: [4, 2, 6] },
     { id: "stretch", ic: "stretch", t: "Stretch", kind: "timer", secs: () => STRETCHES.reduce((s, x) => s + x[2], 0), segs: STRETCHES.map((x) => [x[0], x[2], x[1]]) },
-    { id: "tea", ic: "cup", t: "Make tea", kind: "timer", secs: () => teaNow()[1] },
+    { id: "tea", ic: "cup", t: "Make Tea", kind: "timer", secs: () => teaNow()[1] },
     { id: "check", ic: "chat", t: "Check-in", kind: "check" },
-    { id: "today", ic: "cal", t: "Your day", kind: "today" }
+    { id: "today", ic: "cal", t: "Your Day", kind: "today" }
   ];
   const RBY = Object.fromEntries(ROUTINES.map((r) => [r.id, r]));
   function teaNow() { const n = localStorage.getItem("coach.tea"); return TEAS.find((x) => x[0] === n) || TEAS[0]; }
@@ -3639,7 +3639,7 @@
       const dots = el("span", { class: "rw-dots" });
       for (const k of ["sleepFeel", "feel", "sore", "sick"]) dots.append(el("i", { class: c[k] != null && !(k === "sick" && !c.at) ? "on" : "" }));
       art.append(dots);
-      b.append(svgNode('<svg class="rw-ecg" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M0 22h60l8-14 10 28 9-20 6 6h107"/></svg>'));
+      b.append(el("span", { class: "rw-ecg", "aria-hidden": "true" }, svgNode('<svg viewBox="0 0 400 40" preserveAspectRatio="none"><path d="M0 22h60l8-14 10 28 9-20 6 6h107h60l8-14 10 28 9-20 6 6h107"/></svg>')));
       sub.textContent = done ? `Sleep ${c.sleepFeel}/5 · Feel ${c.feel}/10` : "Sleep · feel · legs";
     } else if (r.kind === "today") {
       let s = null, res = null; try { if (S.loaded) { res = decide(MB.d); s = res.s; } } catch (e) { s = null; }
@@ -3679,7 +3679,7 @@
     const st = streak(MB.d);
     $("rb-streak").textContent = st >= 2 ? `${st}-day streak` : all ? "Streak started" : "";
     const f = $("rb-go");
-    f.textContent = all ? "Start your day" : MB.must ? "Skip to hub" : "Back to hub";
+    f.textContent = all ? "Start Your Day" : MB.must ? "Skip" : "Done";
     f.classList.toggle("ri-primary", all); f.classList.toggle("ri-ghost", !all);
     $("rb-open").textContent = !all && n > 0 ? `${ROUTINES.length - n} open` : "";
   }
