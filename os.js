@@ -808,8 +808,8 @@
   const SPORT_ORDER = ["Bike", "Strength", "Run", "Trail", "Hike", "Swim", "Other"];
 
   // ------------------------------------------------------------ chrome: nav, header, island, palette, share
-  const SECS = [["s-today", "Overview", "home"], ["s-insights", "Insights", "bars"], ["s-form", "Form", "wave"], ["s-recovery", "Recovery", "heart"],
-    ["s-bike", "Bike", "bike"], ["s-plan", "Plan", "cal"], ["s-gym", "Gym", "dumbbell"]];
+  const SECS = [["s-today", "Overview", "home"], ["s-plan", "Planner", "cal"], ["s-bike", "Cycling", "bike"], ["s-gym", "Gym", "dumbbell"],
+    ["s-insights", "Health", "heart"], ["s-form", "Form", "wave"], ["s-recovery", "Recovery", "bars"]];
   const isMobile = () => window.matchMedia("(max-width: 1023px)").matches;
   function buildNav() {
     const nav = clear($("nav"));
@@ -948,7 +948,7 @@
       }
       return card;
     };
-    box.append(group("Recovery", "heart", C.bodyInsights(), "s-recovery"), group("Bike", "bike", rideInsights(), "s-bike"), group("Gym", "dumbbell", C.gymInsights(), "s-gym"));
+    box.append(group("Recovery", "heart", C.bodyInsights(), "s-recovery"), group("Cycling", "bike", rideInsights(), "s-bike"), group("Gym", "dumbbell", C.gymInsights(), "s-gym"));
   }
   function rideInsights() {
     const out = [], I = D.intensity, full = D.weeks.filter((x) => !x.current), avg = (l) => l.length ? l.reduce((t, x) => t + x.h, 0) / l.length : 0;

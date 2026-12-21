@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://intervals.icu https://api.github.com https://wbsapi.withings.net; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://intervals.icu https://api.github.com https://wbsapi.withings.net https://api.anthropic.com https://accounts.spotify.com https://api.spotify.com https://api.reccobeats.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=2026.12.21-1">
+<link rel="stylesheet" href="style.css?v=2026.12.21-2">
 <meta name="description" content="Your training day at a glance: plan, recovery, bike and gym from your intervals.icu data.">
 <title>Training OS · Coach</title>
 </head>
@@ -98,7 +98,6 @@
 
       <!-- Übersicht: today's training, one analysis widget, the key numbers -->
       <section class="sec" id="s-today" data-group="home" data-title="Overview">
-        <div class="cine-top" id="cine-top"></div>
         <div class="grid" id="tab-today">
           <div class="span-7 vstack">
             <div class="card today-hero tap" id="verdict" role="button" tabindex="0" aria-label="Session details">
@@ -139,55 +138,13 @@
             <button type="button" class="card mini wide" id="mini-fuel"></button>
             <div class="hidden"><div id="tiles"></div><button type="button" id="last-act"></button><div id="greet"></div><div id="testcard"></div></div>
           </div>
-          <div class="span-12 cine-cards" id="cine-cards"></div>
-        </div>
-      </section>
-
-      <!-- Insights: a couple of sentences per area, the details fold out below -->
-      <section class="sec" id="s-insights" data-group="insights" data-title="Insights">
-        <div class="sec-h"><h2>Insights</h2><p>What matters now</p></div>
-        <div class="grid" id="ins-list"></div>
-      </section>
-
-      <section class="sec acc" id="s-form" data-group="insights" data-title="Form">
-        <button type="button" class="sec-h acc-h"><h2>Form</h2><span class="acc-sum" data-sum="form"></span><i class="chev" aria-hidden="true"></i></button>
-        <div class="grid">
-          <div class="card span-4 small-card" id="formcard"></div>
-          <div class="card span-8" id="fitcard"></div>
-        </div>
-      </section>
-
-      <section class="sec acc" id="s-recovery" data-group="insights" data-title="Recovery">
-        <button type="button" class="sec-h acc-h"><h2>Recovery</h2><span class="acc-sum" data-sum="recovery"></span><i class="chev" aria-hidden="true"></i></button>
-        <div class="grid" id="tab-trends">
-          <div class="card span-12"><div class="card-h"><h3>Today against your normal range</h3></div><div class="monitor" id="monitor"></div></div>
-          <div class="card chart-card span-6" id="cc-hrv">
-            <div class="ch-head"><h3>HRV <small>ms</small></h3><button type="button" class="info-btn" data-info="hrv" aria-label="What is HRV?">i</button></div>
-            <div class="chart" id="ch-hrv"></div><div class="focus" id="fx-hrv"></div>
-          </div>
-          <div class="card chart-card span-6" id="cc-sleep">
-            <div class="ch-head"><h3>Sleep <small>hours</small></h3><button type="button" class="info-btn" data-info="sleep" aria-label="What matters for sleep?">i</button></div>
-            <div class="chart" id="ch-sleep"></div><div class="focus" id="fx-sleep"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Bike: widgets. Next ride, four small numbers, the next test, the last rides, then a list that opens the rest. -->
-      <section class="sec" id="s-bike" data-group="rad" data-title="Bike">
-        <div class="sec-h"><h2>Bike</h2></div>
-        <div class="grid bw-board" id="tab-cycling">
-          <button type="button" class="card bw bw-next span-6" id="bw-next"></button>
-          <div class="span-6 bw-small" id="bw-small"></div>
-          <button type="button" class="card bw bw-test span-6" id="raceday"></button>
-          <div class="card bw bw-rides span-6"><div class="bw-h"><span class="bw-k" id="bw-rides-k"></span><button type="button" class="bw-all" id="bw-all">All</button></div><div id="bw-ride-list"></div></div>
-          <div class="card bw bw-split span-12" id="bw-split"></div>
-          <div class="card bw bw-more span-12" id="bw-more"></div>
+          <div class="span-12 cine-cards" id="cine-home"></div>
         </div>
       </section>
 
       <!-- Plan -->
-      <section class="sec" id="s-plan" data-group="plan" data-title="Plan">
-        <div class="sec-h"><h2>Plan</h2></div>
+      <section class="sec" id="s-plan" data-group="plan" data-title="Planner">
+        <div class="sec-h"><h2>Planner</h2></div>
         <div class="grid" id="tab-week">
           <div class="card span-12 cal-card">
             <div class="cal-top">
@@ -220,6 +177,21 @@
           </div>
         </div>
       </section>
+
+      <!-- Bike: widgets. Next ride, four small numbers, the next test, the last rides, then a list that opens the rest. -->
+      <section class="sec" id="s-bike" data-group="rad" data-title="Cycling">
+        <div class="sec-h"><h2>Cycling</h2></div>
+        <div class="grid bw-board" id="tab-cycling">
+          <button type="button" class="card bw bw-next span-6" id="bw-next"></button>
+          <div class="span-6 bw-small" id="bw-small"></div>
+          <div class="card bw bw-music span-12" id="bw-music"></div>
+          <button type="button" class="card bw bw-test span-6" id="raceday"></button>
+          <div class="card bw bw-rides span-6"><div class="bw-h"><span class="bw-k" id="bw-rides-k"></span><button type="button" class="bw-all" id="bw-all">All</button></div><div id="bw-ride-list"></div></div>
+          <div class="card bw bw-split span-12" id="bw-split"></div>
+          <div class="card bw bw-more span-12" id="bw-more"></div>
+        </div>
+      </section>
+
       <!-- Gym -->
       <section class="sec" id="s-gym" data-group="gym" data-title="Gym">
         <div class="sec-h"><h2>Gym</h2></div>
@@ -248,6 +220,36 @@
         </div>
       </section>
 
+      <!-- Health: a couple of sentences per area, the details fold out below -->
+      <section class="sec" id="s-insights" data-group="insights" data-title="Health">
+        <div class="sec-h"><h2>Health</h2></div>
+        <div class="grid" id="ins-list"></div>
+        <div class="cine-cards cine-health" id="cine-health"></div>
+      </section>
+
+      <section class="sec acc" id="s-form" data-group="insights" data-title="Form">
+        <button type="button" class="sec-h acc-h"><h2>Form</h2><span class="acc-sum" data-sum="form"></span><i class="chev" aria-hidden="true"></i></button>
+        <div class="grid">
+          <div class="card span-4 small-card" id="formcard"></div>
+          <div class="card span-8" id="fitcard"></div>
+        </div>
+      </section>
+
+      <section class="sec acc" id="s-recovery" data-group="insights" data-title="Recovery">
+        <button type="button" class="sec-h acc-h"><h2>Recovery</h2><span class="acc-sum" data-sum="recovery"></span><i class="chev" aria-hidden="true"></i></button>
+        <div class="grid" id="tab-trends">
+          <div class="card span-12"><div class="card-h"><h3>Today against your normal range</h3></div><div class="monitor" id="monitor"></div></div>
+          <div class="card chart-card span-6" id="cc-hrv">
+            <div class="ch-head"><h3>HRV <small>ms</small></h3><button type="button" class="info-btn" data-info="hrv" aria-label="What is HRV?">i</button></div>
+            <div class="chart" id="ch-hrv"></div><div class="focus" id="fx-hrv"></div>
+          </div>
+          <div class="card chart-card span-6" id="cc-sleep">
+            <div class="ch-head"><h3>Sleep <small>hours</small></h3><button type="button" class="info-btn" data-info="sleep" aria-label="What matters for sleep?">i</button></div>
+            <div class="chart" id="ch-sleep"></div><div class="focus" id="fx-sleep"></div>
+          </div>
+        </div>
+      </section>
+
       <footer class="foot">
         <p class="muted small">Data only from intervals.icu, only in this browser · Version <span id="app-version"></span><span id="foot-date" class="hidden"></span></p>
       </footer>
@@ -258,10 +260,10 @@
 <!-- Tab bar (below 1024 px) -->
 <nav class="tabbar5" id="tabs" role="tablist" aria-label="Sections">
   <button type="button" data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Overview</span></button>
-  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V7M17 16v-6"/></svg><span>Insights</span></button>
-  <button type="button" data-tab="rad"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="15.5" r="3.6"/><circle cx="17.5" cy="15.5" r="3.6"/><path d="M6.5 15.5 10 9h5l2.5 6.5M10 9l2.4 6.5H11M13.4 6.5h2.4"/></svg><span>Bike</span></button>
-  <button type="button" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Plan</span></button>
+  <button type="button" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Planner</span></button>
+  <button type="button" data-tab="rad"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="15.5" r="3.6"/><circle cx="17.5" cy="15.5" r="3.6"/><path d="M6.5 15.5 10 9h5l2.5 6.5M10 9l2.4 6.5H11M13.4 6.5h2.4"/></svg><span>Cycling</span></button>
   <button type="button" data-tab="gym"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10"/></svg><span>Gym</span></button>
+  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.4A4.1 4.1 0 0 1 12 7.2a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20zM4.8 11.5H9l1.6-2.6 2.4 4.6 1.4-2h4.8"/></svg><span>Health</span></button>
 </nav>
 <button type="button" class="rest-pill hidden" id="rest-pill" aria-label="Rest timer"></button>
 
@@ -291,10 +293,10 @@
   <div class="dr-top"><span class="dr-k">Training OS</span><button type="button" class="dr-x" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <nav class="dr-links" aria-label="Sections">
     <button type="button" data-tab="home"><small>01</small><span>Overview</span></button>
-    <button type="button" data-tab="insights"><small>02</small><span>Insights</span></button>
-    <button type="button" data-tab="rad"><small>03</small><span>Bike</span></button>
-    <button type="button" data-tab="plan"><small>04</small><span>Plan</span></button>
-    <button type="button" data-tab="gym"><small>05</small><span>Gym</span></button>
+    <button type="button" data-tab="plan"><small>02</small><span>Planner</span></button>
+    <button type="button" data-tab="rad"><small>03</small><span>Cycling</span></button>
+    <button type="button" data-tab="gym"><small>04</small><span>Gym</span></button>
+    <button type="button" data-tab="insights"><small>05</small><span>Health</span></button>
   </nav>
   <div class="dr-group" role="group" aria-label="Actions">
     <button type="button" id="search-m"><span class="dr-ic c1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><span class="dr-l">Search</span><i class="dr-chev" aria-hidden="true"></i></button>
@@ -365,6 +367,20 @@
   </label>
   <button class="sheet-btn" id="wi-connect" type="button">Connect scale</button>
   <button class="danger" id="wi-forget" type="button">Forget the scale on this device</button>
+  <p class="muted small">Ready meals: with your own Claude API key, Claude works out what is most likely inside any meal you log. About 1 to 2 cents per meal on your Claude Console account. The key stays on this device; set a spending limit for it. <b id="ck-status">No key</b></p>
+  <label class="field">Claude API key
+    <input id="ck-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…">
+  </label>
+  <button class="sheet-btn" id="ck-save" type="button">Save key</button>
+  <button class="danger" id="ck-forget" type="button">Remove key from this device</button>
+  <p class="muted small">Spotify (needs Premium): create an app on developer.spotify.com, tick Web API, and enter this Redirect URI: <b id="sp-uri" class="sel"></b>. Then paste its Client ID here. No secret needed. <b id="sp-status">Not connected</b></p>
+  <label class="field">Spotify Client ID
+    <input id="sp-id" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="From developer.spotify.com">
+  </label>
+  <button class="sheet-btn" id="sp-connect" type="button">Connect Spotify</button>
+  <button class="danger" id="sp-forget" type="button">Disconnect Spotify on this device</button>
+  <p class="muted small">How many frames a second animations get on this device. <b id="fps-out" role="status"></b></p>
+  <button class="sheet-btn" id="fps-go" type="button">Check frame rate</button>
   <p class="muted small">Does the page look out of date? Load the newest version here.</p>
   <button class="sheet-btn" id="force-update" type="button">Load newest version</button>
   <button class="sheet-btn ghost" id="close-settings" type="button">Close</button>
@@ -533,13 +549,14 @@
 </defs></svg>
 <div id="tip" class="tip hidden" role="status"></div>
 <div id="ostip" class="ostip hidden" role="status"></div>
-<script src="plan.js?v=2026.12.21-1"></script>
-<script src="os-calc.js?v=2026.12.21-1"></script>
-<script src="os.js?v=2026.12.21-1"></script>
-<script src="motion.js?v=2026.12.21-1"></script>
-<script src="sunrise.js?v=2026.12.21-1"></script>
-<script src="food.js?v=2026.12.21-1"></script>
-<script src="cinema.js?v=2026.12.21-1"></script>
-<script src="app.js?v=2026.12.21-1"></script>
+<script src="plan.js?v=2026.12.21-2"></script>
+<script src="os-calc.js?v=2026.12.21-2"></script>
+<script src="os.js?v=2026.12.21-2"></script>
+<script src="motion.js?v=2026.12.21-2"></script>
+<script src="sunrise.js?v=2026.12.21-2"></script>
+<script src="food.js?v=2026.12.21-2"></script>
+<script src="cinema.js?v=2026.12.21-2"></script>
+<script src="music.js?v=2026.12.21-2"></script>
+<script src="app.js?v=2026.12.21-2"></script>
 </body>
 </html>

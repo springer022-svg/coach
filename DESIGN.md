@@ -157,17 +157,24 @@ tab bar). Frequency of use: the three most used actions sit on the plus.
 - Background: `.bgimg` is four soft radial glows (amber top, teal top, brown middle, brown bottom) on `--page`, a vignette (`::before`) and film grain (`::after`). No photos.
 - Cards are olive glass: `--card` gradient + `backdrop-filter: blur(26px) saturate(1.15)`, top highlight `inset 0 1px 0 rgba(255,255,255,.2)`.
 - Accent is teal `--u` with stone; `--blend` for big lead numbers and lit pills. Primary buttons stay the light pill.
-- Overview starts with the Ride/Gym Galaxy (cinema.js) and has Ghost Mode, Activity, Performance DNA, Pulse, Soundwave and Form wave cards. All numbers are computed in cinema.js from intervals.icu activities and Bevel sets.
+- Performance widgets (cinema.js): Performance DNA and Heart Rate at the end of the Overview, Activity and Form Wave on Health. The galaxies, Ghost Mode and Training Soundwave were removed on 21 Dec. All numbers are computed in cinema.js from intervals.icu activities and Bevel sets.
 - Morning: sunrise.js sky stays dark (warm black, stone/teal glass sun, black hills, system font). The board tiles are dark glass.
 - Widgets explain themselves with a small looping picture (bed, window, toothbrush, breathing circle, stretch, tea steam, heartbeat, bowl, moon). No sub line under a widget title, no tag labels under bars.
 
 ## Frame rate and type (v 2026.12.21-1)
-- All motion is time-based, so it runs at whatever the screen gives. On iPhone, CSS animations and scrolling run at 120 Hz. Safari and home-screen web apps cap `requestAnimationFrame` (the canvas: galaxy, DNA, form wave) at 60 Hz. The MacBook Air screen is 60 Hz.
-- No `backdrop-filter` on cards or tiles that scroll or sit over a moving canvas. The blur would be redrawn every frame. Glass is a gradient fill. Blur stays only on the fixed bars.
-- Canvas: no `shadowBlur`. Glow is a wide faint stroke under the line. Dust is drawn in 5 alpha groups, one fill each. Gradients are cached.
-- Endless CSS loops animate only `transform` and `opacity`. The heartbeat scrolls with translateX instead of animating stroke-dashoffset.
+- Target: 120 Hz where the device allows it, never below 60. Motion is time-based, so it follows the screen. iPhone Safari and home-screen apps cap page animations near 60 fps unless the Safari feature flag "Prefer Page Rendering Updates near 60fps" is off; scrolling is not capped.
+- No `backdrop-filter` on cards or tiles that scroll. Glass is a gradient fill. Blur stays only on the fixed bars.
+- Endless loops animate only `transform` and `opacity`, and every moving part is its own element or its own `<svg>` (`miniArt`, `animPic`). A transform on a child inside an `<svg>` costs a layout per frame.
+- The only canvas is the sunrise. No `shadowBlur`, sprites are drawn once.
+- Loops nobody can see rest: off screen, behind the sunrise, or while a full-screen flow covers the page (`body.mo-lock`).
+- The other tabs are drawn beforehand while the screen is still (`warmTabs`), so the first tap on a tab isn't held up. Slow starters such as the audio engine are made before the gesture, not in it.
 - Type roles (iOS scale): Large Title 34/700, card title = Headline 17/600, eyebrow = Caption 12/600 uppercase tracked, meta = Footnote 13 secondary, big numbers SF Pro Display 700 tabular.
 - Names: card and widget titles in Title Case ("Heart Rate", "Weekly Endurance", "Make the Bed"). Buttons in Title Case. Meta and sentences in sentence case.
+
+## Tabs, meals, music (v 2026.12.21-2)
+- Order everywhere: Overview, Planner, Cycling, Gym, Health. The `data-tab` keys stay home, plan, rad, gym, insights.
+- Ready meals (food.js): a typical recipe per meal, scaled to the amount; with a Claude key stored in the browser Claude estimates the ingredients instead. "What's inside" opens the list, - and + correct the grams.
+- Ride Music (music.js): cadence per step of the workout, songs whose beat (or half or double) fits it, playlist in ride order. "Play Now" starts songs for the effort of the moment.
 
 ## Do's and Don'ts
 

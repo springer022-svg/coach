@@ -33,7 +33,7 @@
     if (old === text) return;
     node._txt = text;
     if (!ok() || !old || !node.isConnected || !node.offsetParent) { node.textContent = text; return; }
-    const cs = getComputedStyle(node), w0 = node.getBoundingClientRect().width;
+    const cs = getComputedStyle(node);
     if (cs.position === "static") node.style.position = "relative";
     node.textContent = "";
     const inn = mk("span", "ts-in" + (/…$/.test(text) ? " shimmer" : ""), text), out = mk("span", "ts-out", old);
@@ -41,8 +41,6 @@
     const flex = /flex|grid/.test(cs.display);
     out.style.justifyContent = flex ? (cs.justifyContent === "normal" ? "flex-start" : cs.justifyContent) : cs.textAlign === "center" ? "center" : cs.textAlign === "right" || cs.textAlign === "end" ? "flex-end" : "flex-start";
     node.append(inn, out);
-    const w1 = node.getBoundingClientRect().width;
-    if (/inline/.test(cs.display) && Math.abs(w1 - w0) > 1) node.animate([{ width: w0 + "px" }, { width: w1 + "px" }], { duration: 320, easing: EASE });
     const drop = () => { if (out.isConnected) out.remove(); };
     out.addEventListener("animationend", drop); setTimeout(drop, 700);
   }
@@ -141,9 +139,9 @@
     path._next = d;
     if (path._busy) return;
     path._busy = true;
-    host.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0)" }, { transform: "scale(.4)", opacity: 0, filter: "blur(3px)" }], { duration: 110, easing: "ease-in", fill: "forwards" }).finished.then(() => {
+    host.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(.4)", opacity: 0 }], { duration: 110, easing: "ease-in", fill: "forwards" }).finished.then(() => {
       path.setAttribute("d", path._next); path._next = null; path._busy = false;
-      host.animate([{ transform: "scale(.4)", opacity: 0, filter: "blur(3px)" }, { transform: "scale(1)", opacity: 1, filter: "blur(0)" }], { duration: 340, easing: SPRING, fill: "forwards" });
+      host.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 340, easing: SPRING, fill: "forwards" });
     }).catch(() => { path.setAttribute("d", path._next || d); path._busy = false; });
   }
 
@@ -472,8 +470,10 @@
       const to = rect(b), from = cur;
       ind.style.left = to.l + "px"; ind.style.width = to.w + "px";
       if (anim && from && ok() && (from.l !== to.l)) {
-        const l = Math.min(from.l, to.l), r = Math.max(from.l + from.w, to.l + to.w);
-        ind.animate([{ left: from.l + "px", width: from.w + "px", transform: "scaleY(1)" }, { left: l + "px", width: (r - l) + "px", transform: "scaleY(.86)", offset: 0.45 }, { left: to.l + "px", width: to.w + "px", transform: "scaleY(1)" }], { duration: 460, easing: "cubic-bezier(.3, .7, .2, 1)" });
+        // stretches from the old tab to the new one: moved and scaled from its final place, so nothing is laid out again
+        const l = Math.min(from.l, to.l), r = Math.max(from.l + from.w, to.l + to.w), at = (x, w, y) => `translateX(${(x - to.l).toFixed(1)}px) scale(${(w / to.w).toFixed(4)}, ${y})`;
+        ind.style.transformOrigin = "0 50%";
+        ind.animate([{ transform: at(from.l, from.w, 1) }, { transform: at(l, r - l, 0.86), offset: 0.45 }, { transform: at(to.l, to.w, 1) }], { duration: 460, easing: "cubic-bezier(.3, .7, .2, 1)" });
       }
       cur = to;
     };
@@ -492,27 +492,33 @@
       if (!scrub.on) { scrub.on = true; try { bar.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } bar.classList.add("scrub"); }
       const r = bar.getBoundingClientRect(), w = cur ? cur.w : 60;
       const l = Math.max(8, Math.min(r.width - 8 - w, e.clientX - r.left - w / 2));
-      ind.style.left = l + "px";
+      scrub.l = l; ind.style.translate = (l - (cur ? cur.l : 0)).toFixed(1) + "px 0";
       const hit = btns().find((b) => { const x = e.clientX - r.left; return x >= b.offsetLeft && x < b.offsetLeft + b.offsetWidth; });
       btns().forEach((b) => b.classList.toggle("hover", b === hit));
     });
     const scrubEnd = (e) => {
       if (!scrub || e.pointerId !== scrub.id) return;
-      const was = scrub.on; scrub = null;
+      const was = scrub.on, sl = scrub.l; scrub = null; ind.style.translate = "";
       if (!was) return;
       bar.classList.remove("scrub");
       const hit = bar.querySelector("button.hover"); btns().forEach((b) => b.classList.remove("hover"));
       e.preventDefault();
-      if (hit && !hit.classList.contains("on")) { cur = { l: parseFloat(ind.style.left), w: cur ? cur.w : hit.offsetWidth }; hit.click(); }
-      else place(onBtn(), true);
+      if (hit && !hit.classList.contains("on")) { cur = { l: sl, w: cur ? cur.w : hit.offsetWidth }; hit.click(); }
+      else { if (cur) cur = { l: sl, w: cur.w }; place(onBtn(), true); }
       bar._noClick = performance.now();
     };
     bar.addEventListener("pointerup", scrubEnd); bar.addEventListener("pointercancel", scrubEnd);
+    // the bar shrinks to the active tab and back: one layout change, then only scale and opacity move
+    const compact = (on) => {
+      if (document.body.classList.contains("nav-compact") === on) return;
+      document.body.classList.toggle("nav-compact", on);
+      if (ok()) bar.animate([{ scale: on ? "1.35" : ".86", opacity: 0.2 }, { scale: "1", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2, .9, .25, 1.12)" });
+    };
     // the click that ends a scrub, or a tap on the minimised pill, must not switch tabs
     document.addEventListener("click", (e) => {
       if (!bar.contains(e.target)) return;
       if (bar._noClick && performance.now() - bar._noClick < 400 && e.isTrusted) { bar._noClick = 0; e.stopPropagation(); e.preventDefault(); return; }
-      if (document.body.classList.contains("nav-compact")) { e.stopPropagation(); e.preventDefault(); document.body.classList.remove("nav-compact"); }
+      if (document.body.classList.contains("nav-compact")) { e.stopPropagation(); e.preventDefault(); compact(false); }
     }, true);
     new ResizeObserver(() => place(onBtn(), false)).observe(bar);
     requestAnimationFrame(() => place(onBtn(), false));
@@ -530,8 +536,8 @@
       if (p !== lastP) { lastP = p; if (lt) lt.style.setProperty("--lt", p); if (bar) bar.style.setProperty("--lt", p); document.body.classList.toggle("lt-in", p > 0.85); }
       if (z !== lastZ && lt) { lastZ = z; lt.style.setProperty("--ltz", z); }
       if (!phone() || document.body.classList.contains("sheet-open")) return;
-      if (y < 60 || dy < -8) document.body.classList.remove("nav-compact");
-      else if (dy > 8 && y > 120) document.body.classList.add("nav-compact");
+      if (y < 60 || dy < -8) compact(false);
+      else if (dy > 8 && y > 120) compact(true);
     };
     window.addEventListener("scroll", () => { if (!tick) tick = requestAnimationFrame(onScroll); }, { passive: true });
     onScroll();
@@ -647,7 +653,6 @@
       menuBtn.addEventListener("click", () => {
         const r = menuBtn.getBoundingClientRect();
         menu.style.top = r.top + "px"; menu.style.right = (window.innerWidth - r.right) + "px";
-        menu.style.setProperty("--bw", r.width + "px"); menu.style.setProperty("--bh", r.height + "px");
         openPopover({ panel: menu, btn: menuBtn, ms: 300 });
       });
       menu.addEventListener("click", (e) => { if (e.target.closest("button")) closePop(); });
