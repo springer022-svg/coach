@@ -2,13 +2,12 @@
    Every chart is an SVG built here from the numbers in os-calc.js; texts go in via textContent. */
 (function () {
   "use strict";
-  const MODEL = "Claude Opus 5.5";
   const NAME = "Max";
   const K = window.OSCALC;
   const $ = (id) => document.getElementById(id);
   const NS = "http://www.w3.org/2000/svg";
   const COL = {
-    u: "#7B61FF", u2: "#9580FF", ut: "#C9BDFF", us: "rgba(123,97,255,.2)", ramp: ["#2E2759", "#463A9E", "#6650E0", "#8B78FF", "#B4A6FF"],
+    u: "#85CED1", u2: "#BFE0DF", ut: "#BFE0DF", us: "rgba(133,206,209,.18)", ramp: ["#24484A", "#3C7A7E", "#5FA9AD", "#85CED1", "#C9E6E4"],
     empty: "rgba(255,255,255,.06)", lime: "#D8FF4F", warn: "#FF7B7B", warnBg: "rgba(255,105,105,.16)", neu: "#4A4A52", ink: "#F5F5F7", ink2: "#C4C4CC", ink3: "#93939C",
     grid: "rgba(255,255,255,.08)", red: "#FF453A"
   };
@@ -468,7 +467,7 @@
     for (const [a, b] of segs) scale.append(el("i", { class: f >= a && f < b || (b === 30 && f >= 30) || (a === -40 && f < -40) ? "on" : null }));
     const pos = Math.max(0, Math.min(1, (f + 40) / 70));
     const dot = el("b", { class: "fdot" }); dot.style.left = (pos * 100) + "%"; scale.append(dot);
-    box.append(scale, el("div", { class: "fscale-l" }, el("span", { text: "belastet" }), el("span", { text: "frisch" })));
+    box.append(scale, el("div", { class: "fscale-l" }, el("span", { text: "tired" }), el("span", { text: "fresh" })));
     box.append(el("div", { class: "sc-foot" }, el("span", null, "Fitness ", el("b", { text: nf(D.now.ctl) })), el("span", null, "Fatigue ", el("b", { text: nf(D.now.atl) }))));
   }
   function renderTestCard() {
@@ -489,7 +488,7 @@
   function renderBefund() {
     const box = clear($("befund")), b = J.befund;
     const L = el("div", { class: "bf-l" });
-    L.append(el("div", { class: "bf-top" }, orb(), chip("Key finding", "acc"), el("span", { class: "bf-from", text: "from " + D.y.length + " sessions · " + MODEL })));
+    L.append(el("div", { class: "bf-top" }, orb(), chip("Key finding", "acc"), el("span", { class: "bf-from", text: "from " + D.y.length + " sessions" })));
     const h = el("h3", { class: "bf-h" }, b.head[0] + " ", el("span", { class: "acc-t", text: b.head[1] }));
     L.append(h, el("p", { class: "bf-s", text: b.sentence }));
     L.append(el("div", { class: "bf-nums" }, ...b.nums.map((n) => el("div", null, big(n[0], "bf-n"), el("span", { text: n[1] })))));
@@ -775,7 +774,7 @@
   let qaSel = 0, typing = 0;
   function renderAsk() {
     const box = clear($("askcard"));
-    box.append(el("div", { class: "ask-h" }, el("span", { class: "orb-sq" }, orb()), el("div", null, el("h3", { text: "Ask " + MODEL }), el("p", { text: "prepared from your data · works offline" }))));
+    box.append(el("div", { class: "ask-h" }, el("span", { class: "orb-sq" }, orb()), el("div", null, el("h3", { text: "Ask the coach" }), el("p", { text: "Answers from your data, works offline" }))));
     const qs = el("div", { class: "ask-q" });
     J.qa.forEach((q, i) => qs.append(el("button", { type: "button", class: i === qaSel ? "on" : null, text: q.q, on: { click: () => { qaSel = i; renderAsk(); answer(true); } } })));
     box.append(qs);
@@ -809,7 +808,7 @@
   const SPORT_ORDER = ["Bike", "Strength", "Run", "Trail", "Hike", "Swim", "Other"];
 
   // ------------------------------------------------------------ chrome: nav, header, island, palette, share
-  const SECS = [["s-today", "Overview", "home"], ["s-insights", "Insights", "spark"], ["s-form", "Form", "wave"], ["s-recovery", "Recovery", "heart"],
+  const SECS = [["s-today", "Overview", "home"], ["s-insights", "Insights", "bars"], ["s-form", "Form", "wave"], ["s-recovery", "Recovery", "heart"],
     ["s-bike", "Bike", "bike"], ["s-plan", "Plan", "cal"], ["s-gym", "Gym", "dumbbell"]];
   const isMobile = () => window.matchMedia("(max-width: 1023px)").matches;
   function buildNav() {
@@ -849,7 +848,7 @@
     const items = [];
     for (const [id, name, ic] of SECS) items.push({ g: "Jump to", t: name, ic, run: () => jump(id) });
     items.push({ g: "Actions", t: "Share card", ic: "share", run: openShare });
-    items.push({ g: "Actions", t: "Open analysis", ic: "spark", run: () => $("coach-w").click() });
+    items.push({ g: "Actions", t: "Open analysis", ic: "bars", run: () => $("coach-w").click() });
     items.push({ g: "Actions", t: "Next test", ic: "flag", run: () => jump("s-bike") });
     items.push({ g: "Actions", t: "Morning check-in", ic: "sun", run: () => C.openCheckin && C.openCheckin() });
     for (const [v, l] of [[90, "3 months"], [180, "6 months"], [365, "12 months"]]) items.push({ g: "Actions", t: "Range " + l, ic: "cal", run: () => setRange(v) });
@@ -879,7 +878,7 @@
     const b = J.befund;
     const bot = el("div", { class: "sh-bot" }, el("h3", null, b.head[0] + " ", el("span", { class: "acc-t", text: b.head[1] })),
       el("div", { class: "bf-nums sm" }, ...b.nums.map((n) => el("div", null, big(n[0], "bf-n"), el("span", { text: n[1] })))),
-      el("div", { class: "sh-foot" }, el("span", { text: "Training OS · " + MODEL }), el("span", { text: "Coach" })));
+      el("div", { class: "sh-foot" }, el("span", { text: "Training OS" }), el("span", { text: "Coach" })));
     box.append(top, bot);
     $("share").classList.remove("hidden");
     const keep = yearMode; drawSkyline($("sh-sky"), false); yearMode = keep;

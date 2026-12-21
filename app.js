@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.20-1";
+  const BUILD = "2026.12.20-3";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -536,7 +536,7 @@
     const off = d >= P.weeks[0].mon ? missedBefore(mondayOf(d)) : 0;
     const av = availOn(d);
     $("phase").textContent = av ? "Time off" : ph ? ph.name + (w && w.easy ? " · easy week" : "") : "";
-    $("today-date").textContent = "Today · " + fmtDate(d, { weekday: "long", day: "numeric", month: "long" });
+    $("today-date").textContent = "Today";
     renderRings(d);
     renderMonitor(d);
 
@@ -780,7 +780,7 @@
   function scoreRow(o) {
     const row = el("button", { type: "button", class: "dc" + (o.tone ? " " + o.tone : "") });
     row.append(el("span", { class: "dc-k", text: o.label }), el("span", { class: "dc-v" }, window.FX.pop(el("b"), o.value, "score:" + o.label), o.unit ? el("small", { text: " " + o.unit }) : ""),
-      el("strong", { class: "dc-w", text: o.word }), el("span", { class: "dc-m", text: o.meaning }));
+      el("strong", { class: "dc-w", text: o.word }), o.meaning ? el("span", { class: "dc-m", text: o.meaning }) : "");
     if (o.zones) {
       const bar = el("span", { class: "dc-scale", "aria-hidden": "true" });
       o.zones.forEach(([from, to, name], i) => {
@@ -800,24 +800,46 @@
     const box = clear($("rings")), w = S.wellness[d] || {}, lo = P.rules.readinessMin;
     const rd = num(w.readiness), ss = sleepScoreOf(w), wk = weekCardio(d);
     const zone = (v, a1, b1) => v < a1 ? 0 : v < b1 ? 1 : 2;
-    const none = { value: "–", word: "No data yet", meaning: "Comes with the next sync." };
+    const none = { value: "–", word: "No data yet" };
     const warn = assess(d).reasons.length > 0, zr = rd == null ? null : zone(rd, lo, 70), zs = ss == null ? null : zone(ss, 60, 70);
     box.append(scoreRow(Object.assign({ label: "Readiness", info: "readiness" }, rd == null ? none : {
-      value: String(Math.round(rd)), unit: "of 100", at: zr, pos: rd, tone: zr === 0 ? "low" : "", zones: [[0, lo, "under " + lo], [lo, 70, "normal"], [70, 100, "70+"]],
-      word: ["Take it easy today", "Normally recovered", "Well recovered"][zr],
-      meaning: zr > 0 && warn ? "In range overall, but one value is warning. Better nothing hard today." : ["Your body is not recovered. Easy only today.", "Your body is ready for the planned training.", "Your body is fresh. A good day for something hard."][zr] })));
+      value: String(Math.round(rd)), unit: "of 100", at: zr, pos: rd, tone: zr === 0 ? "low" : "", zones: [[0, lo, ""], [lo, 70, ""], [70, 100, ""]],
+      word: zr > 0 && warn ? "One value is off" : ["Take it easy today", "Normally recovered", "Well recovered"][zr] })));
     box.append(scoreRow(Object.assign({ label: "Sleep last night", info: "sleepscore" }, ss == null ? none : {
-      value: String(Math.round(ss)), unit: "of 100", at: zs, pos: ss, tone: zs === 0 ? "low" : "", zones: [[0, 60, "under 60"], [60, 70, "okay"], [70, 100, "70+"]],
-      word: ["Poor night", "Slept okay", "Slept well"][zs],
-      meaning: ["Too short or restless. Go to bed earlier tonight.", "Duration and quality were okay.", "Duration and quality were good."][zs] })));
+      value: String(Math.round(ss)), unit: "of 100", at: zs, pos: ss, tone: zs === 0 ? "low" : "", zones: [[0, 60, ""], [60, 70, ""], [70, 100, ""]],
+      word: ["Poor night", "Slept okay", "Slept well"][zs] })));
     const left = wk.plan - wk.done, behind = wk.done < wk.due * 0.85, full = wk.plan > 0 && left <= 0;
-    box.append(scoreRow(Object.assign({ label: "Endurance this week", info: "week" }, !wk.plan ? { value: hm(wk.done), word: "Nothing planned", meaning: "No endurance training planned this week." } : {
+    box.append(scoreRow(Object.assign({ label: "Endurance this week", info: "week" }, !wk.plan ? { value: hm(wk.done), word: "Nothing planned" } : {
       value: hm(wk.done), unit: "of " + hm(wk.plan), fill: 100 * wk.done / wk.plan, mark: 100 * wk.due / wk.plan, tone: full ? "done" : behind ? "low" : "",
-      word: full ? "Week done" : behind ? "A bit behind plan" : "On plan",
-      meaning: full ? "Everything planned is done." : `${hm(left)} of bike or running left until Sunday.` })));
+      word: full ? "Week done" : behind ? "A bit behind plan" : "On plan" })));
   }
 
   const ICON = {
+    window: '<svg viewBox="0 0 24 24"><path d="M5 3.5h14a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM12 3.5v17M4 12h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chat: '<svg viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    salt: '<svg viewBox="0 0 24 24"><path d="M8 9h8l1 10.5a1 1 0 0 1-1 1.1H8a1 1 0 0 1-1-1.1zM9 9V6.5a3 3 0 0 1 6 0V9M11 5.5h.01M13 5.5h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    spark2: '<svg viewBox="0 0 24 24"><path d="M13 3 6 13.5h5.5L11 21l7-10.5h-5.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    scale: '<svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 9a5 5 0 0 1 7 0M12 9.5 13 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    breath: '<svg viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    stretch: '<svg viewBox="0 0 24 24"><path d="M12 4.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM5 10l7 1.5L19 10M12 11.5V15l-4 5M12 15l4 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    tooth: '<svg viewBox="0 0 24 24"><path d="M7 4c-2 0-3 1.6-3 3.6 0 3 1.6 4.4 2 7.4.3 2.6.8 5 2 5s1.5-2.8 2-5c.3-1.3 1.7-1.3 2 0 .5 2.2.8 5 2 5s1.7-2.4 2-5c.4-3 2-4.4 2-7.4C20 5.6 19 4 17 4c-2 0-3 1-5 1S9 4 7 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    note: '<svg viewBox="0 0 24 24"><path d="M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM9 8h6M9 12h6M9 16h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19zM9 8V6a3 3 0 0 1 6 0v2M5 13h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    phone: '<svg viewBox="0 0 24 24"><path d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM11 18h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    phoneoff: '<svg viewBox="0 0 24 24"><path d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM4 4l16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    glass: '<svg viewBox="0 0 24 24"><path d="M7 3h10l-1 7a4 4 0 0 1-8 0zM12 14v7M8.5 21h7M7.4 7h9.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cup: '<svg viewBox="0 0 24 24"><path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2M11 3.5v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    candy: '<svg viewBox="0 0 24 24"><path d="M8.5 8.5a5 5 0 1 1 7 7 5 5 0 0 1-7-7zM8.5 8.5 4 7l1-3 3.5 4.5M15.5 15.5 20 17l-1 3-3.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    smile: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8.5 14a4.5 4.5 0 0 0 7 0M9 9.5v.5M15 9.5v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    frown: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8.5 16a4.5 4.5 0 0 1 7 0M9 9.5v.5M15 9.5v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    leg: '<svg viewBox="0 0 24 24"><path d="M10 3v8l-1.5 7.5c-.2 1 .5 2 1.5 2h6.5M14 3v8.5l1 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    shoe: '<svg viewBox="0 0 24 24"><path d="M3 15V8h4l2 2 4 1 5 1.5c1.7.5 3 1.8 3 3.5V17H4a1 1 0 0 1-1-1zM3 17v1h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    leaf: '<svg viewBox="0 0 24 24"><path d="M5 19C5 10 10 5 20 4c-1 10-6 15-15 15zM5 19l8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    bed: '<svg viewBox="0 0 24 24"><path d="M3 7v12M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6M7 12.5a1.5 1.5 0 1 0 0-.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    ok: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8 12.3l2.8 2.7L16 9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M12 16V7M17 16v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg>',
     wave: '<svg viewBox="0 0 24 24"><path d="M2 12h4l2-5 4 10 2-5h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg>',
@@ -850,6 +872,8 @@
     down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
+  /** the path of a line icon, for canvas drawing */
+  function iconPath(name) { const m = /d="([^"]+)"/.exec(ICON[name] || ""); return m ? m[1] : ""; }
   function icon(name) { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; } // constant markup only
 
   /** Value vs your own normal range (median of the last 28 days ± spread). */
@@ -1055,16 +1079,17 @@
     if (w && w.sleepSecs) {
       const h = w.sleepSecs / 3600;
       ms.append(window.FX.pop(el("div", { class: "mini-v " + (h < P.rules.sleepMinH ? "v-bad" : h < 7.5 ? "v-warn" : "v-good") }), hm(w.sleepSecs / 60), "mini:sleep"));
-      const bar = sleepBar(w); if (bar) ms.append(bar); else ms.append(el("div", { class: "mini-s", text: "asleep" }));
-    } else ms.append(el("div", { class: "mini-v", text: "–" }), el("div", { class: "mini-s", text: "not synced yet" }));
+      const bar = sleepBar(w); if (bar) ms.append(bar);
+    } else ms.append(el("div", { class: "mini-v", text: "–" }));
+    ms.append(svgNode('<svg class="mini-an an-moon" viewBox="0 0 48 48" aria-hidden="true"><path class="mn-m" d="M30 10a14 14 0 1 0 8 25A16 16 0 0 1 30 10z"/><g class="mn-z"><path d="M34 8h6l-6 6h6"/><path d="M40 18h4l-4 4h4"/></g></svg>'));
     const mf = clear($("mini-fuel"));
     const n = fuelFor(s), t = foodTotals(d), any = foodOf(d).length;
-    mf.append(el("div", { class: "mini-k", text: any ? "Food today" : "Food today · tap to log" }));
+    mf.append(el("div", { class: "mini-k", text: "Food" }), svgNode('<svg class="mini-an an-bowl" viewBox="0 0 48 48" aria-hidden="true"><g class="bw-s"><path d="M18 16c-3-3 3-5 0-9"/><path d="M24 16c-3-3 3-5 0-9"/><path d="M30 16c-3-3 3-5 0-9"/></g><path class="bw-b" d="M7 22h34a17 17 0 0 1-34 0z"/><path class="bw-l" d="M5 22h38"/></svg>'));
     const row = el("div", { class: "mini-fuel-bar" });
     for (const [k, l, u, tgv] of [["kcal", "kcal", "", n.kcal], ["p", "Protein", " g", n.protein], ["c", "Carbs", " g", n.carbs], ["f", "Fat", " g", n.fat]]) {
       const tg = mid(tgv), fr = tg ? Math.min(1, t[k] / tg) : 0;
       const bar = el("div", { class: "fbar" }, el("i")); bar.firstChild.style.width = Math.round(fr * 100) + "%"; bar.firstChild.style.background = window.RG(fr);
-      row.append(el("div", null, el("b", { text: any ? String(t[k]) : "0" }), bar, el("span", { text: l }), el("span", { text: "of " + tg + u })));
+      row.append(el("div", { "aria-label": `${l}: ${any ? t[k] : 0} of ${tg}${u}` }, el("b", { text: any ? String(t[k]) : "0" }), bar, el("span", { text: l })));
     }
     mf.append(row);
   }
@@ -1913,7 +1938,7 @@
   }
   function flashRest() {
     const c = $("gx-live"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
-    showToast("Rest over. Next set!", null, "info");
+    showToast("Rest over", null, "info");
   }
   function restToggle() { const r = restState(); if (r.end && r.end > Date.now()) { r.end = null; saveRest(r); renderRest(); } else startRest(r.len || 90); }
   function restPlus() { const r = restState(); if (r.end && r.end > Date.now()) { r.end += 15000; r.len += 15; } else { r.len = Math.min(600, (r.len || 90) + 15); r.end = Date.now() + r.len * 1000; } saveRest(r); renderRest(); }
@@ -2352,7 +2377,7 @@
     w.append(el("div", { class: "cw-h" }, el("span", { class: "cw-i k-bike" }, icon("bike")), el("span", { class: "cw-t" }, el("b", { text: a.name || "Ride" }), el("small", { text: a.combined ? [from + (a.end ? "–" + a.end : ""), indoor ? "Indoor" : "Outdoor"].join(" · ") : [from, indoor ? "Indoor" : "Outdoor", a.device_name].filter(Boolean).join(" · ") })), a.combined ? el("span", { class: "cw-n" }, el("span", { text: a.parts.length + " parts" })) : null));
     const g = el("div", { class: "ss-stats four" },
       ssStat("clock", hm((a.moving_time || 0) / 60), "", "Time"),
-      ssStat("test", a.icu_average_watts != null ? String(a.icu_average_watts) : "–", a.icu_average_watts != null ? "W" : "", "Avg power"),
+      ssStat("test", a.icu_average_watts != null ? String(Math.round(a.icu_average_watts)) : "–", a.icu_average_watts != null ? "W" : "", "Avg power"),
       ssStat("heart", a.average_heartrate != null ? String(Math.round(a.average_heartrate)) : "–", a.average_heartrate != null ? "bpm" : "", "Avg HR"),
       ssStat("flame", a.icu_training_load != null ? String(a.icu_training_load) : "–", "", "Load"));
     w.append(g);
@@ -2416,7 +2441,7 @@
       const b = el("button", { type: "button", class: "cw-part" },
         el("span", { class: "cw-pn", text: String(k + 1) }),
         el("span", { class: "cw-t" }, el("b", { text: (p.name || "Ride").replace(/^Zwift\s*-\s*/i, "") }), el("small", { text: [(p.start_date_local || "").slice(11, 16), SRC(p)].join(" · ") })),
-        el("span", { class: "cw-pv" }, el("b", { text: hm((p.moving_time || 0) / 60) }), el("small", { text: p.icu_average_watts ? p.icu_average_watts + " W" : p.distance ? round(p.distance / 1000, 1) + " km" : "" })),
+        el("span", { class: "cw-pv" }, el("b", { text: hm((p.moving_time || 0) / 60) }), el("small", { text: p.icu_average_watts ? Math.round(p.icu_average_watts) + " W" : p.distance ? round(p.distance / 1000, 1) + " km" : "" })),
         el("i", { class: "chev r", "aria-hidden": "true" }));
       b.addEventListener("click", () => openRide(p));
       box.append(b);
@@ -3072,13 +3097,13 @@
   const TRI = [["no", "No"], ["na", "Not sure"], ["yes", "Yes"]];
   // evening habits: asked at night, or the next morning if the good-night routine was skipped
   const EVENING = [
-    ["alcohol", "🍷", "Alcohol today?", "Even 1–2 drinks measurably lower HRV and deep sleep."],
-    ["lateCaffeine", "☕", "Caffeine after 3 pm?", "Caffeine works for 6–8 hours."],
-    ["lateMeal", "🍽️", "Big meal in the last 2 hours before bed?", "Digestion raises your heart rate at night."],
-    ["sugar", "🍬", "Lots of added sugar today?", null],
-    ["lateTraining", "🏋️", "Hard training after 8 pm?", "Heart rate stays up longer afterwards."],
-    ["stress", "😣", "Stressful day?", null],
-    ["daylight", "☀️", "20+ minutes of daylight outside?", "Daylight makes you tired in the evening."]
+    ["alcohol", "glass", "Alcohol today?", "Even 1–2 drinks measurably lower HRV and deep sleep."],
+    ["lateCaffeine", "cup", "Caffeine after 3 pm?", "Caffeine works for 6–8 hours."],
+    ["lateMeal", "fork", "Big meal in the last 2 hours before bed?", "Digestion raises your heart rate at night."],
+    ["sugar", "candy", "Lots of added sugar today?", null],
+    ["lateTraining", "gym", "Hard training after 8 pm?", "Heart rate stays up longer afterwards."],
+    ["stress", "frown", "Stressful day?", null],
+    ["daylight", "sun", "20+ minutes of daylight outside?", "Daylight makes you tired in the evening."]
   ];
   const STRETCHES = [
     ["Cat-cow", "On all fours, slowly round and arch your back.", 40],
@@ -3101,46 +3126,30 @@
   function skipItem(id) { const o = store(); put({ skip: Object.assign({}, o.skip, { [id]: true }) }); }
   function stopTimer() { if (F && F.timer) { clearInterval(F.timer); F.timer = null; } }
 
-  function morningItems(d) {
-    const its = [{ id: "intro", kind: "intro" },
-      { id: "weigh", kind: "weigh", t: "Weigh in", ic: "⚖️" },
-      { id: "breath", kind: "breath", t: "Calm breathing", ic: "🌬️", pat: [4, 2, 6], secs: 120 },
-      { id: "stretch", kind: "stretch", t: "Stretch", ic: "🧘" },
-      { id: "teeth", kind: "timer", t: "Brush teeth", ic: "🪥", secs: 120, sub: "2 minutes. Start the timer when you begin." },
-      { id: "sleepFeel", kind: "pick", t: "How did you sleep?", ic: "🌙", key: "sleepFeel", opts: SLEEPFEEL.map((x, i) => [i + 1, x]) },
-      { id: "feel", kind: "pick", t: "How do you feel, from 1 to 10?", ic: "💪", key: "feel", grid: true, opts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => [x, String(x)]) },
-      { id: "sore", kind: "pick", t: "Heavy legs on the stairs?", ic: "🦵", key: "sore", opts: [[false, "No"], [true, "Yes"]] },
-      { id: "sick", kind: "pick", t: "Sick?", ic: "🤒", key: "sick", opts: [["no", "No, healthy"], ["above", "Above the neck (runny nose, throat)"], ["below", "Fever or chest"]] },
-      { id: "device", kind: "tri", t: "Used your phone in bed?", ic: "📱", key: "device", sub: "Screens and stimulation delay falling asleep." }];
-    if (!nightOf(addDays(d, -1))) for (const [k, ic, t, sub] of EVENING) its.push({ id: k, kind: "tri", t: "Yesterday: " + t.replace(" today?", "?").replace("today", "yesterday"), ic, key: k, sub });
-    its.push({ id: "effect", kind: "effect", t: "What your night means", fixed: true }, { id: "plan", kind: "plan", t: "Your session today", fixed: true });
-    return its;
-  }
   function nightItems() {
     return [{ id: "intro", kind: "nintro" },
-      { id: "mood", kind: "pick", t: "How was your day?", ic: "🙂", key: "mood", opts: MOOD.map((x, i) => [i + 1, x]) },
+      { id: "mood", kind: "pick", t: "How was your day?", ic: "smile", key: "mood", opts: MOOD.map((x, i) => [i + 1, x]) },
       ...EVENING.map(([k, ic, t, sub]) => ({ id: k, kind: "tri", t, ic, key: k, sub })),
-      { id: "water", kind: "water", t: "How much water today?", ic: "💧" },
-      { id: "tomorrow", kind: "tomorrow", t: "Prepare for tomorrow", ic: "🎒" },
-      { id: "room", kind: "tip", t: "Cool, dark room", ic: "🌡️", sub: "16–19 °C is best for sleep. Open the window for 5 minutes, close the blinds, cover small lights." },
-      { id: "lights", kind: "tip", t: "Dim the lights", ic: "💡", sub: "Only warm, dim light in the last hour. iPhone: Control Centre, long-press brightness, Night Shift on." },
-      { id: "brain", kind: "note", t: "Clear your head", ic: "📝", sub: "Jot down what is on tomorrow. A to-do list before bed is shown to help you fall asleep faster." },
-      { id: "breath", kind: "breath", t: "Wind down: 4-7-8 breathing", ic: "🌬️", pat: [4, 7, 8], secs: 114, sub: "4 s in through the nose, hold 7 s, 8 s slowly out. 6 rounds." },
-      { id: "phone", kind: "tip", t: "Put the phone away", ic: "📵", sub: "Charger out of reach of the bed. The alarm still rings." },
+      { id: "water", kind: "water", t: "How much water today?", ic: "drop" },
+      { id: "tomorrow", kind: "tomorrow", t: "Prepare for tomorrow", ic: "bag" },
+      { id: "room", kind: "tip", t: "Cool, dark room", ic: "temp", sub: "16–19 °C is best for sleep. Open the window for 5 minutes, close the blinds, cover small lights." },
+      { id: "lights", kind: "tip", t: "Dim the lights", ic: "bulb", sub: "Only warm, dim light in the last hour. iPhone: Control Centre, long-press brightness, Night Shift on." },
+      { id: "brain", kind: "note", t: "Clear your head", ic: "note", sub: "Jot down what is on tomorrow. A to-do list before bed is shown to help you fall asleep faster." },
+      { id: "breath", kind: "breath", t: "Wind down: 4-7-8 breathing", ic: "breath", pat: [4, 7, 8], secs: 114, sub: "4 s in through the nose, hold 7 s, 8 s slowly out. 6 rounds." },
+      { id: "phone", kind: "tip", t: "Put the phone away", ic: "phoneoff", sub: "Charger out of reach of the bed. The alarm still rings." },
       { id: "sleep", kind: "sleep", t: "Go to sleep", fixed: true }];
   }
   function openItems(kind, d) {
-    const o = kind === "morning" ? (checkin(d) || {}) : (nightOf(d) || {});
-    const its = kind === "morning" ? morningItems(d) : nightItems();
-    return its.filter((x) => o.skip && o.skip[x.id]);
+    const o = nightOf(d) || {};
+    return nightItems().filter((x) => o.skip && o.skip[x.id]);
   }
 
   function openFlow(kind, opts) {
     opts = opts || {};
     const d = kind === "morning" ? (opts.d || ymd(new Date())) : today();
-    F = { kind, d, items: kind === "morning" ? morningItems(d) : nightItems(), i: 0, single: !!opts.single, timer: null, must: !!opts.must };
+    if (kind === "morning") { openMorning(opts); return; } // the morning is the widget board now
+    F = { kind, d, items: nightItems(), i: 0, single: !!opts.single, timer: null, must: !!opts.must };
     if (opts.at) { const k = F.items.findIndex((x) => x.id === opts.at); if (k >= 0) F.i = k; }
-    else if (kind === "morning" && opts.must) { const o = store(); const k = F.items.findIndex((x) => x.id === (o.morning && o.morning.at_item)); if (k > 0) F.i = k; }
     moShow(kind === "night");
     draw();
   }
@@ -3163,7 +3172,6 @@
     stopTimer();
     if (F.single) { closeFlow(); return; }
     F.i = Math.min(F.i + 1, F.items.length - 1);
-    if (F.kind === "morning") { const o = store(); put({ morning: Object.assign({}, o.morning, { at_item: F.items[F.i].id }) }); }
     draw(); $("morning").scrollTop = 0;
   }
   function back() { stopTimer(); if (F.i > 0) { F.i--; draw(); } }
@@ -3199,7 +3207,7 @@
     row.append(btn("Skip, do it later", "sheet-btn ghost", () => { skipItem(it.id); next(); }));
     body.append(row);
   }
-  function qHead(it, sub) { return el("div", { class: "mo-qh" }, it.ic ? el("div", { class: "mo-qi", text: it.ic }) : null, el("h2", { text: it.t }), sub || it.sub ? el("p", { class: "muted", text: sub || it.sub }) : null); }
+  function qHead(it, sub) { return el("div", { class: "mo-qh" }, it.ic ? el("div", { class: "mo-qi" }, icon(it.ic)) : null, el("h2", { text: it.t }), sub || it.sub ? el("p", { class: "muted", text: sub || it.sub }) : null); }
   function breathing(body, it, onDone) {
     const [a, h, b] = it.pat, cyc = a + h + b;
     const orb = el("div", { class: "mo-breath" }, el("div", { class: "mo-orb" }), el("div", { class: "mo-ph", text: "Ready" }));
@@ -3219,74 +3227,19 @@
     // a new step slides in from the side it comes from; answering on the same step does not
     if (F.at !== F.i) { body.classList.remove("mo-step", "mo-back"); void body.offsetWidth; body.classList.add("mo-step"); if (F.at != null && F.i < F.at) body.classList.add("mo-back"); F.at = F.i; }
     const k = it.kind;
-    if (k === "intro") {
-      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "☀️" }), el("h1", { text: `${greeting()}, Max` }),
-        el("p", { class: "muted", text: "Morning routine first, then the page. One question at a time. Skip anything that doesn't fit right now and do it later." })));
-      const ul = el("ol", { class: "mo-list" });
-      [["⚖️", "Weigh in"], ["🌬️", "Breathe, 2 min"], ["🧘", "Stretch, 4 min"], ["🪥", "Brush teeth"], ["📓", "A few questions about the night"], ["✅", "Accept your session"]]
-        .forEach(([ic, t]) => ul.append(el("li", null, el("span", { class: "mo-ic", text: ic }), el("b", { text: t }))));
-      body.append(ul, btn("Let's go", "primary", next));
-      return;
-    }
     if (k === "nintro") {
       const wake = new Date(Date.now() + sleepMins() * 60000);
-      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "🌙" }), el("h1", { text: "Good night, Max" }),
-        el("p", { class: "muted", text: `A few questions about the day, then wind down. "Go to sleep" ends your day, and the alarm is set for ${wake.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` })));
+      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun" }, icon("moon")), el("h1", { text: "Good night, Max" }),
+        el("p", { class: "muted", text: `A few questions, then wind down. Alarm at ${wake.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` })));
       const ul = el("ol", { class: "mo-list" });
-      [["🙂", "How was your day, what happened"], ["🎒", "Prepare for tomorrow"], ["🌡️", "Room, light, clear your head"], ["🌬️", "2 min 4-7-8 breathing"], ["😴", "Go to sleep: focus and alarm"]]
-        .forEach(([ic, t]) => ul.append(el("li", null, el("span", { class: "mo-ic", text: ic }), el("b", { text: t }))));
+      [["smile", "How was your day, what happened"], ["bag", "Prepare for tomorrow"], ["temp", "Room, light, clear your head"], ["breath", "2 min 4-7-8 breathing"], ["bed", "Go to sleep: focus and alarm"]]
+        .forEach(([ic, t]) => ul.append(el("li", null, el("span", { class: "mo-ic" }, icon(ic)), el("b", { text: t }))));
       body.append(ul, btn("Start", "primary", next), btn("Go to sleep now", "sheet-btn ghost", () => { F.i = F.items.length - 1; draw(); }));
       return;
-    }
-    if (k === "weigh") {
-      const last = (lastWith(d, "weight") || {}).v || (S.athlete && S.athlete.icu_weight) || "";
-      body.append(qHead(it, "After getting up, before breakfast."));
-      const inp = el("input", { type: "text", inputmode: "decimal", id: "mo-kg", placeholder: last ? String(last) : "79.0", autocomplete: "off" });
-      if (o.weight) inp.value = String(o.weight);
-      const err = el("p", { class: "error" });
-      body.append(el("label", { class: "field mo-kg" }, document.createTextNode("Weight in kg"), inp), err,
-        ...(last ? [el("p", { class: "muted small", text: `Last: ${last} kg` })] : []),
-        btn("Save", "primary", () => {
-          const v = parseFloat(inp.value.replace(",", "."));
-          if (!(v >= 40 && v <= 160)) { err.textContent = "Please enter a weight between 40 and 160 kg."; return; }
-          const kg = Math.round(v * 10) / 10;
-          answer("weigh", { weight: kg, routine: Object.assign({}, o.routine, { weigh: true }) });
-          S.wellness[d] = Object.assign({}, S.wellness[d], { weight: kg });
-          api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weight: kg }) }).catch(() => {});
-          next();
-        }));
-      foot(it, body); return;
     }
     if (k === "breath") {
       body.append(qHead(it, it.sub || "4 s in, hold 2 s, 6 s out. Follow the circle."));
       breathing(body, it, () => { answer(it.id, { routine: Object.assign({}, store().routine, { [it.id]: true }) }); next(); });
-      foot(it, body); return;
-    }
-    if (k === "timer") {
-      body.append(qHead(it));
-      const cd = countdown(it.secs, "");
-      const st = btn("Start timer", "sheet-btn", () => { cd.go(); st.remove(); });
-      body.append(el("div", { class: "mo-card" }, el("p", { class: "mo-big", text: it.ic }), cd.node), st,
-        btn("Done", "primary", () => { answer(it.id, { routine: Object.assign({}, store().routine, { [it.id]: true }) }); next(); }));
-      foot(it, body); return;
-    }
-    if (k === "stretch") {
-      let i = 0;
-      body.append(qHead(it, "6 exercises. The timer moves on automatically."));
-      const card = el("div", { class: "mo-card" }), list = el("ol", { class: "mo-list sm" });
-      const done = btn("Done", "primary", () => { answer("stretch", { routine: Object.assign({}, store().routine, { stretch: true }) }); next(); });
-      STRETCHES.forEach((x) => list.append(el("li", null, el("div", null, el("b", { text: x[0] }), el("small", { text: x[2] + " s" })))));
-      const show = (auto) => {
-        stopTimer(); clear(card);
-        [...list.children].forEach((li, n) => { li.className = n < i ? "isdone" : n === i ? "now" : ""; });
-        if (i >= STRETCHES.length) { card.append(el("p", { class: "mo-big", text: "Done 💪" })); return; }
-        const x = STRETCHES[i];
-        const cd = countdown(x[2], `${i + 1} of ${STRETCHES.length}`, () => { i++; show(true); });
-        card.append(el("p", { class: "mo-big", text: x[0] }), el("p", { class: "muted", text: x[1] }), cd.node);
-        if (auto) cd.go(); else card.append(btn("Start", "sheet-btn", (e) => { e.target.remove(); cd.go(); }));
-      };
-      show(false);
-      body.append(card, done, list);
       foot(it, body); return;
     }
     if (k === "pick" || k === "tri") {
@@ -3339,7 +3292,7 @@
       foot(it, body); return;
     }
     if (k === "sleep") {
-      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun", text: "😴" }), el("h1", { text: "Go to sleep" })));
+      body.append(el("div", { class: "mo-hello" }, el("div", { class: "mo-sun" }, icon("bed")), el("h1", { text: "Go to sleep" })));
       let mins = sleepMins();
       const wakeT = el("div", { class: "mo-wake" });
       const upd = () => { const w = new Date(Date.now() + mins * 60000); wakeT.textContent = "Alarm " + w.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
@@ -3367,79 +3320,8 @@
         }));
       return;
     }
-    if (k === "effect") return drawEffect(body, d, o);
-    if (k === "plan") return drawPlan(body, d);
   }
   function sleepMins() { const v = parseInt(localStorage.getItem("coach.sleepMins") || "480", 10); return v >= 360 && v <= 600 ? v : 480; }
-
-  function drawEffect(body, d, c) {
-    body.append(el("div", { class: "mo-h" }, el("h2", { text: "What your night means today" }), el("p", { class: "muted", text: "Measurements against your normal range, plus how you feel." })));
-    if (!S.loaded) { body.append(el("p", { class: "muted", text: "Loading your data from intervals.icu…" })); return; }
-    const w = S.wellness[d] || {};
-    const rows = el("div", { class: "mo-eff" });
-    const row = (label, val, verdict, tone) => rows.append(el("div", { class: "eff " + (tone || "") }, el("span", { text: label }), el("b", { text: val }), el("small", { text: verdict })));
-    const sl = sleepH(d);
-    row("Sleep", sl != null ? hm(sl * 60) : "–", sl == null ? "no data yet" : sl < P.rules.sleepMinH ? "too short" : sl < 7.5 ? "a bit short" : "good", sl == null ? "" : sl < P.rules.sleepMinH ? "bad" : sl < 7.5 ? "mid" : "good");
-    const n = nightOf(addDays(d, -1));
-    if (n && n.bed) { const bt = new Date(n.bed); row("To bed", bt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), bt.getHours() >= 1 && bt.getHours() < 12 ? "late" : "", bt.getHours() >= 1 && bt.getHours() < 12 ? "mid" : "good"); }
-    const sc = sleepScoreOf(w);
-    if (sc != null) row("Sleep score", String(Math.round(sc)), sc < 60 ? "low" : sc < 75 ? "medium" : "good", sc < 60 ? "bad" : sc < 75 ? "mid" : "good");
-    const hn = hrvNorm(d), hrv = num(w.hrv);
-    if (hrv != null) { const lo = hn && hrv < hn.lo, hi = hn && hrv > hn.hi; row("HRV", Math.round(hrv) + " ms", hn ? (lo ? `below normal (${Math.round(hn.med)})` : hi ? `above normal (${Math.round(hn.med)})` : `normal (${Math.round(hn.med)})`) : "", lo ? "bad" : "good"); }
-    if (w.restingHR != null) { const b = baselineRhr(d), up = w.restingHR - b; row("Resting HR", w.restingHR + " bpm", up >= P.rules.rhrWatch ? `+${Math.round(up)} above normal` : "normal", up >= P.rules.rhrAbove ? "bad" : up >= P.rules.rhrWatch ? "mid" : "good"); }
-    if (c.sleepFeel != null) row("How you feel", SLEEPFEEL[c.sleepFeel - 1], c.sleepFeel <= 2 ? "counts as a signal" : "fine", c.sleepFeel <= 2 ? "bad" : c.sleepFeel === 3 ? "mid" : "good");
-    body.append(rows);
-    const a = assess(d);
-    const J = Object.assign({}, n && n.journal, c.journal);
-    const hints = [];
-    if (J.device === "yes") hints.push("Phone in bed: screens and stimulation delay falling asleep.");
-    if (J.lateMeal === "yes") hints.push("Late meal: often raises your heart rate at night.");
-    if (J.alcohol === "yes") hints.push("Alcohol: usually lowers HRV and deep sleep clearly.");
-    if (J.lateCaffeine === "yes") hints.push("Caffeine after 3 pm: works into the night.");
-    if (J.lateTraining === "yes") hints.push("Late hard training: heart rate stays up longer.");
-    if (J.stress === "yes") hints.push("Stressful day: often restless sleep and lower HRV.");
-    const verdict = a.signals ? `${a.signals} recovery signal${a.signals > 1 ? "s" : ""}` : "No warning signals";
-    body.append(el("div", { class: "mo-card " + (a.signals ? "warn" : "ok") }, ...[el("p", { class: "mo-big", text: verdict }),
-      a.reasons.length ? el("ul", { class: "lines" }, ...a.reasons.map((x) => el("li", { text: x }))) : el("p", { class: "muted", text: "Your night fits your plan." }),
-      hints.length ? el("p", { class: "mo-sec", text: "Possible reasons from yesterday" }) : null,
-      hints.length ? el("ul", { class: "lines" }, ...hints.map((x) => el("li", { text: x }))) : null,
-      a.info.length ? el("p", { class: "muted small", text: a.info.join(" ") }) : null].filter(Boolean)));
-    const y = addDays(d, -1), yw = S.wellness[y] || {}, ya = actsOn(y);
-    const mins = (f) => ya.filter(f).reduce((x, q) => x + (q.moving_time || q.elapsed_time || 0) / 60, 0);
-    const goals = [["👟", "10,000+ steps", yw.steps || 0, 10000, (v) => Math.round(v).toLocaleString("en-GB")],
-      ["🚴", "30+ min bike", mins((q) => /Ride/.test(q.type || "")), 30, (v) => Math.round(v) + " min"],
-      ["🏋️", "20+ min strength", mins((q) => /Weight|Strength/.test(q.type || "")), 20, (v) => Math.round(v) + " min"]];
-    const gb = el("div", { class: "mo-goals" });
-    for (const [ic, t, v, goal, f] of goals) gb.append(el("div", { class: "hab" + (v >= goal ? " hit" : "") }, el("span", { class: "mo-ic", text: ic }), el("span", { class: "hab-t", text: t }), el("b", { text: f(v) + (v >= goal ? " ✓" : "") })));
-    body.append(el("p", { class: "mo-sec", text: "Yesterday, automatically" }), gb, btn("On to the plan", "primary", next));
-  }
-
-  function drawPlan(body, d) {
-    body.append(el("div", { class: "mo-h" }, el("h2", { text: "Your session today" })));
-    if (!S.loaded) { body.append(el("p", { class: "muted", text: "Loading your data…" })); return; }
-    const res = decide(d);
-    const finish = (choice) => {
-      put({ choice, morning: { done: true, at: Date.now() } });
-      setDayState({ lastMorning: { d, at: Date.now() } });
-      pushCheckin(d);
-      const open = openItems("morning", d);
-      closeFlow();
-      showToast(open.length ? `Check-in saved. ${open.length} ${open.length > 1 ? "items" : "item"} open, catch up under "Routines".` : "Check-in saved. Have a good day!", null, "ok");
-      if (!open.length) window.FX.confetti();
-    };
-    const sCard = (lab, x, cls) => el("div", { class: "mo-sess " + (cls || "") }, ...[el("small", { text: lab }), el("b", { text: x.title }), x.mins ? el("span", { class: "muted", text: hm(x.mins) }) : null].filter(Boolean));
-    if (res.suggested) {
-      body.append(el("p", { class: "muted", text: res.a.level === "stop" ? "No training with fever or chest symptoms. This can't be overridden." : "Because of your night I suggest a change. You decide." }),
-        sCard("Planned", res.plan, "old"), sCard("Suggested", res.sug, "new"),
-        btn(res.a.level === "stop" ? "Understood" : "Accept suggestion", "primary", () => finish("accept")));
-      if (res.a.level !== "stop") body.append(btn("Keep plan: " + res.plan.title, "sheet-btn", () => finish("keep")));
-    } else {
-      body.append(el("p", { class: "muted", text: res.plan.kind === "rest" ? "Today is a rest day." : res.a.signals ? `${res.a.signals} recovery signal${res.a.signals > 1 ? "s" : ""}, but no hard session is planned today. It stays as is; listen to your body.` : "Your numbers look good. The session stays as is." }),
-        sCard("Today", res.s, "new"), btn("Accept", "primary", () => finish("accept")));
-    }
-    body.append(btn("Change training", "sheet-btn ghost", () => openSwap(d, () => { if (F) draw(); })));
-    if (res.s.swapped) body.append(btn("Undo my change", "sheet-btn ghost", () => { setSwap(d, null); draw(); }));
-  }
 
   function pushNight(d) {
     const n = nightOf(d) || {}, J = n.journal || {}, parts = [];
@@ -3464,17 +3346,14 @@
   function routineRing(pct, ic, done) {
     const r = 19, c = 2 * Math.PI * r, t = document.createElement("template");
     t.innerHTML = `<svg class="rt-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="${r}" class="rt-tr"/><circle cx="24" cy="24" r="${r}" class="rt-fg${done ? " ok" : ""}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - Math.max(0, Math.min(1, pct)))).toFixed(1)}"/></svg>`;
-    return el("span", { class: "rt-r" }, t.content.firstChild, el("span", { class: "rt-ic", text: ic }));
+    return el("span", { class: "rt-r" }, t.content.firstChild, el("span", { class: "rt-ic" }, icon(ic)));
   }
   function renderRoutineCard() {
     const box = $("routine-card"); if (!box) return;
     clear(box);
     const d = today(), h = new Date().getHours();
-    // morning: steps done so far (skipped ones stay open)
-    const c = checkin(d) || {}, mSteps = morningItems(d).filter((x) => x.t && !x.fixed);
-    const mSkip = Object.keys(c.skip || {}).filter((k) => mSteps.some((x) => x.id === k)).length;
-    const at = mSteps.findIndex((x) => x.id === (c.morning && c.morning.at_item));
-    const mDone = moDone(d) ? mSteps.length - mSkip : Math.max(0, at);
+    // morning: widgets done on the morning board
+    const c = checkin(d) || {}, mDone = doneCount(c), mAll = ROUTINES.length;
     // habits: last night's evening answers (asked at night, or this morning if the night routine was skipped)
     const J = Object.assign({}, (nightOf(addDays(d, -1)) || {}).journal, c.journal);
     const hAns = EVENING.filter(([k]) => J[k] === "yes" || J[k] === "no"), hGood = hAns.filter(([k]) => (k === "daylight") === (J[k] === "yes")).length;
@@ -3484,21 +3363,21 @@
     const nAns = nSteps.filter((x) => x.key ? (nd[x.key] != null || (nd.journal || {})[x.key] != null) : x.id === "water" ? (nd.journal || {}).water != null : false).length;
     const nDone = nd.bed ? nSteps.length - nSkip : nAns;
     const tiles = [
-      ["☀️", "Morning", `${mDone}/${mSteps.length}`, mDone / mSteps.length, moDone(d) && !mSkip, () => openFlow("morning", { d, single: false })],
-      ["💪", "Check-in", c.feel != null ? c.feel + "/10" : "–", c.feel != null ? 1 : 0, c.feel != null, openCheckin],
-      ["🌿", "Habits", hAns.length ? `${hGood}/${EVENING.length}` : "–", hGood / EVENING.length, hAns.length && hGood === EVENING.length, () => openFlow("night")],
-      ["🌙", "Night", `${nDone}/${nSteps.length}`, nDone / nSteps.length, !!nd.bed, () => openFlow("night")]
+      ["sun", "Morning", `${mDone}/${mAll}`, mDone / mAll, mDone === mAll, () => openMorning({ d })],
+      ["chat", "Check-in", c.feel != null ? c.feel + "/10" : "–", c.feel != null ? 1 : 0, c.feel != null, openCheckin],
+      ["leaf", "Habits", hAns.length ? `${hGood}/${EVENING.length}` : "–", hGood / EVENING.length, hAns.length && hGood === EVENING.length, () => openFlow("night")],
+      ["moon", "Night", `${nDone}/${nSteps.length}`, nDone / nSteps.length, !!nd.bed, () => openFlow("night")]
     ];
     const all = tiles.filter((x) => x[4]).length;
-    box.append(el("div", { class: "rt-h" }, el("h3", { text: "Routines" }), el("span", { class: "rt-n", text: `${all} of ${tiles.length} done` })));
+    box.append(el("div", { class: "rt-h" }, el("h3", { text: "Routines" }), el("span", { class: "rt-n", text: `${all}/${tiles.length}` })));
     const grid = el("div", { class: "rt-grid" });
     for (const [ic, k, v, pct, done, fn] of tiles) {
-      const b = el("button", { type: "button", class: "rt-t", "aria-label": `${k}: ${v}` }, routineRing(pct, ic, done), el("b", { text: v }), el("span", { text: k }));
+      const b = el("button", { type: "button", class: "rt-t rt-" + ic, "aria-label": `${k}: ${v}` }, routineRing(pct, ic, done), el("b", { text: v }));
       b.addEventListener("click", fn); grid.append(b);
     }
     box.append(grid);
-    const open = moDone(d) ? openItems("morning", d) : [];
-    if (open.length) { const row = el("div", { class: "rc-open" }); for (const it of open) row.append(btn((it.ic ? it.ic + " " : "") + it.t, "rc-chip", () => openFlow("morning", { d, at: it.id, single: true }))); box.append(row); }
+    const open = moDone(d) ? ROUTINES.filter((r) => c.skip && c.skip[r.id] && !isDone(r.id, c)) : [];
+    if (open.length) { const row = el("div", { class: "rc-open" }); for (const it of open) row.append(btn(it.t, "rc-chip", () => openMorning({ d, at: it.id }))); box.append(row); }
     if (!nd.bed && (h >= 18 || h < 4)) box.append(btn("Start good-night routine", "primary", () => openFlow("night")));
   }
 
@@ -3526,7 +3405,7 @@
     });
     for (const ev of ["pointerup", "pointerleave", "pointercancel"]) hold.addEventListener(ev, cancel);
     hold.addEventListener("contextmenu", (e) => e.preventDefault());
-    clear($("mo-body")).append(el("div", { class: "mo-hello mo-bed" }, el("div", { class: "mo-sun", text: "🌙" }), el("h1", { text: "Good night, Max" }),
+    clear($("mo-body")).append(el("div", { class: "mo-hello mo-bed" }, el("div", { class: "mo-sun" }, icon("moon")), el("h1", { text: "Good night, Max" }),
       el("p", { class: "muted", text: "Your day is over. Put the phone away and sleep." }),
       el("div", { class: "mo-wake", text: "Alarm " + hhmm(alarm) }),
       el("p", { class: "muted small", text: "Coach opens again at " + hhmm(until) + "." })), hold);
@@ -3537,10 +3416,11 @@
     if (!localStorage.getItem(LS.key)) return;
     if (F && F.kind === "lock") { if (bedLock()) return; closeFlow(); }
     if (!F && bedLock()) { showBedLock(); return; }
-    if (F) { if (F.kind === "morning" && (F.items[F.i].kind === "effect" || F.items[F.i].kind === "plan")) draw(); return; }
-    if (morningDue()) openFlow("morning", { must: true });
+    if (MB) { refreshBoard(); return; }
+    if (F) return;
+    if (morningDue()) openMorning({ must: true, intro: true });
   }
-  function openCheckin() { closeSheets(); openFlow("morning", { d: today(), at: "sleepFeel", single: false, must: false }); }
+  function openCheckin() { closeSheets(); openMorning({ d: today(), at: "check" }); }
 
   function pushCheckin(d) {
     const c = checkin(d) || {}, parts = [];
@@ -3551,7 +3431,623 @@
     const J = c.journal || {}, yes = [["device", "phone in bed"]].concat(EVENING.map(([k, , t]) => [k, t.replace("?", "")])).filter(([k]) => J[k] === "yes").map(([, t]) => t);
     if (yes.length) parts.push("last night: " + yes.join(", "));
     if (c.note) parts.push("note: " + c.note);
+    const rd = doneCount(c); if (rd) parts.push(`morning routine ${rd}/${ROUTINES.length}`);
     putComments(d, "Check-in: " + (parts.join(", ") || "ok"), null);
+  }
+
+  // ------------------------------------------------------------ morning: sunrise intro + one-page widget board
+  // The morning gate opens with a sunrise (sunrise.js): drag the sun up, it rises, the routines pop out of it and land in
+  // their widgets. One screen, no scrolling: every routine is a widget; tap it to do it (timer, slide, ticks or a few taps).
+  // Everything can be skipped ("Skip to hub"); open ones stay on the Routines card for later.
+  // Storage: the day's check-in (coach.checkin.<day>): routine.<id> = true when done, drink {water, creatine, electrolytes},
+  // skip.<id> when left open, choice for the plan. Running timers: coach.mtimers {d, t: {id: {secs, acc, run}}}.
+  const TEAS = [["Green", 150, "80 °C"], ["Black", 240, "95 °C"], ["Herbal", 360, "100 °C"], ["Rooibos", 300, "100 °C"]];
+  const DRINK = [["water", "drop", "Water", "500 ml"], ["creatine", "spark2", "Creatine", "5 g"], ["electrolytes", "salt", "Electrolytes", "1 serving"]];
+  const ROUTINES = [
+    { id: "bed", ic: "bed", t: "Make the bed", kind: "slide" },
+    { id: "air", ic: "window", t: "Fresh air", kind: "timer", secs: () => parseInt(localStorage.getItem("coach.airSecs") || "300", 10) || 300 },
+    { id: "teeth", ic: "tooth", t: "Brush teeth", kind: "timer", secs: () => 120, segs: [["Upper left", 30], ["Upper right", 30], ["Lower left", 30], ["Lower right", 30]] },
+    { id: "weigh", ic: "scale", t: "Weigh in", kind: "weigh" },
+    { id: "drink", ic: "glass", t: "Water mix", kind: "drink" },
+    { id: "breath", ic: "breath", t: "Breathe", kind: "timer", secs: () => 120, pat: [4, 2, 6] },
+    { id: "stretch", ic: "stretch", t: "Stretch", kind: "timer", secs: () => STRETCHES.reduce((s, x) => s + x[2], 0), segs: STRETCHES.map((x) => [x[0], x[2], x[1]]) },
+    { id: "tea", ic: "cup", t: "Make tea", kind: "timer", secs: () => teaNow()[1] },
+    { id: "check", ic: "chat", t: "Check-in", kind: "check" },
+    { id: "today", ic: "cal", t: "Your day", kind: "today" }
+  ];
+  const RBY = Object.fromEntries(ROUTINES.map((r) => [r.id, r]));
+  function teaNow() { const n = localStorage.getItem("coach.tea"); return TEAS.find((x) => x[0] === n) || TEAS[0]; }
+  const mC = (d) => checkin(d) || { sick: "no" };
+  function mPut(d, patch) { const next = Object.assign({}, mC(d), patch); localStorage.setItem(LS.check(d), JSON.stringify(next)); return next; }
+  function isDone(id, c) {
+    c = c || {};
+    if (id === "check") return c.sleepFeel != null && c.feel != null;
+    if (id === "today") return !!c.choice;
+    return !!(c.routine && c.routine[id]);
+  }
+  const doneCount = (c) => ROUTINES.filter((r) => isDone(r.id, c)).length;
+  const dayComplete = (c) => doneCount(c) === ROUTINES.length;
+  function streak(d) { let n = 0, x = d; if (!dayComplete(checkin(x))) x = addDays(x, -1); while (n < 400 && dayComplete(checkin(x))) { n++; x = addDays(x, -1); } return n; }
+
+  // ---- feedback: haptic tick (iOS 18 switch trick, vibrate elsewhere) and a soft chime
+  function haptic() {
+    try { const l = el("label", { class: "hap", "aria-hidden": "true" }), i = el("input", { type: "checkbox", switch: "" }); l.append(i); document.body.append(l); l.click(); l.remove(); } catch (e) { /* no haptics */ }
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* ignore */ }
+  }
+  let AC = null;
+  const soundOn = () => localStorage.getItem("coach.sound") !== "0";
+  function chime(kind) {
+    if (!soundOn()) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === "suspended") AC.resume();
+      const notes = kind === "end" ? [784, 988, 1175, 1568] : kind === "all" ? [523, 659, 784, 1047, 1319] : kind === "tick" ? [1046] : [880, 1318];
+      notes.forEach((f, i) => {
+        const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + i * (kind === "all" ? 0.12 : 0.1);
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(kind === "tick" ? 0.05 : 0.11, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === "tick" ? 0.25 : 0.7));
+        o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.75);
+      });
+    } catch (e) { /* no audio */ }
+  }
+
+  // ---- timers keep running in the background (tea steeps while you brush your teeth), also across reloads
+  const MTK = "coach.mtimers";
+  function tLoad(d) { try { const o = JSON.parse(localStorage.getItem(MTK) || "null"); return o && o.d === d ? o.t : {}; } catch (e) { return {}; } }
+  function tSave(d, t) { localStorage.setItem(MTK, JSON.stringify({ d, t })); }
+  const tEl = (x) => x ? x.acc + (x.run ? Date.now() - x.run : 0) : 0;
+  function tGet(id) { return MB ? tLoad(MB.d)[id] || null : null; }
+  function tSet(id, x) { const t = tLoad(MB.d); if (x) t[id] = x; else delete t[id]; tSave(MB.d, t); }
+  function tStart(id) { const x = tGet(id) || { secs: RBY[id].secs(), acc: 0, run: null }; if (!x.run) x.run = Date.now(); tSet(id, x); unlockAudio(); tickOn(); }
+  function tPause(id) { const x = tGet(id); if (!x || !x.run) return; x.acc = tEl(x); x.run = null; tSet(id, x); }
+  function tJump(id, ms) { const x = tGet(id); if (!x) return; x.acc = Math.min(ms, x.secs * 1000); if (x.run) x.run = Date.now(); tSet(id, x); }
+  function unlockAudio() { if (soundOn()) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) { /* ignore */ } } }
+  const tLeft = (x) => Math.max(0, x.secs * 1000 - tEl(x)) / 1000;
+  let tickT = null;
+  function tickOn() { if (!tickT) tickT = setInterval(tick, 250); }
+  function tick() {
+    if (!MB) { clearInterval(tickT); tickT = null; return; }
+    const t = tLoad(MB.d); let any = false;
+    for (const id in t) {
+      const x = t[id];
+      if (tEl(x) >= x.secs * 1000) { tSet(id, null); chime("end"); haptic(); complete(id, { from: "timer" }); continue; }
+      if (x.run) any = true;
+      // a new segment (teeth quadrant, next stretch) gets a little tick
+      const r = RBY[id];
+      if (r && r.segs && x.run) { const k = segAt(r, tEl(x) / 1000).i; if (MB.seg[id] != null && MB.seg[id] !== k) { chime("tick"); haptic(); } MB.seg[id] = k; }
+      tileLive(id);
+    }
+    if (MB.panel && MB.panel.live) MB.panel.live();
+    if (!any && !(MB.panel && MB.panel.live)) { clearInterval(tickT); tickT = null; }
+  }
+  function segAt(r, sec) { let s = 0; for (let i = 0; i < r.segs.length; i++) { s += r.segs[i][1]; if (sec < s) return { i, left: s - sec, seg: r.segs[i] }; } return { i: r.segs.length - 1, left: 0, seg: r.segs[r.segs.length - 1] }; }
+  const mClock = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + pad(s % 60); };
+
+  // ---- the screen
+  let MB = null; // { d, must, sky, seg, panel, open }
+  const svgNode = (markup) => { const t = document.createElement("template"); t.innerHTML = markup; return t.content.firstChild; }; // constant markup only
+  // little looping pictures that show what each routine is, instead of a line of text
+  const ANIM = {
+    bed: '<svg viewBox="0 0 64 48"><path class="an-l" d="M6 38V14M58 38V26M6 30h52"/><rect class="an-soft" x="10" y="20" width="12" height="8" rx="3"/><rect class="an-fill an-blanket" x="24" y="21" width="32" height="9" rx="2.5"/></svg>',
+    air: '<svg viewBox="0 0 64 48"><rect class="an-l" x="6" y="8" width="26" height="32" rx="3"/><path class="an-l" d="M19 8v32M6 24h26"/><g class="an-wind"><path d="M36 16h16a4 4 0 1 0-4-4"/><path d="M36 26h22"/><path d="M36 35h13a4 4 0 1 1-4 4"/></g></svg>',
+    teeth: '<svg viewBox="0 0 64 48"><path class="an-l" d="M20 10c-6 0-9 5-8 11 1 5 3 7 4 13 1 5 4 6 5 0l2-7h4l2 7c1 6 4 5 5 0 1-6 3-8 4-13 1-6-2-11-8-11-3 0-4 1-5 1s-2-1-5-1z"/><g class="an-brush"><rect class="an-fill" x="40" y="15" width="18" height="5" rx="2.5"/><path class="an-l" d="M42 15v-4M46 15v-4M50 15v-4"/></g></svg>',
+    breath: '<svg viewBox="0 0 64 48"><circle class="an-soft" cx="32" cy="24" r="20"/><circle class="an-fill an-lung" cx="32" cy="24" r="20"/></svg>',
+    stretch: '<svg viewBox="0 0 64 48"><g class="an-body"><circle class="an-fill" cx="32" cy="9" r="4"/><path class="an-l" d="M32 14v14"/><g class="an-arms"><path class="an-l" d="M32 17l-9-7M32 17l9-7"/></g></g><path class="an-l" d="M32 28l-7 14M32 28l7 14"/></svg>',
+    tea: '<svg viewBox="0 0 64 48"><path class="an-l" d="M14 22h28v8a12 12 0 0 1-12 12h-4a12 12 0 0 1-12-12z"/><path class="an-l" d="M42 25h3a5 5 0 0 1 0 10h-4"/><path class="an-fill" d="M16 25h24v5a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10z" opacity=".55"/><g class="an-steam"><path d="M22 17c-3-3 3-5 0-9"/><path d="M28 17c-3-3 3-5 0-9"/><path d="M34 17c-3-3 3-5 0-9"/></g></svg>'
+  };
+  function mRing(cls) { return svgNode(`<svg class="${cls}" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" class="rg-tr"/><circle cx="22" cy="22" r="19" class="rg-fg" stroke-dasharray="119.38" stroke-dashoffset="119.38"/></svg>`); }
+  function setRing(svg, frac) { const c = svg && svg.querySelector(".rg-fg"); if (c) c.setAttribute("stroke-dashoffset", (119.38 * (1 - Math.max(0, Math.min(1, frac)))).toFixed(2)); }
+
+  function openMorning(opts) {
+    opts = opts || {};
+    const d = opts.d || (opts.must ? ymd(new Date()) : today());
+    if (MB) { if (opts.at) openPanel(opts.at); return; }
+    const root = $("rise");
+    MB = { d, must: !!opts.must, seg: {}, panel: null, sky: null };
+    root.classList.remove("hidden", "ri-out", "ri-boardmode", "ri-risen", "ri-done");
+    document.body.classList.add("mo-lock");
+    buildBoard();
+    MB.sky = window.SUNRISE.create($("rise-sky"), { greeting: ["Good morning, ", "Max."], onProgress: (p) => root.style.setProperty("--rp", p.toFixed(3)), onRise: () => { root.classList.add("ri-rising"); haptic(); unlockAudio(); } });
+    const introToday = opts.intro && localStorage.getItem("coach.riseSeen") !== d;
+    if (introToday) runIntro(); else showBoard(false);
+    if (opts.at && !introToday) setTimeout(() => openPanel(opts.at), 380);
+    tickOn();
+  }
+  async function runIntro() {
+    const root = $("rise");
+    root.classList.add("ri-intromode");
+    const now = new Date(), sr = window.SUNRISE.sunrise(now, 48.14, 11.58);
+    $("ri-date").textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    const sl = sleepH(MB.d);
+    $("ri-sub").textContent = ["Sunrise " + sr.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), sl != null ? hm(sl * 60) + " sleep" : null].filter(Boolean).join("  ·  ");
+    setTimeout(() => { try { $("rise-sky").focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 50);
+    await MB.sky.intro();
+    if (!MB) return;
+    localStorage.setItem("coach.riseSeen", MB.d);
+    const sl2 = sleepH(MB.d); // data may have arrived while the sun was rising
+    $("ri-sub").textContent = ["Sunrise " + sr.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), sl2 != null ? hm(sl2 * 60) + " sleep" : null].filter(Boolean).join("  ·  ");
+    root.classList.add("ri-risen");
+    $("ri-live").textContent = "Good morning, Max. Your morning routine.";
+    await wait(window.FX.ok() ? 1500 : 0);
+    if (!MB) return;
+    // the greeting gives way, the sun glides into the header, the board fades in without icons;
+    // then the routines pop out of the sun and fall into their widgets
+    const tiles = [...$("rb-grid").children];
+    tiles.forEach((t) => t.classList.add("rw-wait"));
+    root.classList.add("ri-boardmode", "ri-landing"); root.classList.remove("ri-intromode");
+    updateHeader(false);
+    await MB.sky.board(sunAnchor, doneCount(mC(MB.d)) / ROUTINES.length, true);
+    if (!MB) return;
+    await MB.sky.burst(tiles.map((t) => ({ emoji: iconPath(RBY[t.dataset.id].ic), rect: () => t.querySelector(".rw-ic").getBoundingClientRect(), land: () => { t.classList.remove("rw-wait"); t.classList.add("rw-in"); haptic(); } })), 650);
+    if (!MB) return;
+    root.classList.remove("ri-landing");
+    tiles.forEach((t) => t.classList.remove("rw-in"));
+  }
+  function showBoard(animate) {
+    const root = $("rise");
+    root.classList.add("ri-boardmode"); root.classList.remove("ri-intromode");
+    [...$("rb-grid").children].forEach((t) => t.classList.remove("rw-wait"));
+    MB.sky.board(sunAnchor, doneCount(mC(MB.d)) / ROUTINES.length, animate);
+    if (!animate && window.FX.ok()) { root.classList.remove("ri-enter"); void root.offsetWidth; root.classList.add("ri-enter"); }
+    updateHeader(false);
+  }
+  // where the header sun sits with nothing done yet (the counter itself moves with the sun, so measure its column)
+  function sunAnchor() { const s = $("rb-sun"), r = s.parentElement.getBoundingClientRect(), c = $("rise-sky").getBoundingClientRect(); return { x: r.left - c.left + r.width / 2, y: r.top - c.top + s.offsetHeight / 2, r: s.offsetWidth / 2 }; }
+
+  function buildBoard() {
+    const grid = clear($("rb-grid"));
+    for (const r of ROUTINES) {
+      const b = el("button", { type: "button", class: "rw rw-" + r.id, "data-id": r.id });
+      b.addEventListener("click", () => openPanel(r.id));
+      grid.append(b);
+      drawTile(r.id);
+    }
+    $("rb-date").textContent = parse(MB.d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    $("rb-sound").classList.toggle("off", !soundOn());
+    $("rb-sound").setAttribute("aria-pressed", soundOn() ? "true" : "false");
+  }
+  function drawTile(id) {
+    const b = $("rb-grid").querySelector(`[data-id="${id}"]`); if (!b) return;
+    const r = RBY[id], c = mC(MB.d), done = isDone(id, c), skipped = !done && c.skip && c.skip[id];
+    b.classList.toggle("rw-done", done);
+    b.classList.toggle("rw-skipped", !!skipped);
+    clear(b);
+    const pic = ANIM[id];
+    b.classList.toggle("rw-pic", !!pic);
+    const ic = el("span", { class: "rw-ic", "aria-hidden": "true" }, el("span", { class: "rw-emo" }, pic ? svgNode(pic) : icon(r.ic)), el("span", { class: "rw-ok" }, icon("check")));
+    const art = el("span", { class: "rw-art", "aria-hidden": "true" });
+    const sub = el("small", { class: "rw-s" });
+    const x = tGet(id);
+    if (r.kind === "timer") {
+      const ring = mRing("rw-ring"); art.append(ring);
+      if (x) { setRing(ring, tEl(x) / (x.secs * 1000)); b.classList.toggle("rw-run", !!x.run); }
+      sub.textContent = done ? "Done" : x ? (x.run ? mClock(tLeft(x)) + " left" : "Paused " + mClock(tLeft(x))) : id === "tea" ? teaNow()[0] + " · " + mClock(teaNow()[1]) : id === "stretch" ? STRETCHES.length + " moves · " + Math.round(r.secs() / 60) + " min" : Math.round(r.secs() / 60) + " min";
+    } else if (r.kind === "slide") {
+      sub.textContent = done ? "Made" : "Slide to make it";
+    } else if (r.kind === "drink") {
+      const k = DRINK.filter(([key]) => (c.drink || {})[key]).length;
+      art.append(svgNode(`<svg class="rw-glass" viewBox="0 0 40 56" aria-hidden="true"><path d="M6 4h28l-3.5 46a4 4 0 0 1-4 3.7H13.5a4 4 0 0 1-4-3.7z" class="gl-o"/><clipPath id="glc"><path d="M7.4 8h25.2l-3.2 41.7a3 3 0 0 1-3 2.8H13.6a3 3 0 0 1-3-2.8z"/></clipPath><g clip-path="url(#glc)"><rect x="0" y="8" width="40" height="46" class="gl-w"/><g class="gl-bub"><circle cx="15" cy="48" r="1.6"/><circle cx="22" cy="50" r="1.2"/><circle cx="27" cy="47" r="1.8"/></g></g></svg>`));
+      art.querySelector(".gl-w").style.transform = `translateY(${Math.round((1 - k / 3) * 46)}px)`;
+      sub.textContent = done ? "Done" : `${k} of 3`;
+    } else if (r.kind === "weigh") {
+      const w = S.wellness[MB.d] || {}, last = lastWith(MB.d, "weight");
+      const v = w.weight != null ? w.weight : c.weight != null ? c.weight : null;
+      art.append(el("b", { class: "rw-kg", text: v != null ? round(v, 1).toFixed(1) : last ? round(last.v, 1).toFixed(1) : "–" }), el("span", { class: "rw-unit", text: "kg" }));
+      const spark = weightSpark(MB.d); if (spark) art.append(spark);
+      sub.textContent = done ? (w.bodyFat != null ? `${round(w.bodyFat, 1)} % fat` : "Today") : scaleOn() ? "Step on the scale" : v == null && last ? "Last " + fmtDate(last.d, { weekday: "short" }) : "Tap to log";
+    } else if (r.kind === "check") {
+      const dots = el("span", { class: "rw-dots" });
+      for (const k of ["sleepFeel", "feel", "sore", "sick"]) dots.append(el("i", { class: c[k] != null && !(k === "sick" && !c.at) ? "on" : "" }));
+      art.append(dots);
+      b.append(svgNode('<svg class="rw-ecg" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M0 22h60l8-14 10 28 9-20 6 6h107"/></svg>'));
+      sub.textContent = done ? `Sleep ${c.sleepFeel}/5 · Feel ${c.feel}/10` : "Sleep · feel · legs";
+    } else if (r.kind === "today") {
+      let s = null, res = null; try { if (S.loaded) { res = decide(MB.d); s = res.s; } } catch (e) { s = null; }
+      art.append(el("span", { class: "rw-sess" }, el("span", { class: "rw-k k-" + (s ? kindOf(s) : "rest") }, icon(s ? ({ ride: "bike", gym: "gym", "ride+gym": "bike", test: "test", run: "run" }[s.kind] || "rest") : "cal")),
+        el("span", { class: "rw-st" }, el("b", { text: s ? s.title : S.loaded ? "Rest day" : "Loading…" }), s && s.mins ? el("small", { text: hm(s.mins) }) : null)));
+      sub.textContent = done ? (c.choice === "keep" ? "Plan kept" : "Accepted") : res && res.changed ? "Change suggested" : "Tap to confirm";
+      b.classList.toggle("rw-alert", !!(res && res.changed && !done));
+    }
+    const ttl = el("span", { class: "rw-t" }, el("b", { text: r.t }));
+    b.append(ic, art, ttl);
+    b.setAttribute("aria-label", `${r.t}: ${sub.textContent}`);
+  }
+  const kindOf = (s) => s.kind === "ride+gym" ? "bike" : s.kind === "ride" ? "bike" : s.kind;
+  function tileLive(id) {
+    const b = $("rb-grid") && $("rb-grid").querySelector(`[data-id="${id}"]`), x = tGet(id); if (!b || !x) return;
+    setRing(b.querySelector(".rw-ring"), tEl(x) / (x.secs * 1000));
+    b.setAttribute("aria-label", `${RBY[id].t}: ${x.run ? mClock(tLeft(x)) + " left" : "Paused " + mClock(tLeft(x))}`);
+    b.classList.toggle("rw-run", !!x.run);
+  }
+  function weightSpark(d) {
+    const pts = []; for (let i = 13; i >= 0; i--) { const w = S.wellness[addDays(d, -i)]; if (w && w.weight) pts.push([13 - i, w.weight]); }
+    if (pts.length < 3) return null;
+    const ys = pts.map((p) => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), sp = Math.max(0.4, hi - lo);
+    const path = pts.map((p, i) => `${i ? "L" : "M"}${(p[0] / 13 * 60).toFixed(1)} ${(18 - (p[1] - lo) / sp * 16).toFixed(1)}`).join(" ");
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 60 20"); s.setAttribute("class", "rw-spark"); s.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", path); s.append(p);
+    return s;
+  }
+  function updateHeader(pop) {
+    const c = mC(MB.d), n = doneCount(c), all = n === ROUTINES.length;
+    const nn = $("rb-n"), sun = $("rb-sun");
+    sun.style.transform = `translateY(${((1 - n / ROUTINES.length) * sun.offsetWidth / 2 * 0.9).toFixed(1)}px)`; // the counter rides on the sun
+    if (pop && window.FX.ok()) window.FX.pop(nn, String(n)); else nn.textContent = String(n);
+    $("rb-of").textContent = "/" + ROUTINES.length;
+    $("rise").classList.toggle("ri-done", all);
+    const st = streak(MB.d);
+    $("rb-streak").textContent = st >= 2 ? `${st}-day streak` : all ? "Streak started" : "";
+    const f = $("rb-go");
+    f.textContent = all ? "Start your day" : MB.must ? "Skip to hub" : "Back to hub";
+    f.classList.toggle("ri-primary", all); f.classList.toggle("ri-ghost", !all);
+    $("rb-open").textContent = !all && n > 0 ? `${ROUTINES.length - n} open` : "";
+  }
+
+  // ---- completing: the widget flips to done, the sun climbs, a little confetti; all done = finale
+  function complete(id, o) {
+    if (!MB) return;
+    const c = mC(MB.d), was = isDone(id, c);
+    if (!was) {
+      const skip = Object.assign({}, c.skip); delete skip[id];
+      if (id !== "check" && id !== "today") mPut(MB.d, { skip, routine: Object.assign({}, c.routine, { [id]: true }) });
+      else mPut(MB.d, { skip });
+    }
+    tSet(id, null);
+    const finish = () => {
+      if (!MB) return;
+      drawTile(id);
+      const b = $("rb-grid").querySelector(`[data-id="${id}"]`);
+      if (!was && b) {
+        b.classList.remove("rw-yay"); void b.offsetWidth; b.classList.add("rw-yay");
+        if (window.FX.ok()) { const r = b.getBoundingClientRect(); window.FX.confetti(r.left + r.width / 2, r.top + r.height / 2, 26); }
+        if (!(o && o.from === "timer")) { chime("done"); haptic(); }
+      }
+      const n = doneCount(mC(MB.d));
+      MB.sky.board(sunAnchor, n / ROUTINES.length, true);
+      updateHeader(!was);
+      if (!was && n === ROUTINES.length) finale();
+    };
+    if (MB.panel && MB.panel.id === id) closePanel(true).then(finish); else finish();
+  }
+  function finale() {
+    chime("all"); haptic();
+    MB.sky.finale();
+    $("rise").classList.add("ri-finale");
+    if (window.FX.ok()) { window.FX.confetti(); setTimeout(() => window.FX.confetti(window.innerWidth * 0.25, window.innerHeight * 0.3, 60), 260); setTimeout(() => window.FX.confetti(window.innerWidth * 0.75, window.innerHeight * 0.3, 60), 420); }
+  }
+  function undo(id) {
+    const c = mC(MB.d);
+    if (id === "check") mPut(MB.d, { feel: undefined, sleepFeel: undefined });
+    else if (id === "today") mPut(MB.d, { choice: undefined });
+    else { const rt = Object.assign({}, c.routine); delete rt[id]; const patch = { routine: rt }; if (id === "drink") patch.drink = {}; mPut(MB.d, patch); }
+    drawTile(id); MB.sky.board(sunAnchor, doneCount(mC(MB.d)) / ROUTINES.length, true); updateHeader(true);
+    $("rise").classList.remove("ri-finale");
+  }
+
+  // ---- leaving the board
+  function leaveMorning() {
+    if (!MB) return;
+    const d = MB.d, c = mC(d), open = ROUTINES.filter((r) => !isDone(r.id, c)).map((r) => r.id), all = !open.length;
+    const skip = {}; for (const id of open) skip[id] = true;
+    const first = !moDone(d);
+    mPut(d, { skip, morning: Object.assign({}, c.morning, { done: true, at: (c.morning && c.morning.at) || Date.now() }) });
+    if (first) setDayState({ lastMorning: { d, at: Date.now() } });
+    pushCheckin(d);
+    closeMorning();
+    if (first) showToast(all ? `Morning complete${streak(d) >= 2 ? ` · ${streak(d)} days in a row` : ""}` : `${open.length} open, catch up under Routines`, null, all ? "ok" : "info");
+  }
+  function closeMorning() {
+    if (!MB) return;
+    const root = $("rise"), m = MB;
+    if (m.panel) closePanel(false);
+    MB = null; clearInterval(tickT); tickT = null;
+    const end = () => { root.classList.add("hidden"); root.classList.remove("ri-out", "ri-boardmode", "ri-intromode", "ri-risen", "ri-rising", "ri-done", "ri-finale", "ri-enter", "ri-landing"); m.sky.destroy(); };
+    if (window.FX.ok()) { root.classList.add("ri-out"); setTimeout(end, 520); } else end();
+    document.body.classList.remove("mo-lock");
+    renderAll();
+  }
+
+  // new data from intervals.icu while the board is open: weight, the plan and the check-in widgets change
+  function refreshBoard() {
+    if (!MB) return;
+    for (const id of ["weigh", "today", "check"]) drawTile(id);
+    if (MB.panel && MB.panel.id === "today") { const r = RBY.today, b = clear($("rp-body")); b.append(el("div", { class: "rp-h" }, el("span", { class: "rp-ic" }, icon(r.ic)), el("h2", { text: r.t }))); panelToday(b, r); }
+  }
+
+  // ---- panels: a widget grows into a card where the routine happens
+  function openPanel(id) {
+    if (!MB || !RBY[id]) return;
+    if (MB.panel) closePanel(false);
+    const r = RBY[id], p = $("rp"), body = clear($("rp-body")), tile = $("rb-grid").querySelector(`[data-id="${id}"]`);
+    MB.panel = { id, live: null, cleanup: [] };
+    p.className = "rp rp-" + r.kind + " rp-" + id; p.setAttribute("aria-label", r.t);
+    body.append(el("div", { class: "rp-h" }, el("span", { class: "rp-ic" }, icon(r.ic)), el("h2", { text: r.t })));
+    ({ slide: panelSlide, timer: panelTimer, weigh: panelWeigh, drink: panelDrink, check: panelCheck, today: panelToday })[r.kind](body, r);
+    const c = mC(MB.d);
+    if (isDone(id, c) && id !== "today" && id !== "check") body.append(el("div", { class: "rp-row" }, btn("Mark as not done", "ri-ghost sm", () => { undo(id); closePanel(false); })));
+    $("rp-scrim").classList.remove("hidden");
+    p.classList.remove("hidden");
+    // grow out of the widget (transform only)
+    if (tile && window.FX.ok()) {
+      const a = tile.getBoundingClientRect(), b = p.getBoundingClientRect();
+      p.style.transformOrigin = "0 0";
+      p.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`;
+      p.style.opacity = "0.4"; void p.offsetWidth;
+      p.classList.add("rp-anim"); p.style.transform = ""; p.style.opacity = "";
+      setTimeout(() => p.classList.remove("rp-anim"), 460);
+      tile.classList.add("rw-hold");
+    }
+    $("rp-scrim").classList.add("on");
+    tickOn();
+    setTimeout(() => { const f = p.querySelector(".rp-focus") || p.querySelector("button"); if (f) try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 60);
+  }
+  function closePanel(animate) {
+    const p = $("rp"), s = $("rp-scrim");
+    if (!MB || !MB.panel) { p.classList.add("hidden"); s.classList.add("hidden"); return Promise.resolve(); }
+    const id = MB.panel.id; MB.panel.cleanup.forEach((f) => f()); MB.panel = null;
+    const tile = $("rb-grid").querySelector(`[data-id="${id}"]`);
+    if (tile) tile.classList.remove("rw-hold");
+    s.classList.remove("on");
+    return new Promise((res) => {
+      if (animate !== false && window.FX.ok() && tile) {
+        const a = tile.getBoundingClientRect(), b = p.getBoundingClientRect();
+        p.classList.add("rp-anim");
+        p.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`; p.style.opacity = "0";
+        setTimeout(() => { p.classList.add("hidden"); p.classList.remove("rp-anim"); p.style.transform = ""; p.style.opacity = ""; s.classList.add("hidden"); res(); }, 380);
+      } else { p.classList.add("hidden"); s.classList.add("hidden"); res(); }
+      if (MB) drawTile(id);
+    });
+  }
+
+  function panelSlide(body, r) {
+    const art = svgNode(`<svg class="bed-art" viewBox="0 0 220 110" aria-hidden="true"><rect x="10" y="40" width="200" height="44" rx="10" class="bd-frame"/><rect x="16" y="22" width="44" height="26" rx="9" class="bd-pillow"/><g class="bd-blanket"><rect x="56" y="34" width="150" height="46" rx="8"/><path d="M70 46h120M70 58h120M70 70h120" class="bd-line"/></g><path d="M14 84v16M206 84v16" class="bd-leg"/></svg>`);
+    const blanket = art.querySelector(".bd-blanket");
+    const done = isDone(r.id, mC(MB.d));
+    const track = el("div", { class: "slide" + (done ? " ok" : "") }, el("span", { class: "sl-t", text: done ? "Bed is made" : "Slide to make the bed" }));
+    const knob = el("button", { type: "button", class: "sl-k rp-focus", "aria-label": "Make the bed" }, icon(done ? "check" : "chev"));
+    track.append(knob);
+    body.append(art, track);
+    const setP = (f) => { knob.style.transform = `translateX(${f * (track.clientWidth - knob.offsetWidth - 8)}px)`; blanket.style.transform = `scaleX(${0.35 + 0.65 * f})`; track.style.setProperty("--f", f); };
+    if (!done) setP(0); else setP(1);
+    if (done) return;
+    let drag = null;
+    knob.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, w: track.clientWidth - knob.offsetWidth - 8 }; knob.setPointerCapture(e.pointerId); knob.classList.add("drag"); e.preventDefault(); });
+    knob.addEventListener("pointermove", (e) => { if (!drag) return; setP(Math.max(0, Math.min(1, (e.clientX - drag.x) / drag.w))); });
+    const up = (e) => {
+      if (!drag) return;
+      const f = Math.max(0, Math.min(1, (e.clientX - drag.x) / drag.w)); drag = null; knob.classList.remove("drag");
+      if (f > 0.85) { setP(1); track.classList.add("ok"); setTimeout(() => complete(r.id), 260); }
+      else { knob.classList.add("back"); setP(0); setTimeout(() => knob.classList.remove("back"), 360); }
+    };
+    knob.addEventListener("pointerup", up); knob.addEventListener("pointercancel", up);
+    knob.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") { e.preventDefault(); setP(1); track.classList.add("ok"); setTimeout(() => complete(r.id), 260); } });
+  }
+
+  // one panel for every timed routine: what to do now, the time, Start/Pause, Done
+  function panelTimer(body, r) {
+    const id = r.id, art = el("div", { class: "rt-art" }), now = el("div", { class: "rt-now" }), time = el("div", { class: "rt-time", text: "0:00" });
+    const ring = mRing("rt-ring"), ctrl = el("div", { class: "rp-row" }), opts = el("div", { class: "chips rt-opts" });
+    // pickers before the start: window time, tea kind
+    if (id === "air" || id === "tea") {
+      const list = id === "air" ? [[180, "3 min"], [300, "5 min"], [600, "10 min"]] : TEAS.map((t) => [t[0], `${t[0]} · ${mClock(t[1])}`, t[2]]);
+      for (const [v, lab, extra] of list) {
+        const on = id === "air" ? r.secs() === v : teaNow()[0] === v;
+        const ch = el("button", { type: "button", class: "chip" + (on ? " on" : ""), text: lab, title: extra || "" });
+        ch.addEventListener("click", () => {
+          if (tGet(id)) return;
+          localStorage.setItem(id === "air" ? "coach.airSecs" : "coach.tea", String(v));
+          [...opts.children].forEach((x) => x.classList.toggle("on", x === ch)); live(); drawTile(id);
+        });
+        opts.append(ch);
+      }
+    }
+    // the picture for each routine
+    if (id === "breath") art.append(el("div", { class: "br-orb" }, el("i"), el("span", { class: "br-ph", text: "Ready" })));
+    else if (id === "teeth") art.append(svgNode(`<svg class="mouth" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 60L60 8A52 52 0 0 0 8 60Z" data-q="0"/><path d="M60 60L112 60A52 52 0 0 0 60 8Z" data-q="1"/><path d="M60 60L8 60A52 52 0 0 0 60 112Z" data-q="2"/><path d="M60 60L60 112A52 52 0 0 0 112 60Z" data-q="3"/></svg>`));
+    else if (id === "air") art.append(svgNode(`<svg class="win" viewBox="0 0 140 120" aria-hidden="true"><rect x="20" y="10" width="100" height="100" rx="8" class="wn-f"/><path d="M70 10v100M20 60h100" class="wn-f"/><g class="wn-air"><path d="M-40 40q20-10 40 0t40 0 40 0 40 0 40 0"/><path d="M-60 66q20-10 40 0t40 0 40 0 40 0 40 0"/><path d="M-30 90q20-10 40 0t40 0 40 0 40 0 40 0"/></g></svg>`));
+    else if (id === "tea") art.append(svgNode(`<svg class="cup" viewBox="0 0 140 120" aria-hidden="true"><g class="cp-steam"><path d="M52 40c-8-10 8-14 0-26"/><path d="M70 40c-8-10 8-14 0-26"/><path d="M88 40c-8-10 8-14 0-26"/></g><path d="M30 50h80v26a32 32 0 0 1-32 32h-16a32 32 0 0 1-32-32z" class="cp-c"/><path d="M110 58h6a12 12 0 0 1 0 24h-8" class="cp-h"/><rect x="34" y="54" width="72" height="14" rx="3" class="cp-tea"/></svg>`));
+    else if (id === "stretch") art.append(el("div", { class: "st-move" }, el("b", { class: "st-n" }), el("p", { class: "st-d" }), el("small", { class: "st-k" })));
+    art.append(el("div", { class: "rt-clock" }, ring, time));
+    body.append(...[opts.children.length ? opts : null, art, now, ctrl].filter(Boolean));
+    const go = btn("Start", "ri-primary rp-focus", () => { const x = tGet(id); if (x && x.run) tPause(id); else tStart(id); live(); drawTile(id); });
+    const fin = btn("Done", "ri-ghost", () => complete(id));
+    const next = id === "stretch" ? btn("Next move", "ri-ghost", () => { const x = tGet(id); if (!x) return; const s = segAt(r, tEl(x) / 1000); tJump(id, (tEl(x) / 1000 + s.left) * 1000); live(); }) : null;
+    ctrl.append(...[go, next, fin].filter(Boolean));
+    if (isDone(id, mC(MB.d))) { go.disabled = true; }
+    let raf = 0;
+    function live() {
+      const x = tGet(id), secs = x ? x.secs : r.secs(), e = x ? tEl(x) / 1000 : 0, rem = Math.max(0, secs - e);
+      time.textContent = mClock(rem);
+      setRing(ring, e / secs);
+      go.textContent = x && x.run ? "Pause" : x ? "Resume" : "Start";
+      opts.classList.toggle("locked", !!x);
+      art.classList.toggle("running", !!(x && x.run));
+      if (r.segs) {
+        const s = segAt(r, e);
+        if (id === "teeth") { art.querySelectorAll("[data-q]").forEach((q) => q.classList.toggle("on", x && +q.dataset.q === s.i)); now.textContent = x ? `${s.seg[0]} · ${Math.ceil(s.left)} s` : ""; }
+        if (id === "stretch") { art.querySelector(".st-n").textContent = s.seg[0]; art.querySelector(".st-d").textContent = s.seg[2]; art.querySelector(".st-k").textContent = `${s.i + 1} of ${r.segs.length} · ${Math.ceil(s.left)} s`; now.textContent = s.i + 1 < r.segs.length ? "Next: " + r.segs[s.i + 1][0] : "Last one"; }
+      } else if (id === "air") now.textContent = x ? (rem > 0 ? "Fresh air coming in…" : "Close the window") : "";
+      else if (id === "tea") now.textContent = x ? `${teaNow()[0]} tea · ${teaNow()[2]}` : `${teaNow()[0]} tea · water at ${teaNow()[2]}`;
+    }
+    // breathing: the orb follows the phase from the elapsed time, so it stays in step after reopening
+    function breathFrame() {
+      raf = 0;
+      if (!MB || !MB.panel || MB.panel.id !== id) return;
+      const x = tGet(id), [a, h, o] = r.pat, cyc = a + h + o;
+      const e = x ? tEl(x) / 1000 : 0, t = e % cyc;
+      let sc = 0.62, ph = "Ready";
+      if (x) { if (t < a) { sc = 0.62 + 0.38 * Math.sin((t / a) * Math.PI / 2); ph = "Breathe in"; } else if (t < a + h) { sc = 1; ph = "Hold"; } else { sc = 1 - 0.38 * Math.sin(((t - a - h) / o) * Math.PI / 2); ph = "Breathe out"; } }
+      const orb = art.querySelector(".br-orb i"), lab = art.querySelector(".br-ph");
+      if (orb) orb.style.transform = `scale(${sc.toFixed(3)})`;
+      if (lab && lab.textContent !== ph) lab.textContent = ph;
+      if (x && x.run && window.FX.ok()) raf = requestAnimationFrame(breathFrame);
+    }
+    const liveAll = () => { live(); if (id === "breath" && !raf) breathFrame(); };
+    MB.panel.live = liveAll;
+    MB.panel.cleanup.push(() => { cancelAnimationFrame(raf); raf = 0; });
+    liveAll();
+  }
+
+  const scaleOn = () => localStorage.getItem("coach.scale") === "1";
+  function panelWeigh(body, r) {
+    const d = MB.d, w = S.wellness[d] || {}, c = mC(d);
+    const fromScale = w.ScaleTs && new Date(w.ScaleTs * 1000).toDateString() === parse(d).toDateString();
+    if (fromScale) { body.append(compGrid(d)); if (!isDone(r.id, c)) setTimeout(() => complete(r.id), 1400); return; }
+    if (scaleOn()) {
+      const st = el("p", { class: "rp-sub", text: "After the toilet, before you drink anything. Barefoot, stand still until the scale shows your heart rate." });
+      const art = svgNode(`<svg class="scale-art" viewBox="0 0 160 70" aria-hidden="true"><rect x="10" y="20" width="140" height="44" rx="14" class="sc-b"/><rect x="58" y="28" width="44" height="14" rx="4" class="sc-d"/><g class="sc-feet"><ellipse cx="60" cy="54" rx="10" ry="6"/><ellipse cx="100" cy="54" rx="10" ry="6"/></g></svg>`);
+      const go = btn("I'm on the scale", "ri-primary rp-focus", () => pullScale(body, go, st));
+      body.append(st, art, el("div", { class: "rp-row" }, go, btn("Type it in", "ri-ghost", () => { clear(body); body.append(el("div", { class: "rp-h" }, el("span", { class: "rp-ic" }, icon(r.ic)), el("h2", { text: r.t }))); manualWeigh(body, r); })));
+      return;
+    }
+    manualWeigh(body, r);
+    body.append(el("p", { class: "rp-note" }, el("b", { text: "Smart scale next week. " }), document.createTextNode("Connect the Withings Body Smart in Settings → Smart scale, then this fills itself: weight, body fat, muscle, water, bone, visceral fat, BMR and standing heart rate.")));
+  }
+  function manualWeigh(body, r) {
+    const d = MB.d, c = mC(d), last = (lastWith(d, "weight") || {}).v || (S.athlete && S.athlete.icu_weight) || 79;
+    let v = round(c.weight != null ? c.weight : last, 1);
+    body.append(el("p", { class: "rp-sub", text: "After the toilet, before you drink anything." }));
+    const inp = el("input", { type: "text", inputmode: "decimal", class: "kg-in rp-focus", "aria-label": "Weight in kg", autocomplete: "off", value: v.toFixed(1) });
+    const set = (x) => { v = Math.max(40, Math.min(160, round(x, 1))); inp.value = v.toFixed(1); };
+    const minus = btn("−", "kg-b", () => set(v - 0.1)), plus = btn("+", "kg-b", () => set(v + 0.1));
+    minus.setAttribute("aria-label", "minus 0.1 kg"); plus.setAttribute("aria-label", "plus 0.1 kg");
+    inp.addEventListener("change", () => { const x = parseFloat(inp.value.replace(",", ".")); if (x >= 40 && x <= 160) set(x); else { window.FX.shake(inp); set(v); } });
+    body.append(el("div", { class: "kg-row" }, minus, el("label", { class: "kg-f" }, inp, el("span", { text: "kg" })), plus),
+      el("p", { class: "rp-mini", text: `Last: ${round(last, 1)} kg` }),
+      el("div", { class: "rp-row" }, btn("Save", "ri-primary", () => {
+        const x = parseFloat(inp.value.replace(",", "."));
+        if (!(x >= 40 && x <= 160)) { window.FX.shake(inp); return; }
+        const kg = round(x, 1);
+        mPut(d, { weight: kg });
+        S.wellness[d] = Object.assign({}, S.wellness[d], { weight: kg });
+        api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weight: kg }) }).catch(() => {});
+        complete(r.id);
+      })));
+  }
+  // body composition from the scale, with the change against a week ago
+  const COMP = [["weight", "Weight", "kg", 1], ["bodyFat", "Body fat", "%", 1], ["MuscleMass", "Muscle", "kg", 1], ["WaterPct", "Water", "%", 1], ["BoneMass", "Bone", "kg", 1], ["VisceralFat", "Visceral fat", "", 0], ["BMR", "BMR", "kcal", 0], ["StandingHR", "Standing HR", "bpm", 0], ["MetabolicAge", "Metabolic age", "y", 0], ["VascularAge", "Vascular age", "y", 0]];
+  function compGrid(d) {
+    const w = S.wellness[d] || {}, grid = el("div", { class: "comp" });
+    let ref = null; for (let i = 6; i <= 10 && !ref; i++) { const x = S.wellness[addDays(d, -i)]; if (x && x.ScaleTs) ref = x; }
+    for (const [k, lab, unit, dec] of COMP) {
+      const v = num(w[k]); if (v == null) continue;
+      const dv = ref && num(ref[k]) != null ? v - num(ref[k]) : null;
+      grid.append(el("div", { class: "comp-t" }, el("small", { text: lab }), el("b", { text: v.toFixed(dec) }, unit ? el("span", { text: " " + unit }) : null),
+        dv != null && Math.abs(dv) >= Math.pow(10, -dec) / 2 ? el("i", { text: (dv > 0 ? "+" : "−") + Math.abs(dv).toFixed(dec) + " in 7 d" }) : null));
+    }
+    return grid;
+  }
+  // ask the sync job for the newest weigh-in, then wait for it in intervals.icu
+  async function pullScale(body, go, st) {
+    const d = MB.d, since = Date.now() - 30 * 60000;
+    go.disabled = true; window.FX.swapText(go, "Syncing…");
+    st.textContent = "Waiting for the scale… this takes about a minute.";
+    try { if (localStorage.getItem(GHK)) await gh("/actions/workflows/447421487/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { script: "withings_scale.py" } }) }); } catch (e) { /* the daily run still brings it */ }
+    for (let i = 0; i < 20 && MB && MB.panel && MB.panel.id === "weigh"; i++) {
+      await wait(i ? 9000 : 15000);
+      try {
+        const w = await api(`/wellness/${d}`);
+        if (w && w.ScaleTs && w.ScaleTs * 1000 > since) {
+          S.wellness[d] = Object.assign({}, S.wellness[d], w);
+          if (!MB || !MB.panel || MB.panel.id !== "weigh") return;
+          clear(body).append(el("div", { class: "rp-h" }, el("span", { class: "rp-ic" }, icon("scale")), el("h2", { text: "Weigh in" })), compGrid(d));
+          setTimeout(() => complete("weigh"), 1600);
+          return;
+        }
+      } catch (e) { /* keep waiting */ }
+    }
+    if (MB && MB.panel && MB.panel.id === "weigh") { go.disabled = false; window.FX.swapText(go, "Try again"); st.textContent = "Nothing from the scale yet. Check that it shows the Wi-Fi tick, or type it in."; }
+  }
+
+  function panelDrink(body, r) {
+    const d = MB.d;
+    const glass = svgNode(`<svg class="big-glass" viewBox="0 0 120 160" aria-hidden="true"><defs><clipPath id="bgc"><path d="M22 18h76l-9 124a8 8 0 0 1-8 7.4H39a8 8 0 0 1-8-7.4z"/></clipPath></defs><g clip-path="url(#bgc)"><rect class="bg-w" x="0" y="18" width="120" height="132"/><g class="bg-bub"><circle cx="48" cy="130" r="3"/><circle cx="70" cy="120" r="2"/><circle cx="60" cy="138" r="2.5"/><circle cx="80" cy="132" r="1.8"/></g></g><path d="M18 12h84l-10 131a12 12 0 0 1-12 11H40a12 12 0 0 1-12-11z" class="bg-o"/></svg>`);
+    const water = glass.querySelector(".bg-w");
+    const rows = el("div", { class: "dk" });
+    const level = () => { const k = DRINK.filter(([key]) => (mC(d).drink || {})[key]).length; water.style.transform = `translateY(${Math.round((1 - k / 3) * 132)}px)`; glass.classList.toggle("fizz", k > 0); return k; };
+    for (const [key, ic, t, sub] of DRINK) {
+      const on = !!(mC(d).drink || {})[key];
+      const b = el("button", { type: "button", class: "dk-r" + (on ? " on" : ""), "aria-pressed": on ? "true" : "false" },
+        el("span", { class: "dk-i" }, icon(ic)), el("span", { class: "dk-t" }, el("b", { text: t }), el("small", { text: sub })), el("span", { class: "dk-c" }, icon("check")));
+      b.addEventListener("click", () => {
+        const cur = Object.assign({}, mC(d).drink), v = !cur[key]; cur[key] = v; mPut(d, { drink: cur });
+        b.classList.toggle("on", v); b.setAttribute("aria-pressed", v ? "true" : "false");
+        if (v) { haptic(); chime("tick"); }
+        const k = level(); drawTile("drink");
+        if (k === 3) setTimeout(() => complete("drink"), 650);
+      });
+      rows.append(b);
+    }
+    body.append(el("div", { class: "dk-wrap" }, glass, rows));
+    if (rows.firstChild) rows.firstChild.classList.add("rp-focus");
+    level();
+  }
+
+  function panelCheck(body, r) {
+    const d = MB.d;
+    const q = (label, key, opts, cls) => {
+      const row = el("div", { class: "ck-q" }, el("p", { text: label })), seg = el("div", { class: "ck-seg " + (cls || ""), role: "group", "aria-label": label });
+      for (const [v, lab, aria] of opts) {
+        const cur = key.indexOf("j.") === 0 ? (mC(d).journal || {})[key.slice(2)] : mC(d)[key];
+        const b = el("button", { type: "button", class: cur === v ? "on" : "", text: lab, "aria-label": aria || lab, "aria-pressed": cur === v ? "true" : "false" });
+        b.addEventListener("click", () => {
+          if (key.indexOf("j.") === 0) mPut(d, { journal: Object.assign({}, mC(d).journal, { [key.slice(2)]: v }) });
+          else mPut(d, { [key]: v, at: Date.now() });
+          [...seg.children].forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+          haptic(); drawTile("check");
+          save.disabled = !isDone("check", mC(d));
+        });
+        seg.append(b);
+      }
+      row.append(seg); return row;
+    };
+    const wrap = el("div", { class: "ck" });
+    wrap.append(
+      q("How did you sleep?", "sleepFeel", [[1, "1", "Very bad"], [2, "2", "Bad"], [3, "3", "Okay"], [4, "4", "Good"], [5, "5", "Very good"]], "ten"),
+      q("How do you feel?", "feel", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => [x, String(x)]), "ten"),
+      q("Heavy legs on the stairs?", "sore", [[false, "No"], [true, "Yes"]]),
+      q("Sick?", "sick", [["no", "No"], ["above", "Nose, throat"], ["below", "Fever, chest"]]),
+      q("Phone in bed last night?", "j.device", [["no", "No"], ["yes", "Yes"]]));
+    if (!nightOf(addDays(d, -1))) {
+      wrap.append(el("p", { class: "ck-sec", text: "Yesterday" }));
+      for (const [k, ic, t] of EVENING) wrap.append(q(t.replace(" today?", "?").replace("today", "yesterday"), "j." + k, [["no", "No"], ["yes", "Yes"]], "yn"));
+    }
+    const save = btn("Save", "ri-primary", () => { if (isDone("check", mC(d))) { pushCheckin(d); complete("check"); } else window.FX.shake(save); });
+    save.disabled = !isDone("check", mC(d));
+    body.append(wrap, el("div", { class: "rp-row" }, save));
+    const first = wrap.querySelector(".ck-seg button"); if (first) first.classList.add("rp-focus");
+  }
+
+  function panelToday(body, r) {
+    const d = MB.d;
+    if (!S.loaded) { body.append(el("p", { class: "rp-sub", text: "Loading your data from intervals.icu…" })); return; }
+    const res = decide(d), w = S.wellness[d] || {}, c = mC(d);
+    // the night in numbers
+    const tiles = el("div", { class: "comp" });
+    const t = (lab, v, tone) => tiles.append(el("div", { class: "comp-t " + (tone || "") }, el("small", { text: lab }), el("b", { text: v })));
+    const sl = sleepH(d); if (sl != null) t("Sleep", hm(sl * 60), sl < P.rules.sleepMinH ? "bad" : sl < 7.5 ? "mid" : "good");
+    const sc = sleepScoreOf(w); if (sc != null) t("Sleep score", String(Math.round(sc)), sc < 60 ? "bad" : sc < 75 ? "mid" : "good");
+    const hn = hrvNorm(d), hrv = num(w.hrv); if (hrv != null) t("HRV", Math.round(hrv) + " ms", hn && hrv < hn.lo ? "bad" : "good");
+    if (w.restingHR != null) { const up = w.restingHR - baselineRhr(d); t("Resting HR", w.restingHR + " bpm", up >= P.rules.rhrAbove ? "bad" : up >= P.rules.rhrWatch ? "mid" : "good"); }
+    if (tiles.children.length) body.append(tiles);
+    const verdict = res.a.signals ? `${res.a.signals} recovery signal${res.a.signals > 1 ? "s" : ""}` : "No warning signals";
+    body.append(el("p", { class: "rp-verdict " + (res.a.signals ? "warn" : "ok") }, icon(res.a.signals ? "alert" : "check"), el("span", { text: verdict })));
+    if (res.a.reasons.length) body.append(el("ul", { class: "rp-reasons" }, ...res.a.reasons.map((x) => el("li", { text: x }))));
+    const sCard = (lab, x, cls) => el("div", { class: "rp-sess " + (cls || "") }, el("small", { text: lab }), el("b", { text: x.title }), x.mins ? el("span", { text: hm(x.mins) }) : null);
+    const pick = (choice) => { mPut(d, { choice }); pushCheckin(d); complete("today"); };
+    const row = el("div", { class: "rp-row" });
+    if (res.suggested) {
+      body.append(sCard("Planned", res.plan, "old"), sCard("Suggested", res.sug, "new"));
+      row.append(btn(res.a.level === "stop" ? "Understood" : "Take the suggestion", "ri-primary rp-focus", () => pick("accept")));
+      if (res.a.level !== "stop") row.append(btn("Keep my plan", "ri-ghost", () => pick("keep")));
+    } else {
+      body.append(sCard("Today", res.s, "new"));
+      row.append(btn(res.plan.kind === "rest" ? "Enjoy the rest" : "Let's do it", "ri-primary rp-focus", () => pick("accept")));
+    }
+    row.append(btn("Change", "ri-ghost", () => openSwap(d, () => { if (MB && MB.panel && MB.panel.id === "today") { const b = clear($("rp-body")); b.append(el("div", { class: "rp-h" }, el("span", { class: "rp-ic" }, icon(r.ic)), el("h2", { text: r.t }))); panelToday(b, r); } drawTile("today"); })));
+    body.append(row);
+    if (c.choice) body.append(el("p", { class: "rp-mini", text: c.choice === "keep" ? "You kept your plan." : "Confirmed." }));
   }
 
   // ------------------------------------------------------------ "Tag ändern": pick, preview, accept
@@ -3859,7 +4355,32 @@
     if (visible("tab-trends")) renderTrends();
     if (visible("tab-gym")) renderGym();
     if (visible("tab-cycling")) renderCycling();
+    renderScaleStatus();
+    renderCinema();
     if (window.OS) window.OS.render({ bodyInsights, gymInsights, S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, reveal, setRange: (v) => { S.range = v; if (visible("tab-trends")) renderTrends(); }, targetFtp: Math.max(P.planFtp, Math.ceil(ftp() * 1.05 / 5) * 5) });
+  }
+
+  // cinema dashboard on the Overview: rides from intervals.icu, gym tonnage from the Bevel sets
+  function renderCinema() {
+    if (!window.CINEMA || !$("cine-top")) return;
+    const rides = [], gym = [];
+    for (const a of S.activities) {
+      if (!/Ride/.test(a.type || "") || !a.start_date_local) continue;
+      const min = (a.moving_time || a.elapsed_time || 0) / 60, km = (a.distance || 0) / 1000;
+      if (min < 1) continue;
+      rides.push({ t: a.start_date_local.slice(0, 16), min, km, v: a.average_speed || (min ? km * 1000 / (min * 60) : 0), hr: a.average_heartrate ? Math.round(a.average_heartrate) : null });
+    }
+    for (const x of gymSessions()) {
+      const a = x.a, min = (a.moving_time || a.elapsed_time || 0) / 60;
+      if (!a.start_date_local || min < 1) continue;
+      gym.push({ t: a.start_date_local.slice(0, 16), min, tons: x.vol / 1000, hr: a.average_heartrate ? Math.round(a.average_heartrate) : null });
+    }
+    const rs = ((S.athlete && S.athlete.sportSettings) || []).find((x) => (x.types || []).includes("Ride"));
+    const easyHr = rs && rs.hr_zones && rs.hr_zones[1] ? rs.hr_zones[1] : 159;
+    const key = [rides.length, gym.length, (S.activities[0] || {}).id, gym.reduce((t, g) => t + g.tons, 0).toFixed(3), today(), easyHr].join("|");
+    if (renderCinema.key === key) return;
+    renderCinema.key = key;
+    window.CINEMA.render($("cine-top"), $("cine-cards"), { rides, gym, today: today(), easyHr });
   }
 
   function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
@@ -3902,7 +4423,7 @@
       const v = (await r.json()).v;
       if (!v || v === BUILD) return;
       if (asked === v) return; // already tried this version on a fresh URL: don't loop
-      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "motion.js?v=" + v, "food.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
+      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "motion.js?v=" + v, "sunrise.js?v=" + v, "food.js?v=" + v, "cinema.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
       freshLoad(v);
     } catch (e) { /* offline: keep running */ }
   }
@@ -3923,6 +4444,56 @@
     }
     openSheet("strava-sheet");
   }
+  // Smart scale (Withings): Settings -> Connect scale -> Withings asks for permission -> back here with ?code=…&state=…
+  // The code is only valid for 30 seconds, so it is swapped for a sign-in right here (Client ID + Secret stay on this
+  // device) and handed to the health-sync job, which keeps it and fetches every weigh-in from then on.
+  // If the browser can't reach Withings directly, the code goes straight to the job instead.
+  const WI = { id: "coach.wiId", secret: "coach.wiSecret", state: "coach.wiState" };
+  function withingsConnect() {
+    const id = $("wi-id").value.trim(), sec = $("wi-secret").value.trim();
+    if (!/^[A-Za-z0-9]{20,}$/.test(id)) { $("wi-id").focus(); window.FX.shake($("wi-id")); return; }
+    if (sec && sec !== "••••••••") { if (!/^[A-Za-z0-9]{20,}$/.test(sec)) { $("wi-secret").focus(); window.FX.shake($("wi-secret")); return; } localStorage.setItem(WI.secret, sec); }
+    if (!localStorage.getItem(WI.secret)) { $("wi-secret").focus(); window.FX.shake($("wi-secret")); return; }
+    if (!localStorage.getItem(GHK)) { showToast("Add the GitHub token first (Settings → Health sync). The scale sync runs there.", null, "warn"); return; }
+    localStorage.setItem(WI.id, id);
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem(WI.state, state); localStorage.setItem(WI.state, state);
+    location.href = "https://account.withings.com/oauth2_user/authorize2?" + new URLSearchParams({ response_type: "code", client_id: id, scope: "user.info,user.metrics", redirect_uri: location.origin + location.pathname, state });
+  }
+  async function withingsReturn() {
+    const u = new URL(location.href), state = u.searchParams.get("state"), code = u.searchParams.get("code");
+    const mine = state && (state === sessionStorage.getItem(WI.state) || state === localStorage.getItem(WI.state));
+    if (!mine) return false;
+    for (const k of ["code", "state", "error"]) u.searchParams.delete(k);
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    sessionStorage.removeItem(WI.state); localStorage.removeItem(WI.state);
+    if (!code) { showToast("Withings sign-in was cancelled. Try again from Settings → Smart scale.", null, "warn"); return true; }
+    const dispatch = (inputs) => gh("/actions/workflows/447421487/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: Object.assign({ script: "withings_scale.py" }, inputs) }) });
+    let refresh = null;
+    try {
+      const r = await fetch("https://wbsapi.withings.net/v2/oauth2", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ action: "requesttoken", grant_type: "authorization_code", client_id: localStorage.getItem(WI.id) || "", client_secret: localStorage.getItem(WI.secret) || "", code, redirect_uri: location.origin + location.pathname }) });
+      const j = await r.json();
+      if (j && j.status === 0 && j.body && j.body.refresh_token) refresh = j.body.refresh_token;
+    } catch (e) { refresh = null; }
+    try {
+      await dispatch(refresh ? { withings_refresh: refresh } : { withings_code: code });
+      localStorage.setItem("coach.scale", "1");
+      showToast(refresh ? "Scale connected. Your weigh-ins now sync by themselves." : "Scale sign-in sent to the sync job. If no weigh-in shows up within 2 minutes, connect again.", null, "ok");
+    } catch (e) {
+      showToast(e.auth ? "GitHub token not accepted, so the scale couldn't be connected. Check it in Settings." : "Couldn't reach GitHub to finish the scale sign-in. Try again.", null, "warn");
+    }
+    renderScaleStatus();
+    return true;
+  }
+  function renderScaleStatus() {
+    const n = $("wi-status"); if (!n) return;
+    let last = null; for (let i = 0; i < 30 && !last; i++) { const d = addDays(today(), -i), w = S.wellness[d]; if (w && w.ScaleTs) last = d; }
+    n.textContent = localStorage.getItem("coach.scale") === "1" ? (last ? "Connected · last weigh-in " + fmtDate(last) : "Connected · waiting for the first weigh-in") : "Not connected";
+    $("wi-id").value = localStorage.getItem(WI.id) || "";
+    $("wi-secret").value = localStorage.getItem(WI.secret) ? "••••••••" : "";
+  }
+
   // health sync on open: start the health-sync GitHub workflow, wait for it, then reload.
   // The token only goes to api.github.com and only for this one repository.
   const GHK = "coach.ghToken", GHR = "https://api.github.com/repos/springer022-svg/health-sync";
@@ -3945,7 +4516,8 @@
     let last = null;
     try {
       last = await latestRun();
-      const age = last ? Date.now() - new Date(last.created_at).getTime() : Infinity;
+      // a scale-only run (morning weigh-in) doesn't count: it skips the Google and Strava sync
+      const age = last && last.display_title !== "Scale only" ? Date.now() - new Date(last.created_at).getTime() : Infinity;
       let since;
       if (age < 5 * 60000) {
         if (last.status === "completed") return;
@@ -3973,7 +4545,7 @@
   async function start() {
     applyTheme();
     checkUpdate();
-    stravaReturn();
+    if (!(await withingsReturn())) stravaReturn();
     if (!localStorage.getItem(LS.key)) { showLogin(); return; }
     hideLogin();
     readCache(); if (!S.loaded) window.FX.skeleton(true);
@@ -4060,6 +4632,15 @@
     const back = location.origin + location.pathname;
     location.href = "https://www.strava.com/oauth/authorize?" + new URLSearchParams({ client_id: id, response_type: "code", redirect_uri: back, approval_prompt: "force", scope: "activity:read_all" });
   });
+  $("wi-connect").addEventListener("click", withingsConnect);
+  $("wi-forget").addEventListener("click", () => { for (const k of [WI.id, WI.secret, "coach.scale"]) localStorage.removeItem(k); renderScaleStatus(); });
+  renderScaleStatus();
+  // morning board controls
+  $("rb-go").addEventListener("click", leaveMorning);
+  $("rb-sound").addEventListener("click", () => { const on = !soundOn(); localStorage.setItem("coach.sound", on ? "1" : "0"); $("rb-sound").classList.toggle("off", !on); $("rb-sound").setAttribute("aria-pressed", on ? "true" : "false"); if (on) chime("tick"); });
+  $("rp-scrim").addEventListener("click", () => closePanel(true));
+  $("rp-x").addEventListener("click", () => closePanel(true));
+  $("rise").addEventListener("keydown", (e) => { if (e.key === "Escape" && MB && MB.panel) { e.preventDefault(); closePanel(true); } });
   $("strava-copy").addEventListener("click", async () => {
     const f = $("strava-code"); f.select();
     try { await navigator.clipboard.writeText(f.value); } catch (e) { document.execCommand("copy"); }
