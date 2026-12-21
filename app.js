@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.21-1";
+  const BUILD = "2026.12.21-2";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -13,6 +13,7 @@
   };
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
+  localStorage.removeItem("coach.cinemaPhoto"); // the galaxy background photo is gone; free the space it took
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // ------------------------------------------------------------ helpers
@@ -611,7 +612,8 @@
       const st = /^-\s*(\S+)\s+(ramp\s+)?(\d+)(?:\s*-\s*(\d+))?\s*%/i.exec(l);
       if (st && dur(st[1]) != null) {
         if (!cur) { cur = { label: label || (reps > 1 ? "Intervals" : ""), reps, steps: [] }; blocks.push(cur); label = ""; }
-        cur.steps.push({ min: dur(st[1]), lo: +st[3], hi: st[4] ? +st[4] : +st[3], ramp: !!st[2] });
+        const rp = /(\d{2,3})(?:\s*-\s*(\d{2,3}))?\s*rpm/i.exec(l);
+        cur.steps.push({ min: dur(st[1]), lo: +st[3], hi: st[4] ? +st[4] : +st[3], ramp: !!st[2], rpm: rp ? Math.round((+rp[1] + +(rp[2] || rp[1])) / 2) : null });
         continue;
       }
       if (/^[A-Za-zÄÖÜäöü][\w\s/-]{0,24}$/.test(l) && !/[.,:]/.test(l)) { label = l; cur = null; continue; }
@@ -869,6 +871,7 @@
     target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    music: '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 9 18zM19 16a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 19 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
@@ -978,6 +981,22 @@
       api(`/wellness/${d}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kcalConsumed: t.kcal, carbohydrates: t.c, protein: t.p, fatTotal: t.f }) }).catch(() => { /* kept on this device */ });
     }, 1500);
   }
+  // a ready meal opened up: every ingredient with its grams, to correct the estimate or take something out
+  let openMeal = null;
+  function mealParts(d, at, again) {
+    const e = foodOf(d)[at], wrap = el("div", { class: "fm" });
+    e.items.forEach((it, n) => {
+      if (!it.parts) return;
+      wrap.append(el("p", { class: "fm-h" }, el("b", { text: it.food }), el("span", { text: it.est === "ai" ? "Estimated by Claude" : "Typical recipe" })));
+      it.parts.forEach((x, k) => {
+        const step = x.g >= 60 ? 10 : 5;
+        const set = (g) => { const all = foodOf(d); all[at].items[n] = window.FOOD.setPart(it, k, Math.max(0, g)); if (!all[at].items[n].parts.length) all[at].items.splice(n, 1); if (!all[at].items.length) all.splice(at, 1); localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d); again(); };
+        const b = (t, l, g) => { const q = el("button", { type: "button", text: t, "aria-label": l + " " + x.n }); q.addEventListener("click", () => set(g)); return q; };
+        wrap.append(el("div", { class: "fm-r" }, el("span", { class: "fm-n", text: x.n }), el("span", { class: "fm-k", text: x.kcal + " kcal" }), b("−", "Less", x.g - step), el("b", { text: x.g + " g" }), b("+", "More", x.g + step)));
+      });
+    });
+    return wrap;
+  }
   function renderFuel(s, box) {
     const d = today(), n = fuelFor(s), t = foodTotals(d), list = foodOf(d);
     const tg = { kcal: mid(n.kcal), p: mid(n.protein), c: mid(n.carbs), f: mid(n.fat) };
@@ -991,22 +1010,44 @@
     const ta = el("textarea", { class: "food-in", placeholder: "What did you eat?", "aria-label": "What did you eat?", rows: "2" });
     const miss = el("p", { class: "food-miss hidden" });
     const add = el("button", { type: "button", class: "primary", text: "Log it" });
-    add.addEventListener("click", () => {
-      if (!ta.value.trim()) { window.FX.shake(ta); ta.focus(); return; }
-      const r = window.FOOD.parse(ta.value);
+    // known foods are counted on this device; a ready meal or something unknown goes to Claude if a key is stored here
+    let busy = false;
+    add.addEventListener("click", async () => {
+      const text = ta.value.trim();
+      if (busy) return;
+      if (!text) { window.FX.shake(ta); ta.focus(); return; }
+      const r = window.FOOD.parse(text);
+      let note = null;
+      if (window.FOOD.hasKey() && (r.miss.length || r.items.some((x) => x.parts))) {
+        busy = true; add.disabled = true; ta.readOnly = true; window.FX.swapText(add, "Working out what's inside…");
+        try {
+          const items = await window.FOOD.ask(text);
+          if (items.length) { r.items = items; r.miss = []; } else if (!r.miss.length) r.miss = [text];
+        } catch (e) {
+          note = e.status === 401 || e.status === 403 ? "Claude didn't accept the key. Check it in Settings." : e.status === 400 || e.status === 402 ? "Claude refused the request. Check the credit on your Claude Console account." : "Claude is not reachable right now.";
+          if (r.items.length) note += " Counted with a typical recipe instead.";
+        }
+        busy = false;
+      }
       if (r.items.length) {
-        const all = foodOf(d); all.push({ at: Date.now(), text: ta.value.trim(), items: r.items });
+        const all = foodOf(d); all.push({ at: Date.now(), text, items: r.items });
         localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d);
       }
-      const logged = r.items.length && !r.miss.length ? ta.value : null;
-      if (r.miss.length) { ta.value = r.miss.join(", "); }
+      if (!box.isConnected || $("detail-title").textContent !== "Food today") { renderMinis(d, todaySession || planned(d)); return; }
       clear(box); renderFuel(s, box);
-      if (r.miss.length) { const m = box.querySelector(".food-miss"); m.textContent = "Not recognised: " + r.miss.join(", ") + ". Write it with an amount, e.g. \"150 g rice\", or as a known food."; m.classList.remove("hidden"); const nt = box.querySelector(".food-in"); nt.value = r.miss.join(", "); window.FX.shake(nt); }
-      else { const nl = box.querySelector(".food-list li:last-child"); if (nl) nl.classList.add("fresh"); if (logged) window.FX.dissolve(box.querySelector(".food-in"), logged); }
+      if (r.miss.length) {
+        const m = box.querySelector(".food-miss"), nt = box.querySelector(".food-in");
+        m.textContent = (note ? note + " " : "") + "Not recognised: " + r.miss.join(", ") + "." + (window.FOOD.hasKey() ? "" : " Add an amount (\"150 g rice\"), or add a Claude key in Settings to work out any meal.");
+        m.classList.remove("hidden"); nt.value = r.miss.join(", "); window.FX.shake(nt);
+      } else {
+        const nl = [...box.querySelectorAll(".food-list > .sw")].pop(); if (nl) nl.classList.add("fresh");
+        window.FX.dissolve(box.querySelector(".food-in"), text);
+        if (note) showToast(note, null, "warn");
+      }
       renderMinis(d, todaySession || planned(d));
     });
     box.append(ta);
-    if (!list.length) box.append(el("p", { class: "food-ex", text: "For example: 2 eggs, 80 g oats, 1 banana, 300 ml milk" }));
+    if (!list.length) box.append(el("p", { class: "food-ex", text: "For example: lasagna, 2 eggs, 80 g oats, 1 banana" }));
     box.append(miss, add);
     if (list.length) {
       const ul = el("ul", { class: "food-list" });
@@ -1015,15 +1056,22 @@
         const del = el("button", { type: "button", class: "food-del", text: "×", "aria-label": "Delete entry" });
         const li = el("li", { class: "sw" },
           el("button", { type: "button", class: "sw-act", tabindex: "-1", "aria-hidden": "true", text: "Delete" }),
-          el("div", { class: "sw-row" }, el("div", null, document.createTextNode(e.text), el("small", { text: e.items.map((x) => x.food + " " + x.g + " g").join(" · ") })), el("span", { class: "fk", text: k + " kcal · " + pr + " g P" }), del));
+          el("div", { class: "sw-row" }, el("div", null, document.createTextNode(e.text), el("small", { text: e.items.map((x) => x.food + " " + x.g + " g").join(" · ") }), e.items.some((x) => x.parts) ? el("button", { type: "button", class: "fm-t", "aria-expanded": openMeal === e.at ? "true" : "false", text: "What's inside" }) : null), el("span", { class: "fk", text: k + " kcal · " + pr + " g P" }), del));
         let gone = false;
         const drop = () => {
           if (gone) return; gone = true;
+          if (openMeal === e.at) { openMeal = null; if (li.nextElementSibling && li.nextElementSibling.classList.contains("fm-li")) li.nextElementSibling.remove(); }
           window.FX.collapse(li).then(() => { const all = foodOf(d); all.splice(i, 1); localStorage.setItem(foodKey(d), JSON.stringify(all)); pushFood(d); clear(box); renderFuel(s, box); renderMinis(d, todaySession || planned(d)); });
         };
         del.addEventListener("click", drop);
         window.FX.swipe(li, drop);
+        const mt = li.querySelector(".fm-t");
+        if (mt) {
+          mt.addEventListener("click", () => { openMeal = openMeal === e.at ? null : e.at; clear(box); renderFuel(s, box); });
+        }
         ul.append(li);
+        // its own row, so the swipe surface stays exactly as tall as the entry
+        if (mt && openMeal === e.at) ul.append(el("li", { class: "fm-li" }, mealParts(d, i, () => { clear(box); renderFuel(s, box); renderMinis(d, todaySession || planned(d)); })));
       });
       box.append(el("h3", { class: "gh", text: "Eaten today" }), ul, el("p", { class: "sw-hint", text: "Swipe an entry to the left to delete it." }));
     }
@@ -1071,6 +1119,8 @@
 
   // ------------------------------------------------------------ today: small cards that open sheets
   let todaySession = null;
+  /** a small looping picture; each moving part is its own svg, so the compositor moves it without repainting */
+  function miniArt(parts) { const n = el("span", { class: "mini-an", "aria-hidden": "true" }); for (const [c, p] of parts) n.append(svgNode(`<svg class="${c}" viewBox="0 0 48 48">${p}</svg>`)); return n; }
   function renderMinis(d, s) {
     todaySession = s;
     const w = S.wellness[d];
@@ -1081,10 +1131,10 @@
       ms.append(window.FX.pop(el("div", { class: "mini-v " + (h < P.rules.sleepMinH ? "v-bad" : h < 7.5 ? "v-warn" : "v-good") }), hm(w.sleepSecs / 60), "mini:sleep"));
       const bar = sleepBar(w); if (bar) ms.append(bar);
     } else ms.append(el("div", { class: "mini-v", text: "–" }));
-    ms.append(svgNode('<svg class="mini-an an-moon" viewBox="0 0 48 48" aria-hidden="true"><path class="mn-m" d="M30 10a14 14 0 1 0 8 25A16 16 0 0 1 30 10z"/><g class="mn-z"><path d="M34 8h6l-6 6h6"/><path d="M40 18h4l-4 4h4"/></g></svg>'));
+    ms.append(miniArt([["mn-rock", '<path class="mn-m" d="M30 10a14 14 0 1 0 8 25A16 16 0 0 1 30 10z"/>'], ["mn-z", '<path d="M34 8h6l-6 6h6"/>'], ["mn-z z2", '<path d="M40 18h4l-4 4h4"/>']]));
     const mf = clear($("mini-fuel"));
     const n = fuelFor(s), t = foodTotals(d), any = foodOf(d).length;
-    mf.append(el("div", { class: "mini-k", text: "Food" }), svgNode('<svg class="mini-an an-bowl" viewBox="0 0 48 48" aria-hidden="true"><g class="bw-s"><path d="M18 16c-3-3 3-5 0-9"/><path d="M24 16c-3-3 3-5 0-9"/><path d="M30 16c-3-3 3-5 0-9"/></g><path class="bw-b" d="M7 22h34a17 17 0 0 1-34 0z"/><path class="bw-l" d="M5 22h38"/></svg>'));
+    mf.append(el("div", { class: "mini-k", text: "Food" }), miniArt([["mn-st", '<path d="M18 16c-3-3 3-5 0-9"/>'], ["mn-st s2", '<path d="M24 16c-3-3 3-5 0-9"/>'], ["mn-st s3", '<path d="M30 16c-3-3 3-5 0-9"/>'], ["", '<path class="bw-b" d="M7 22h34a17 17 0 0 1-34 0z"/><path class="bw-l" d="M5 22h38"/>']]));
     const row = el("div", { class: "mini-fuel-bar" });
     for (const [k, l, u, tgv] of [["kcal", "kcal", "", n.kcal], ["p", "Protein", " g", n.protein], ["c", "Carbs", " g", n.carbs], ["f", "Fat", " g", n.fat]]) {
       const tg = mid(tgv), fr = tg ? Math.min(1, t[k] / tg) : 0;
@@ -1224,6 +1274,59 @@
       target ? el("div", { class: "bw-right" }, bwNum(target, "W", "md"), el("div", { class: "bw-sub", text: wb.main ? ZNAME[ZCOL(wb.main.hi)] : "target" })) : null));
     if (wb.bar) box.append(wb.bar, el("div", { class: "bw-axis" }, el("span", { text: "0" }), el("span", { text: hm(wb.tot / 2) }), el("span", { text: hm(wb.tot) })));
   }
+  /** your usual cadence: middle of the last 30 rides that recorded one */
+  function usualRpm() {
+    const v = S.activities.filter((x) => isRideAct(x) && x.average_cadence >= 60 && x.average_cadence <= 110).slice(0, 30).map((x) => x.average_cadence);
+    return v.length >= 3 ? Math.round(Math.max(78, Math.min(96, median(v)))) : 88;
+  }
+  const MUSIC_ERR = { auth: "Spotify sign-in has expired. Connect it again.", device: "Open Spotify and press play once, then tap again.", none: "Not enough songs in your library with this beat. Like a few more songs and try again.",
+    bpm: "The song tempo service is not reachable right now.", busy: "Spotify is busy. Try again in a minute.", denied: "Spotify said no. This needs Premium, and your account has to be the owner of the Client ID." };
+  let musicBusy = false;
+  function renderMusic() {
+    const box = clear($("bw-music")), M = window.MUSIC, n = nextRide(), usual = usualRpm();
+    const segs = n ? M.segments(parseWorkout((n.s.evs || []).map((e) => e.description).join("\n")).blocks, n.s.mins, usual) : null;
+    box.append(bwHead("music", "Ride Music", n ? el("span", { class: "bw-sub", text: shortDay(n.d) }) : null));
+    if (segs) {
+      const lo = Math.min(...segs.map((x) => x.rpm)), hi = Math.max(...segs.map((x) => x.rpm)), tot = segs.reduce((t, x) => t + x.min, 0);
+      box.append(el("div", { class: "bw-row" }, el("div", { class: "bw-grow" }, el("div", { class: "bw-title", text: n.s.title })), el("div", { class: "bw-right" }, bwNum(lo === hi ? String(lo) : lo + "–" + hi, "rpm", "md"))));
+      const bar = el("div", { class: "mu-bar", role: "img", "aria-label": "Cadence over the ride: " + segs.map((x) => Math.round(x.min) + " min at " + x.rpm).join(", ") });
+      for (const x of segs) { const i = el("i"); i.style.flexGrow = String(x.min / tot * 100); i.style.height = (hi === lo ? 60 : 40 + 60 * (x.rpm - lo) / (hi - lo)) + "%"; bar.append(i); }
+      box.append(bar);
+    }
+    const run = async (btn, wait, job) => {
+      if (musicBusy) return; musicBusy = true; const was = btn.textContent; btn.disabled = true; window.FX.swapText(btn, wait);
+      try { await job(); } catch (e) { showToast(MUSIC_ERR[e.code] || "Spotify is not reachable right now.", null, "warn"); if (!M.connected()) { musicBusy = false; renderMusic(); return; } }
+      musicBusy = false; btn.disabled = false; if (btn.isConnected) window.FX.swapText(btn, was);
+    };
+    if (!M.connected()) {
+      const b = el("button", { type: "button", class: "sheet-btn", text: "Connect Spotify" });
+      b.addEventListener("click", () => { if (!M.clientId()) { openSettings(); setTimeout(() => { $("sp-id").scrollIntoView({ block: "center" }); $("sp-id").focus({ preventScroll: true }); }, 450); } else M.connect().catch(() => openSettings()); });
+      box.append(b); return;
+    }
+    const acts = el("div", { class: "th-acts" }), url = n && M.madeFor(n.d);
+    if (n) {
+      const mk = el("button", { type: "button", class: "th-btn" + (url ? "" : " acc"), text: url ? "New Mix" : "Make Playlist" });
+      mk.addEventListener("click", () => run(mk, "Matching songs…", async () => {
+        const r = await M.build({ d: n.d, title: n.s.title, segs });
+        showToast(`${r.list.length} songs, ${hm(r.mins)}` + (r.mins < segs.reduce((t, x) => t + x.min, 0) * 0.85 ? ". Shorter than the ride: not enough songs with this beat." : "."), null, "ok");
+        musicBusy = false; renderMusic();
+      }));
+      acts.append(mk);
+      if (url) acts.append(el("a", { class: "th-btn acc", href: url, target: "_blank", rel: "noopener noreferrer", text: "Open in Spotify" }));
+      box.append(acts);
+    }
+    const chips = el("div", { class: "mu-now", role: "group", "aria-label": "Play for my cadence right now" });
+    for (const [l, pct] of [["Easy", 55], ["Steady", 70], ["Hard", 95], ["Sprint", 115]]) {
+      const rpm = M.cadence(pct, usual), b = el("button", { type: "button", "aria-label": `Play ${l} now, ${rpm} rpm` }, el("b", { text: String(rpm) }), el("span", { text: l }));
+      b.addEventListener("click", async () => {
+        if (musicBusy) return; musicBusy = true; chips.querySelectorAll("button").forEach((x) => { x.disabled = true; x.classList.toggle("on", x === b); });
+        try { const t = await M.now(rpm, pct); showToast(`${t.name} · ${t.artist}`, null, "ok"); } catch (e) { b.classList.remove("on"); showToast(MUSIC_ERR[e.code] || "Spotify is not reachable right now.", null, "warn"); }
+        musicBusy = false; chips.querySelectorAll("button").forEach((x) => { x.disabled = false; }); if (!M.connected()) renderMusic();
+      });
+      chips.append(b);
+    }
+    box.append(el("p", { class: "ss-h", text: "Play Now" }), chips);
+  }
   function weekPlanH() {
     const mon = mondayOf(today()); let m = 0;
     for (let i = 0; i < 7; i++) { const s = planned(addDays(mon, i)); if (s && hasBike(s) && s.mins) m += s.mins; }
@@ -1269,7 +1372,7 @@
   }
   function renderCycling() {
     const rides = S.activities.filter(isRideAct);
-    renderNextRide();
+    renderNextRide(); renderMusic();
     renderSmall(rides);
     $("bw-rides-k").replaceChildren(icon("bike"), el("span", { text: "Rides" }));
     const box = clear($("bw-ride-list"));
@@ -3501,7 +3604,9 @@
   function tStart(id) { const x = tGet(id) || { secs: RBY[id].secs(), acc: 0, run: null }; if (!x.run) x.run = Date.now(); tSet(id, x); unlockAudio(); tickOn(); }
   function tPause(id) { const x = tGet(id); if (!x || !x.run) return; x.acc = tEl(x); x.run = null; tSet(id, x); }
   function tJump(id, ms) { const x = tGet(id); if (!x) return; x.acc = Math.min(ms, x.secs * 1000); if (x.run) x.run = Date.now(); tSet(id, x); }
-  function unlockAudio() { if (soundOn()) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) { /* ignore */ } } }
+  // the audio engine takes a while to start: made while the screen is still, woken by the first touch
+  function makeAudio() { if (soundOn() && !AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* ignore */ } } }
+  function unlockAudio() { makeAudio(); try { if (AC && soundOn() && AC.state === "suspended") AC.resume(); } catch (e) { /* ignore */ } }
   const tLeft = (x) => Math.max(0, x.secs * 1000 - tEl(x)) / 1000;
   let tickT = null;
   function tickOn() { if (!tickT) tickT = setInterval(tick, 250); }
@@ -3527,14 +3632,16 @@
   let MB = null; // { d, must, sky, seg, panel, open }
   const svgNode = (markup) => { const t = document.createElement("template"); t.innerHTML = markup; return t.content.firstChild; }; // constant markup only
   // little looping pictures that show what each routine is, instead of a line of text
+  // every moving part sits in its own layer, so the loops run on the compositor and cost no layout: [class, drawing or nested layers]
   const ANIM = {
-    bed: '<svg viewBox="0 0 64 48"><path class="an-l" d="M6 38V14M58 38V26M6 30h52"/><rect class="an-soft" x="10" y="20" width="12" height="8" rx="3"/><rect class="an-fill an-blanket" x="24" y="21" width="32" height="9" rx="2.5"/></svg>',
-    air: '<svg viewBox="0 0 64 48"><rect class="an-l" x="6" y="8" width="26" height="32" rx="3"/><path class="an-l" d="M19 8v32M6 24h26"/><g class="an-wind"><path d="M36 16h16a4 4 0 1 0-4-4"/><path d="M36 26h22"/><path d="M36 35h13a4 4 0 1 1-4 4"/></g></svg>',
-    teeth: '<svg viewBox="0 0 64 48"><path class="an-l" d="M20 10c-6 0-9 5-8 11 1 5 3 7 4 13 1 5 4 6 5 0l2-7h4l2 7c1 6 4 5 5 0 1-6 3-8 4-13 1-6-2-11-8-11-3 0-4 1-5 1s-2-1-5-1z"/><g class="an-brush"><rect class="an-fill" x="40" y="15" width="18" height="5" rx="2.5"/><path class="an-l" d="M42 15v-4M46 15v-4M50 15v-4"/></g></svg>',
-    breath: '<svg viewBox="0 0 64 48"><circle class="an-soft" cx="32" cy="24" r="20"/><circle class="an-fill an-lung" cx="32" cy="24" r="20"/></svg>',
-    stretch: '<svg viewBox="0 0 64 48"><g class="an-body"><circle class="an-fill" cx="32" cy="9" r="4"/><path class="an-l" d="M32 14v14"/><g class="an-arms"><path class="an-l" d="M32 17l-9-7M32 17l9-7"/></g></g><path class="an-l" d="M32 28l-7 14M32 28l7 14"/></svg>',
-    tea: '<svg viewBox="0 0 64 48"><path class="an-l" d="M14 22h28v8a12 12 0 0 1-12 12h-4a12 12 0 0 1-12-12z"/><path class="an-l" d="M42 25h3a5 5 0 0 1 0 10h-4"/><path class="an-fill" d="M16 25h24v5a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10z" opacity=".55"/><g class="an-steam"><path d="M22 17c-3-3 3-5 0-9"/><path d="M28 17c-3-3 3-5 0-9"/><path d="M34 17c-3-3 3-5 0-9"/></g></svg>'
+    bed: [["", '<path class="an-l" d="M6 38V14M58 38V26M6 30h52"/><rect class="an-soft" x="10" y="20" width="12" height="8" rx="3"/>'], ["an-blanket", '<rect class="an-fill" x="24" y="21" width="32" height="9" rx="2.5"/>']],
+    air: [["", '<rect class="an-l" x="6" y="8" width="26" height="32" rx="3"/><path class="an-l" d="M19 8v32M6 24h26"/>'], ["an-wind", '<path class="an-l" d="M36 16h16a4 4 0 1 0-4-4"/>'], ["an-wind n2", '<path class="an-l" d="M36 26h22"/>'], ["an-wind n3", '<path class="an-l" d="M36 35h13a4 4 0 1 1-4 4"/>']],
+    teeth: [["", '<path class="an-l" d="M20 10c-6 0-9 5-8 11 1 5 3 7 4 13 1 5 4 6 5 0l2-7h4l2 7c1 6 4 5 5 0 1-6 3-8 4-13 1-6-2-11-8-11-3 0-4 1-5 1s-2-1-5-1z"/>'], ["an-brush", '<rect class="an-fill" x="40" y="15" width="18" height="5" rx="2.5"/><path class="an-l" d="M42 15v-4M46 15v-4M50 15v-4"/>']],
+    breath: [["", '<circle class="an-soft" cx="32" cy="24" r="20"/>'], ["an-lung", '<circle class="an-fill" cx="32" cy="24" r="20"/>']],
+    stretch: [["", '<path class="an-l" d="M32 28l-7 14M32 28l7 14"/>'], ["an-body", [["", '<circle class="an-fill" cx="32" cy="9" r="4"/><path class="an-l" d="M32 14v14"/>'], ["an-arms", '<path class="an-l" d="M32 17l-9-7M32 17l9-7"/>']]]],
+    tea: [["", '<path class="an-l" d="M14 22h28v8a12 12 0 0 1-12 12h-4a12 12 0 0 1-12-12z"/><path class="an-l" d="M42 25h3a5 5 0 0 1 0 10h-4"/><path class="an-fill" d="M16 25h24v5a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10z" opacity=".55"/>'], ["an-steam", '<path class="an-l" d="M22 17c-3-3 3-5 0-9"/>'], ["an-steam n2", '<path class="an-l" d="M28 17c-3-3 3-5 0-9"/>'], ["an-steam n3", '<path class="an-l" d="M34 17c-3-3 3-5 0-9"/>']]
   };
+  const animPic = (layers) => layers.map(([c, x]) => el("span", { class: "an-layer" + (c ? " " + c : "") }, ...(Array.isArray(x) ? animPic(x) : [svgNode(`<svg viewBox="0 0 64 48">${x}</svg>`)])));
   function mRing(cls) { return svgNode(`<svg class="${cls}" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" class="rg-tr"/><circle cx="22" cy="22" r="19" class="rg-fg" stroke-dasharray="119.38" stroke-dashoffset="119.38"/></svg>`); }
   function setRing(svg, frac) { const c = svg && svg.querySelector(".rg-fg"); if (c) c.setAttribute("stroke-dashoffset", (119.38 * (1 - Math.max(0, Math.min(1, frac)))).toFixed(2)); }
 
@@ -3543,11 +3650,13 @@
     const d = opts.d || (opts.must ? ymd(new Date()) : today());
     if (MB) { if (opts.at) openPanel(opts.at); return; }
     const root = $("rise");
+    const intro = root.querySelector(".ri-intro"); // the drag only restyles the few lines of the intro
     MB = { d, must: !!opts.must, seg: {}, panel: null, sky: null };
     root.classList.remove("hidden", "ri-out", "ri-boardmode", "ri-risen", "ri-done");
     document.body.classList.add("mo-lock");
     buildBoard();
-    MB.sky = window.SUNRISE.create($("rise-sky"), { greeting: ["Good morning, ", "Max."], onProgress: (p) => root.style.setProperty("--rp", p.toFixed(3)), onRise: () => { root.classList.add("ri-rising"); haptic(); unlockAudio(); } });
+    MB.sky = window.SUNRISE.create($("rise-sky"), { greeting: ["Good morning, ", "Max."], onProgress: (p) => intro.style.setProperty("--rp", p.toFixed(3)), onRise: () => { root.classList.add("ri-rising"); haptic(); unlockAudio(); } });
+    setTimeout(makeAudio, 400);
     const introToday = opts.intro && localStorage.getItem("coach.riseSeen") !== d;
     if (introToday) runIntro(); else showBoard(false);
     if (opts.at && !introToday) setTimeout(() => openPanel(opts.at), 380);
@@ -3614,7 +3723,7 @@
     clear(b);
     const pic = ANIM[id];
     b.classList.toggle("rw-pic", !!pic);
-    const ic = el("span", { class: "rw-ic", "aria-hidden": "true" }, el("span", { class: "rw-emo" }, pic ? svgNode(pic) : icon(r.ic)), el("span", { class: "rw-ok" }, icon("check")));
+    const ic = el("span", { class: "rw-ic", "aria-hidden": "true" }, el("span", { class: "rw-emo" }, ...(pic ? animPic(pic) : [icon(r.ic)])), el("span", { class: "rw-ok" }, icon("check")));
     const art = el("span", { class: "rw-art", "aria-hidden": "true" });
     const sub = el("small", { class: "rw-s" });
     const x = tGet(id);
@@ -3855,7 +3964,6 @@
     const next = id === "stretch" ? btn("Next move", "ri-ghost", () => { const x = tGet(id); if (!x) return; const s = segAt(r, tEl(x) / 1000); tJump(id, (tEl(x) / 1000 + s.left) * 1000); live(); }) : null;
     ctrl.append(...[go, next, fin].filter(Boolean));
     if (isDone(id, mC(MB.d))) { go.disabled = true; }
-    let raf = 0;
     function live() {
       const x = tGet(id), secs = x ? x.secs : r.secs(), e = x ? tEl(x) / 1000 : 0, rem = Math.max(0, secs - e);
       time.textContent = mClock(rem);
@@ -3870,22 +3978,23 @@
       } else if (id === "air") now.textContent = x ? (rem > 0 ? "Fresh air coming in…" : "Close the window") : "";
       else if (id === "tea") now.textContent = x ? `${teaNow()[0]} tea · ${teaNow()[2]}` : `${teaNow()[0]} tea · water at ${teaNow()[2]}`;
     }
-    // breathing: the orb follows the phase from the elapsed time, so it stays in step after reopening
-    function breathFrame() {
-      raf = 0;
-      if (!MB || !MB.panel || MB.panel.id !== id) return;
-      const x = tGet(id), [a, h, o] = r.pat, cyc = a + h + o;
-      const e = x ? tEl(x) / 1000 : 0, t = e % cyc;
-      let sc = 0.62, ph = "Ready";
-      if (x) { if (t < a) { sc = 0.62 + 0.38 * Math.sin((t / a) * Math.PI / 2); ph = "Breathe in"; } else if (t < a + h) { sc = 1; ph = "Hold"; } else { sc = 1 - 0.38 * Math.sin(((t - a - h) / o) * Math.PI / 2); ph = "Breathe out"; } }
+    // breathing: one looping animation on the compositor, set to the elapsed time, so it stays in step after reopening
+    let orbAnim = null;
+    function breathe() {
+      const x = tGet(id), [a, h, o] = r.pat, cyc = a + h + o, e = x ? tEl(x) / 1000 : 0, t = e % cyc;
       const orb = art.querySelector(".br-orb i"), lab = art.querySelector(".br-ph");
-      if (orb) orb.style.transform = `scale(${sc.toFixed(3)})`;
+      const ph = !x ? "Ready" : t < a ? "Breathe in" : t < a + h ? "Hold" : "Breathe out";
       if (lab && lab.textContent !== ph) lab.textContent = ph;
-      if (x && x.run && window.FX.ok()) raf = requestAnimationFrame(breathFrame);
+      if (!orb) return;
+      if (!x || !orb.animate || !window.FX.ok()) { if (orbAnim) { orbAnim.cancel(); orbAnim = null; } orb.style.transform = "scale(.62)"; return; }
+      if (!orbAnim) orbAnim = orb.animate([{ transform: "scale(.62)", easing: "cubic-bezier(.61, 1, .88, 1)" }, { transform: "scale(1)", offset: a / cyc }, { transform: "scale(1)", offset: (a + h) / cyc, easing: "cubic-bezier(.61, 1, .88, 1)" }, { transform: "scale(.62)" }], { duration: cyc * 1000, iterations: Infinity });
+      const at = Number(orbAnim.currentTime) || 0, want = e * 1000;
+      if (Math.abs((at % (cyc * 1000)) - (want % (cyc * 1000))) > 120) orbAnim.currentTime = want; // only when it has drifted: setting it every tick would stutter
+      if (x.run && orbAnim.playState !== "running") orbAnim.play(); else if (!x.run && orbAnim.playState !== "paused") { orbAnim.pause(); }
     }
-    const liveAll = () => { live(); if (id === "breath" && !raf) breathFrame(); };
+    const liveAll = () => { live(); if (id === "breath") breathe(); };
     MB.panel.live = liveAll;
-    MB.panel.cleanup.push(() => { cancelAnimationFrame(raf); raf = 0; });
+    MB.panel.cleanup.push(() => { if (orbAnim) orbAnim.cancel(); });
     liveAll();
   }
 
@@ -4316,8 +4425,27 @@
     }
     // 60 fps: a tab that is already drawn and has nothing new is not drawn again, so the switch animation starts at once
     if (wide() || tabGen[name] !== renderGen + "|" + todayKey()) { switching = true; try { renderAll(); } finally { switching = false; } }
+    else if (window.OS) window.OS.knobs();
     renderRest();
     if (!wide()) window.scrollTo(0, scrollPos[name] || 0);
+  }
+  // the first opening of a tab has to draw all its charts, which would hold up the switch animation.
+  // So the other tabs are drawn one by one beforehand, while nothing moves and nobody touches the screen.
+  let warming = false, warmTimer = 0, lastTouch = 0;
+  for (const t of ["pointerdown", "pointermove", "scroll", "wheel", "keydown"]) window.addEventListener(t, () => { lastTouch = performance.now(); }, { passive: true, capture: true });
+  function warmTabs(ms) {
+    clearTimeout(warmTimer);
+    if (wide()) return;
+    warmTimer = setTimeout(() => {
+      const key = renderGen + "|" + todayKey(), next = ["plan", "rad", "gym", "insights", "home"].find((n) => n !== currentTab && tabGen[n] !== key);
+      if (!next || !S.loaded) return;
+      const busy = document.hidden || performance.now() - lastTouch < 900 || openDialog() || document.body.classList.contains("mo-lock") || document.querySelector("input:focus, textarea:focus");
+      if (busy) return warmTabs(1200);
+      const now = currentTab, y = window.scrollY, show = (name) => { for (const sec of document.querySelectorAll("section.sec")) sec.classList.toggle("off", sec.dataset.group !== name); };
+      warming = switching = true;
+      try { currentTab = next; show(next); renderAll(); if (window.OS) window.OS.knobs(); } catch (e) { tabGen[next] = key; console.error("Drawing " + next, e); } finally { currentTab = now; show(now); if (window.scrollY !== y) window.scrollTo(0, y); warming = switching = false; }
+      warmTabs(250);
+    }, ms);
   }
   const todayKey = () => new Date().toDateString();
   const visible = (id) => {
@@ -4348,21 +4476,21 @@
   function renderAll() {
     if (!switching) renderGen++;
     tabGen[currentTab] = renderGen + "|" + todayKey();
-    renderHeader();
+    if (!warming) renderHeader();
     if (!S.loaded) return;
-    renderToday();
+    if (!warming) renderToday();
     if (visible("tab-week")) renderWeek();
     if (visible("tab-trends")) renderTrends();
     if (visible("tab-gym")) renderGym();
     if (visible("tab-cycling")) renderCycling();
-    renderScaleStatus();
-    renderCinema();
+    if (!warming) { renderScaleStatus(); renderCinema(); }
     if (window.OS) window.OS.render({ bodyInsights, gymInsights, S, today, planned, decide, ftp, switchTab, openActivity, openCheckin, reveal, setRange: (v) => { S.range = v; if (visible("tab-trends")) renderTrends(); }, targetFtp: Math.max(P.planFtp, Math.ceil(ftp() * 1.05 / 5) * 5) });
+    if (!warming) warmTabs(1500);
   }
 
-  // cinema dashboard on the Overview: rides from intervals.icu, gym tonnage from the Bevel sets
+  // performance widgets on Overview and Health: rides from intervals.icu, gym tonnage from the Bevel sets
   function renderCinema() {
-    if (!window.CINEMA || !$("cine-top")) return;
+    if (!window.CINEMA || !$("cine-home")) return;
     const rides = [], gym = [];
     for (const a of S.activities) {
       if (!/Ride/.test(a.type || "") || !a.start_date_local) continue;
@@ -4380,7 +4508,7 @@
     const key = [rides.length, gym.length, (S.activities[0] || {}).id, gym.reduce((t, g) => t + g.tons, 0).toFixed(3), today(), easyHr].join("|");
     if (renderCinema.key === key) return;
     renderCinema.key = key;
-    window.CINEMA.render($("cine-top"), $("cine-cards"), { rides, gym, today: today(), easyHr });
+    window.CINEMA.render($("cine-home"), $("cine-health"), { rides, gym, today: today(), easyHr });
   }
 
   function applyTheme() { document.documentElement.setAttribute("data-theme", "light"); }
@@ -4423,7 +4551,7 @@
       const v = (await r.json()).v;
       if (!v || v === BUILD) return;
       if (asked === v) return; // already tried this version on a fresh URL: don't loop
-      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "motion.js?v=" + v, "sunrise.js?v=" + v, "food.js?v=" + v, "cinema.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
+      await Promise.all(["./", "index.html", "app.js?v=" + v, "os.js?v=" + v, "os-calc.js?v=" + v, "motion.js?v=" + v, "sunrise.js?v=" + v, "food.js?v=" + v, "cinema.js?v=" + v, "music.js?v=" + v, "style.css?v=" + v].map((x) => fetch(x, { cache: "reload" }).catch(() => null)));
       freshLoad(v);
     } catch (e) { /* offline: keep running */ }
   }
@@ -4545,7 +4673,9 @@
   async function start() {
     applyTheme();
     checkUpdate();
-    if (!(await withingsReturn())) stravaReturn();
+    const sp = await window.MUSIC.back();
+    if (sp != null) showToast(sp ? "Spotify connected." : "Spotify sign-in didn't finish. Try again.", null, sp ? "ok" : "warn");
+    else if (!(await withingsReturn())) stravaReturn();
     if (!localStorage.getItem(LS.key)) { showLogin(); return; }
     hideLogin();
     readCache(); if (!S.loaded) window.FX.skeleton(true);
@@ -4582,7 +4712,7 @@
     if (!inSheet) showToast(good && !$("status").textContent ? "Data is up to date." : "intervals.icu is not reachable right now.", null, good && !$("status").textContent ? "ok" : "warn");
     syncOnOpen();
   });
-  function openSettings() { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; applyTheme(); openSheet("settings"); }
+  function openSettings() { $("ftp-input").value = localStorage.getItem(LS.ftp) || ""; renderKeys(); applyTheme(); openSheet("settings"); }
   // the ⋯ menu, the phone drawer and the quick-add plus all lead to the same actions
   $("m-settings").addEventListener("click", openSettings);
   $("dr-settings").addEventListener("click", openSettings);
@@ -4592,6 +4722,16 @@
   $("m-guide").addEventListener("click", openGuide);
   $("fab-food").addEventListener("click", openFuel);
   $("fab-add").addEventListener("click", () => openAdd(today()));
+  // Claude key (ready meals) and Spotify: both stay on this device
+  function renderKeys() {
+    $("ck-status").textContent = window.FOOD.hasKey() ? "Key saved" : "No key";
+    $("sp-status").textContent = window.MUSIC.connected() ? "Connected" : "Not connected";
+    $("sp-id").value = window.MUSIC.clientId(); $("sp-uri").textContent = location.origin + location.pathname;
+  }
+  $("ck-save").addEventListener("click", () => { const i = $("ck-in"), v = i.value.trim(); if (!/^sk-ant-[\w-]{20,}$/.test(v)) { window.FX.shake(i); i.focus(); return; } localStorage.setItem(window.FOOD.KEY, v); i.value = ""; renderKeys(); showToast("Claude key saved on this device.", null, "ok"); });
+  $("ck-forget").addEventListener("click", () => { localStorage.removeItem(window.FOOD.KEY); $("ck-in").value = ""; renderKeys(); });
+  $("sp-connect").addEventListener("click", () => { const i = $("sp-id"), v = i.value.trim(); if (!/^[0-9a-f]{32}$/i.test(v)) { window.FX.shake(i); i.focus(); return; } localStorage.setItem(window.MUSIC.K.id, v); window.MUSIC.connect().catch(() => showToast("Spotify sign-in could not start.", null, "warn")); });
+  $("sp-forget").addEventListener("click", () => { window.MUSIC.forget(); renderKeys(); renderMusic(); });
   $("close-settings").addEventListener("click", closeSheets);
   $("app-version").textContent = BUILD;
   $("force-update").addEventListener("click", () => freshLoad(BUILD + "-" + Date.now()));
