@@ -4734,6 +4734,19 @@
   $("sp-forget").addEventListener("click", () => { window.MUSIC.forget(); renderKeys(); renderMusic(); });
   $("close-settings").addEventListener("click", closeSheets);
   $("app-version").textContent = BUILD;
+  // frame rate check: counts the frames the browser really hands out over two seconds
+  $("fps-go").addEventListener("click", () => {
+    const b = $("fps-go"), out = $("fps-out"); if (b.disabled) return;
+    b.disabled = true; out.textContent = "Measuring…";
+    let n = 0, t0 = 0;
+    const step = (now) => {
+      if (document.hidden) { b.disabled = false; out.textContent = "Interrupted, try again."; return; }
+      if (!t0) t0 = now; else n++;
+      if (now - t0 < 2000) { requestAnimationFrame(step); return; }
+      b.disabled = false; out.textContent = Math.round(n * 1000 / (now - t0)) + " fps";
+    };
+    setTimeout(() => requestAnimationFrame(step), 400); // after the button's own press animation
+  });
   $("force-update").addEventListener("click", () => freshLoad(BUILD + "-" + Date.now()));
   $("close-info").addEventListener("click", closeSheets);
   $("swap-scrim").addEventListener("click", closeSwap);
