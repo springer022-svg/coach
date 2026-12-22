@@ -1,20 +1,24 @@
 /* Ride Music: Spotify playlists whose beat fits the cadence of the ride.
    window.MUSIC: connect / back (sign-in without a secret, PKCE), segments (cadence per block of the workout),
    build (playlist for a ride and a genre), now (play matching songs at once), remove (never play a song again).
-   Songs: what you played most lately on Spotify, plus songs that listeners of those also play (Last.fm). Never the liked songs.
+   Songs: what you played most lately on Spotify, plus songs that listeners of those also play (Last.fm), plus
+   Spotify radios you copied into a playlist of your own. Never the liked songs.
    Spotify gives new apps neither genres, nor song radio, nor tempo. Genres and similar songs come from Last.fm (gets artist and
    song names), beats per minute from ReccoBeats (gets song ids). Sign-in and keys stay on this device. */
 (function () {
   "use strict";
   const K = { id: "coach.spId", tok: "coach.spTok", pkce: "coach.spPkce", bpm: "coach.spBpm", pl: "coach.spPl", lf: "coach.lfKey", tags: "coach.lfTags", pool: "coach.spPool", no: "coach.spNo", genre: "coach.spGenre" };
   const API = "https://api.spotify.com/v1", AUTH = "https://accounts.spotify.com", BEATS = "https://api.reccobeats.com/v1", LASTFM = "https://ws.audioscrobbler.com/2.0/";
-  const SCOPE = "user-top-read playlist-modify-private user-modify-playback-state";
+  const SCOPE = "user-top-read playlist-read-private playlist-modify-private user-modify-playback-state";
   const get = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full: works without */ } };
   const fail = (code, status) => Object.assign(new Error(code), { code, status });
   const home = () => location.origin + location.pathname;
   const clientId = () => localStorage.getItem(K.id) || "";
   const connected = () => !!(get(K.tok) || {}).refresh;
+
+  /** older sign-ins may not read playlists yet */
+  const mayRead = () => /playlist-read-private/.test((get(K.tok) || {}).scope || "");
 
   // ------------------------------------------------------------ sign-in
   const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -29,7 +33,7 @@
     const r = await fetch(AUTH + "/api/token", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(Object.assign({ client_id: clientId() }, body)) });
     if (!r.ok) { if (r.status === 400 || r.status === 401) { localStorage.removeItem(K.tok); throw fail("auth", r.status); } throw fail("net", r.status); }
     const j = await r.json(), old = get(K.tok) || {};
-    put(K.tok, { access: j.access_token, refresh: j.refresh_token || old.refresh, until: Date.now() + (j.expires_in - 60) * 1000 });
+    put(K.tok, { access: j.access_token, refresh: j.refresh_token || old.refresh, until: Date.now() + (j.expires_in - 60) * 1000, scope: j.scope || old.scope || "" });
     return j.access_token;
   }
   /** back from Spotify with ?code=…&state=sp-…: null if this isn't ours, else true or false */
@@ -154,6 +158,26 @@
     }
     return { at: Date.now(), sim: !!lfKey(), songs: own, next };
   }
+  // Spotify keeps its song radio closed to apps. A radio copied into a playlist of your own can be read:
+  // every own playlist with "radio" in its name counts, and only its songs of the chosen genre are used.
+  async function radios() {
+    if (!mayRead()) return [];
+    const out = [];
+    for (let o = 0; o < 200; o += 50) { const r = await sp("/me/playlists?limit=50&offset=" + o); for (const p of many(r && r.items)) if (p && p.id && /radio/i.test(p.name || "")) out.push({ id: p.id, name: p.name, n: ((p.items || p.tracks) || {}).total || 0 }); if (!r || !r.next) break; }
+    return out.slice(0, 12);
+  }
+  async function addRadios(pool, g, list) {
+    let got = [];
+    for (const p of list) for (let o = 0; o < 200; o += 100) {
+      let r; try { r = await sp("/playlists/" + p.id + "/items?limit=100&offset=" + o); } catch (e) { if (e.status === 403 || e.status === 404) break; throw e; } // not yours: Spotify keeps it closed
+      const l = many(r && r.items).map((x) => x && (x.item || x.track)).filter(usable);
+      l.forEach((t, i) => got.push(song(t, 0.9 - 0.3 * (o + i) / 200, false)));
+      if (!r || !r.next) break;
+    }
+    if (g !== "all" && got.length) { const tags = await tagsFor(got.map((s) => s.artist)); got = got.filter((s) => isGenre(tags(s.artist), g)); }
+    const have = new Map(pool.songs.map((s) => [keyOf(s), s]));
+    for (const s of got) { const k = keyOf(s), old = have.get(k); if (!old) { have.set(k, s); pool.songs.push(s); } else if (!old.own) old.taste = Math.max(old.taste, s.taste); }
+  }
   /** find the next 40 similar songs on Spotify */
   async function extend(pool, step) {
     const part = pool.next.splice(0, 40), found = []; let err = null;
@@ -180,6 +204,8 @@
     const all = get(K.pool) || {}, save = () => { all[g] = pool; put(K.pool, all); };
     let pool = all[g], soft = null;
     if (!pool || Date.now() - pool.at > 24 * 3600e3 || pool.sim !== !!lfKey()) pool = await start(g, step);
+    const rad = await radios().catch((e) => { if (e.code === "auth") throw e; return null; }), sig = rad && rad.map((p) => p.id + ":" + p.n).join();
+    if (rad && (pool.sig || "") !== sig) { step("Your radios…"); await addRadios(pool, g, rad); pool.sig = sig; }
     const total = segs.reduce((t, s) => t + s.min, 0);
     const enough = (lib) => lib.length >= 40 && lib.filter((t) => !t.own).length >= 25 && arrange(segs, lib).reduce((t, s) => t + s.ms / 60000, 0) >= total * 0.95;
     for (let more = fresh; ; more = false) {
@@ -290,5 +316,5 @@
     try { await sp("/me/player/play", { method: "PUT", body: JSON.stringify({ uris: fit.map((t) => t.uri) }) }); } catch (e) { throw e.status === 404 ? fail("device") : e; }
     return fit[0];
   }
-  window.MUSIC = { K, GENRES, genre, setGenre: (g) => localStorage.setItem(K.genre, g), lfKey, checkKey, isGenre, connect, back, connected, clientId, forget, segments, arrange, build, madeFor, remove, now, cadence, off };
+  window.MUSIC = { K, GENRES, genre, setGenre: (g) => localStorage.setItem(K.genre, g), lfKey, checkKey, isGenre, connect, back, connected, mayRead, clientId, forget, segments, arrange, build, madeFor, remove, now, cadence, off };
 })();

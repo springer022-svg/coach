@@ -1340,6 +1340,10 @@
         box.append(el("details", { class: "mu-more" }, el("summary", { text: "Songs" }), ul));
       }
     }
+    if (!M.mayRead()) {
+      const b = el("button", { type: "button", class: "mu-allow", text: "Use my Spotify radio playlists" });
+      b.addEventListener("click", () => M.connect().catch(() => openSettings())); box.append(b);
+    }
     const chips = el("div", { class: "mu-now", role: "group", "aria-label": "Play for my cadence right now" });
     for (const [l, pct] of [["Easy", 55], ["Steady", 70], ["Hard", 95], ["Sprint", 115]]) {
       const rpm = M.cadence(pct, usual), b = el("button", { type: "button", "aria-label": `Play ${l} now, ${rpm} rpm` }, el("b", { text: String(rpm) }), el("span", { text: l }));
