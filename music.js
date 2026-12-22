@@ -1,14 +1,15 @@
 /* Ride Music: Spotify playlists whose beat fits the cadence of the ride.
    window.MUSIC: connect / back (sign-in without a secret, PKCE), segments (cadence per block of the workout),
    build (playlist for a ride and a genre), now (play matching songs at once), remove (never play a song again).
-   Songs: what you played most lately on Spotify, plus songs that listeners of those also play (Last.fm), plus
+   Songs: what you played most lately on Spotify, plus songs by artists their listeners also play, plus
    Spotify radios you copied into a playlist of your own. Never the liked songs.
-   Spotify gives new apps neither genres, nor song radio, nor tempo. Genres and similar songs come from Last.fm (gets artist and
-   song names), beats per minute from ReccoBeats (gets song ids). Sign-in and keys stay on this device. */
+   Spotify gives new apps neither genres, nor song radio, nor tempo. All three come from open services without a key: genre and
+   country of an artist from MusicBrainz (gets artist names), similar artists from ListenBrainz (gets MusicBrainz ids), beats per
+   minute from ReccoBeats (gets song ids). The Spotify sign-in stays on this device. */
 (function () {
   "use strict";
-  const K = { id: "coach.spId", tok: "coach.spTok", pkce: "coach.spPkce", bpm: "coach.spBpm", pl: "coach.spPl", lf: "coach.lfKey", tags: "coach.lfTags", pool: "coach.spPool", no: "coach.spNo", genre: "coach.spGenre" };
-  const API = "https://api.spotify.com/v1", AUTH = "https://accounts.spotify.com", BEATS = "https://api.reccobeats.com/v1", LASTFM = "https://ws.audioscrobbler.com/2.0/";
+  const K = { id: "coach.spId", tok: "coach.spTok", pkce: "coach.spPkce", bpm: "coach.spBpm", pl: "coach.spPl", who: "coach.spWho", pool: "coach.spPool", no: "coach.spNo", genre: "coach.spGenre" };
+  const API = "https://api.spotify.com/v1", AUTH = "https://accounts.spotify.com", BEATS = "https://api.reccobeats.com/v1", BRAINZ = "https://musicbrainz.org/ws/2", LISTEN = "https://api.listenbrainz.org/1";
   const SCOPE = "user-top-read playlist-read-private playlist-modify-private user-modify-playback-state";
   const get = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full: works without */ } };
@@ -63,55 +64,87 @@
     const t = await r.text(); try { return t ? JSON.parse(t) : null; } catch (e) { return null; }
   }
 
-  // ------------------------------------------------------------ Last.fm: genre of an artist, similar songs
-  const lfKey = () => localStorage.getItem(K.lf) || "";
-  async function lf(method, args, key, again) {
-    const retry = () => new Promise((ok) => setTimeout(ok, 1500)).then(() => lf(method, args, key, true));
-    let r; try { r = await fetch(LASTFM + "?" + new URLSearchParams(Object.assign({ method, api_key: key || lfKey(), format: "json", autocorrect: "1" }, args)), { credentials: "omit", referrerPolicy: "no-referrer" }); } catch (e) { if (!again) return retry(); throw fail("lfnet"); }
-    let j = null; try { j = await r.json(); } catch (e) { /* not JSON */ }
-    if (j && (j.error === 10 || j.error === 26)) throw fail("lfkey");
-    if (j && j.error === 6) return null; // artist or song unknown there
-    if (!r.ok || !j || j.error) { if (!again) return retry(); throw fail(j && j.error === 29 ? "lfbusy" : "lfnet", r.status); }
-    return j;
+  // ------------------------------------------------------------ genre of an artist, similar artists
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  /** open services: one call at a time with a pause, one retry; they ask for about one call a second (MusicBrainz) */
+  const lanes = {};
+  function calm(lane, gap, url) {
+    const go = async (again) => {
+      try { const r = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" }); if (r.status === 400 || r.status === 404) return null; if (!r.ok) throw fail("open", r.status); return await r.json(); }
+      catch (e) { if (again) throw fail("open", e.status); await wait(3000); return go(true); }
+    };
+    const p = (lanes[lane] || Promise.resolve()).then(() => go()); lanes[lane] = p.catch(() => {}).then(() => wait(gap)); return p;
   }
-  /** true when Last.fm accepts the key */
-  const checkKey = (key) => lf("chart.gettopartists", { limit: 1 }, key).then(() => true, (e) => { if (e.code === "lfkey") return false; throw e; });
   const many = (x) => (x ? [].concat(x) : []); // one single result comes without a list around it
-  /** a few single failures don't stop the rest; a refused key or mostly failures do */
-  async function most(list, n, fn) {
-    let bad = 0, err = null;
-    await each(list, n, async (x) => { if (err && (err.code === "lfkey" || bad > 5)) return; try { await fn(x); } catch (e) { bad++; err = e; } });
-    if (err && (err.code === "lfkey" || bad > 5 || bad * 2 > list.length)) throw err;
-  }
   async function each(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) await fn(list[i++]); })); }
 
-  // yes: tags that settle it; top: tags that only count among the artist's first three; no: tags that rule it out
-  const ABROAD = /deutsch|german|french|fran[cç]ais|\buk\b|british|grime|ital|pol(ish|ski|and)|russian|turk|korea|k-?(pop|rap|hip)|latin|spanish|espa|dutch|swedish|danish|brazil|afro/i;
+  // yes: tags that settle it; abroad / german: where the artist comes from decides too; like: known artists of the genre (MusicBrainz ids), the way in when
+  // MusicBrainz can't be reached or you hardly play the genre
+  const HIPHOP = /\brap\b|hip[- ]?hop|\btrap\b|\bdrill\b|^rage$/i;
+  const GERMAN = /^(DE|AT|CH|Germany|Austria|Switzerland|Berlin|Hamburg|Bremen|Munich|München|Cologne|Köln|Bonn|Düsseldorf|Dortmund|Essen|Duisburg|Frankfurt.*|Offenbach.*|Stuttgart|Mannheim|Leipzig|Vienna|Wien|Zürich|Bern|Basel)$/i;
+  // two letters: a country code from MusicBrainz; ListenBrainz gives a country, region or city by name
+  const OTHER = /^(?!US$|CA$)[A-Z]{2}$|^(United Kingdom|England|Scotland|Wales|Ireland|London|Manchester|Birmingham|France|Paris|Marseille|Italy|Spain|Portugal|Netherlands|Amsterdam|Belgium|Sweden|Norway|Denmark|Finland|Poland|Russia|Ukraine|Turkey|Greece|Romania|Japan|South Korea|China|India|Australia|New Zealand|Brazil|Mexico|Argentina|Colombia|Chile|Puerto Rico|Nigeria|Ghana|South Africa)$/;
+  const ABROAD = /^(uk|french|german|italian|polish|russian|turkish|korean|k-|latin|spanish|grime|afro|deutsch)/i;
   const GENRES = {
     all: { name: "All" },
-    rap: { name: "American Rap", yes: /\brap\b|hip[- ]?hop|\btrap\b|gangsta|\bdrill\b/i, no: ABROAD, tag: "american rap" },
-    techno: { name: "Techno", yes: /techno/i, tag: "techno" },
-    edm: { name: "EDM", yes: /\bedm\b|electro ?house|progressive house|big ?room|future bass|dubstep|electronic dance/i, top: /^dance$|^house$/i, tag: "edm" },
-    house: { name: "House", yes: /\bhouse\b/i, tag: "house" },
-    dnb: { name: "Drum & Bass", yes: /drum (and|&|n|'n'?) ?bass|\bdnb\b|liquid funk|neurofunk/i, tag: "drum and bass" },
-    deutschrap: { name: "Deutschrap", yes: /deutsch ?rap|german (rap|hip)|deutscher hip/i, tag: "deutschrap" }
+    rap: { name: "American Rap", yes: HIPHOP, abroad: true, like: { "Travis Scott": "e4a51f17-a57b-47b1-b37b-f552d0f8e9e6", "Drake": "9fff2f8a-21e6-47de-a2b8-7f449929d43f", "Future": "48262e82-db9f-4a92-b650-dfef979b73ec", "Kendrick Lamar": "381086ea-f511-4aba-bdf9-71c753dc5077", "Gunna": "100b8734-f4f0-4536-9960-47f7c59d1b4c" } },
+    techno: { name: "Techno", yes: /techno/i, like: { "Charlotte de Witte": "1de4e373-e597-4087-bf3d-256ec597749e", "Amelie Lens": "67db280d-c3e4-49d9-978e-4050f4e209ef", "I Hate Models": "f9a4de7f-d3c6-4de8-8892-7aca52610edd", "Ben Klock": "c5af0c3f-e401-43ed-a096-b504606a05cb" } },
+    edm: { name: "EDM", yes: /\bedm\b|electro house|progressive house|big room|future bass|dubstep|brostep/i, like: { "Martin Garrix": "3e1f2ee4-16be-4406-bf18-6173840cf2b1", "Avicii": "c85cfd6b-b1e9-4a50-bd55-eb725f04f7d5", "David Guetta": "302bd7b9-d012-4360-897a-93b00c855680", "Calvin Harris": "8dd98bdc-80ec-4e93-8509-2f46bafc09a7", "Skrillex": "ae002c5d-aac6-490b-a39a-30aa9e2edf2b" } },
+    house: { name: "House", yes: /^((deep|tech|afro|melodic|funky|bass|chicago|french|future|slap|piano|jackin) )?house$/i, like: { "FISHER": "886dc0c9-3351-4d2d-b762-060cf1e66929", "John Summit": "2547c5e3-314c-4332-981d-f18c902a4086", "Fred again..": "bca46a0c-25c9-42ca-98c2-e64c8a5e337e" } },
+    dnb: { name: "Drum & Bass", yes: /drum (and|&|n) bass|liquid funk|neurofunk|jump[- ]up|drumstep/i, like: { "Chase & Status": "82e454e2-38ee-4e69-89a6-cc65167753d1", "Sub Focus": "8cf49f40-b8fe-4a63-b4ea-f922d6145bb4" } },
+    deutschrap: { name: "Deutschrap", yes: HIPHOP, german: true, like: { "Capital Bra": "b725da05-6d6e-4a28-b2c4-c639c24fc1cd", "Luciano": "4600b3b7-57ad-410d-b65d-ca0df36822dd", "RAF Camora": "a5386648-7b2c-4e0a-8094-ac5d16b91e54" } }
   };
-  const genre = () => { const g = localStorage.getItem(K.genre); return GENRES[g] && (g === "all" || lfKey()) ? g : "all"; };
-  function isGenre(tags, g) {
-    const G = GENRES[g]; if (!G.yes) return true;
-    const strong = tags.filter((t) => t[1] >= 20).map((t) => t[0]);
-    if (G.no && strong.some((t) => G.no.test(t))) return false;
-    return strong.some((t) => G.yes.test(t)) || (!!G.top && strong.slice(0, 3).some((t) => G.top.test(t)));
+  const genre = () => { const g = localStorage.getItem(K.genre); return GENRES[g] ? g : "all"; };
+  /** who: { mb: id, t: [[tag, 0-100]], c: country code or area } */
+  function isGenre(who, g) {
+    const G = GENRES[g]; if (!G.yes) return true; if (!who) return false;
+    const strong = who.t.filter((t) => t[1] >= 45).map((t) => t[0]);
+    if (!strong.some((t) => G.yes.test(t))) return false;
+    const german = GERMAN.test(who.c) || who.t.some((t) => /deutschrap|^german/i.test(t[0]));
+    if (G.german) return german;
+    return !(G.abroad && (german || OTHER.test(who.c) || strong.some((t) => ABROAD.test(t))));
   }
-  async function tagsFor(artists) {
-    const have = get(K.tags) || {}, miss = [...new Set(artists)].filter((a) => a && !have[norm(a)]);
-    try {
-      await most(miss, 4, async (a) => {
-        const r = await lf("artist.gettoptags", { artist: a });
-        have[norm(a)] = many(r && r.toptags && r.toptags.tag).slice(0, 10).map((t) => [String(t.name), +t.count || 0]);
-      });
-    } finally { put(K.tags, have); }
-    return (a) => have[norm(a)] || [];
+  const about = (id, area, tags) => { const l = tags.filter((t) => t.count > 0).sort((p, q) => q.count - p.count), top = l.length ? l[0].count : 1; return { mb: id, c: area || "", t: l.slice(0, 10).map((t) => [t.name || t.tag, Math.round(100 * t.count / top)]) }; };
+  const known = () => { const have = get(K.who) || {}; return (name) => have[norm(name)] || null; };
+  /** artists by name -> MusicBrainz; what it doesn't answer is left open and asked again another day. true = all answered */
+  async function byName(names) {
+    const have = get(K.who) || {}, todo = new Map(); let bad = 0;
+    for (const n of names) if (n && !(norm(n) in have)) todo.set(norm(n), n);
+    const miss = [...todo.values()];
+    for (let i = 0; i < miss.length && bad < 2; i += 12) {
+      const part = miss.slice(i, i + 12); let j;
+      try { j = await calm("mb", 1100, BRAINZ + "/artist?fmt=json&limit=100&query=" + encodeURIComponent(part.map((n) => 'artist:"' + n.replace(/[\\"]/g, " ") + '"').join(" OR "))); } catch (e) { bad++; continue; }
+      for (const n of part) {
+        // several artists can share a name: the one people have described most is the known one
+        const l = many(j && j.artists).filter((x) => norm(x.name) === norm(n)).map((x) => [many(x.tags).reduce((t, z) => t + z.count, 0), x]).sort((p, q) => q[0] - p[0]);
+        have[norm(n)] = l.length ? about(l[0][1].id, l[0][1].country || (l[0][1].area || {}).name, many(l[0][1].tags)) : null;
+      }
+    }
+    put(K.who, have); return !bad;
+  }
+  /** artists by MusicBrainz id -> ListenBrainz: genre tags and origin of 40 at once; list: [{ name, mb }] */
+  async function byId(list) {
+    const have = get(K.who) || {}, miss = list.filter((a) => a.mb && !have[norm(a.name)]); let bad = 0;
+    for (let i = 0; i < miss.length && bad < 2; i += 40) {
+      const part = miss.slice(i, i + 40);
+      try {
+        const j = await calm("lb", 400, LISTEN + "/metadata/artist/?inc=" + encodeURIComponent("artist tag") + "&artist_mbids=" + part.map((a) => a.mb).join(","));
+        for (const x of many(j)) { const a = part.find((y) => y.mb === (x.artist_mbid || x.mbid)); if (a) have[norm(a.name)] = about(a.mb, x.area, many((x.tag || {}).artist)); }
+      } catch (e) { bad++; }
+    }
+    put(K.who, have); return !bad;
+  }
+  /** adds the artists that listeners of these also play; near: Map name -> { name, mb, v } */
+  async function similar(seeds, near) {
+    let bad = 0;
+    for (const s of seeds) {
+      if (bad > 1) break; // the service is down or asks for a break
+      try {
+        const j = await calm("lb", 400, LISTEN + "/lb-radio/artist/" + s.mb + "?mode=easy&max_similar_artists=15&max_recordings_per_artist=1&pop_begin=70&pop_end=100");
+        for (const l of Object.values(j || {})) { const x = many(l)[0]; if (!x || !x.similar_artist_name || x.similar_artist_mbid === s.mb) continue; const k = norm(x.similar_artist_name), n = near.get(k) || { name: x.similar_artist_name, mb: x.similar_artist_mbid, v: 0 }; n.v += s.v * 0.5; near.set(k, n); }
+      } catch (e) { bad++; }
+    }
+    return !bad;
   }
 
   // ------------------------------------------------------------ the songs to choose from, per genre
@@ -131,33 +164,29 @@
     }
     return [...seen.values()];
   }
-  /** a fresh pool: your songs of this genre and, by name only, songs similar to them, best first */
+  /** a fresh pool: your songs of this genre, and the artists their listeners also play, best first */
   async function start(g, step) {
     step("Your top songs…");
-    let own = await mine(), next = [];
-    if (lfKey()) {
-      if (g !== "all") { const tags = await tagsFor(own.map((s) => s.artist)); own = own.filter((s) => isGenre(tags(s.artist), g)); }
-      step("Similar songs…");
-      const near = new Map(), have = new Set(own.map(keyOf));
-      await most(own.slice(0, 15), 4, async (s) => {
-        const r = await lf("track.getsimilar", { artist: s.artist, track: bare(s.name) || s.name, limit: 60 });
-        for (const t of many(r && r.similartracks && r.similartracks.track)) {
-          const x = { name: String(t.name), artist: String((t.artist && t.artist.name) || ""), v: (+t.match || 0) * s.taste }, k = keyOf(x);
-          if (!x.artist || have.has(k)) continue;
-          if (near.has(k)) near.get(k).v += x.v; else near.set(k, x);
-        }
-      });
-      next = [...near.values()].sort((a, b) => b.v - a.v).slice(0, 240);
-      const top = next.length ? next[0].v || 1 : 1; for (const x of next) x.v = 0.2 + 0.4 * x.v / top;
-      if (g !== "all") { const tags = await tagsFor(next.map((x) => x.artist)); next = next.filter((x) => isGenre(tags(x.artist), g)); }
-      // you hardly play this genre: its most played songs fill up
-      if (g !== "all" && own.length + next.length < 80) {
-        const r = await lf("tag.gettoptracks", { tag: GENRES[g].tag, limit: 150 });
-        for (const t of many(r && r.tracks && r.tracks.track)) { const x = { name: String(t.name), artist: String((t.artist && t.artist.name) || ""), v: 0.1 }, k = keyOf(x); if (x.artist && !have.has(k) && !near.has(k)) next.push(x); }
-      }
-    }
-    return { at: Date.now(), sim: !!lfKey(), songs: own, next };
+    const all = await mine(), G = GENRES[g], near = new Map();
+    step("Checking genres…");
+    let whole = await byName(all.map((s) => s.artist));
+    // the known artists of the genre and those around them: finds your artists too when MusicBrainz is busy
+    if (G.like) { const first = Object.keys(G.like).map((name) => ({ name, mb: G.like[name], v: 0.15 })); for (const a of first) near.set(norm(a.name), Object.assign({}, a)); whole = await similar(first, near) && whole; whole = await byId([...near.values()]) && whole; }
+    let who = known();
+    const own = g === "all" ? all : all.filter((s) => isGenre(who(s.artist), g));
+    // the artists you play most lead the way
+    const lead = new Map(); for (const s of own) { const w = who(s.artist); if (w) { const k = norm(s.artist), l = lead.get(k) || { name: s.artist, mb: w.mb, v: 0 }; l.v += s.taste; lead.set(k, l); } }
+    step("Similar artists…");
+    for (const [k, a] of lead) { const n = near.get(k); if (n) n.v += a.v; else near.set(k, Object.assign({}, a)); }
+    whole = await similar([...lead.values()].sort((a, b) => b.v - a.v).slice(0, 10), near) && whole;
+    let next = [...near.values()].sort((a, b) => b.v - a.v).slice(0, 100);
+    if (g !== "all") { whole = await byId(next) && whole; who = known(); next = next.filter((a) => isGenre(who(a.name), g)); }
+    if (g !== "all" && !own.length && !next.length) throw fail("open");
+    const top = next.length ? next[0].v || 1 : 1;
+    // something didn't answer: good for now, but build it again soon
+    return { at: Date.now() - (whole ? 0 : 23 * 3600e3), songs: own, next: next.slice(0, 50).map((a) => ({ name: a.name, v: Math.round((0.2 + 0.4 * a.v / top) * 100) / 100, page: 0 })) };
   }
+
   // Spotify keeps its song radio closed to apps. A radio copied into a playlist of your own can be read:
   // every own playlist with "radio" in its name counts, and only its songs of the chosen genre are used.
   async function radios() {
@@ -174,20 +203,20 @@
       l.forEach((t, i) => got.push(song(t, 0.9 - 0.3 * (o + i) / 200, false)));
       if (!r || !r.next) break;
     }
-    if (g !== "all" && got.length) { const tags = await tagsFor(got.map((s) => s.artist)); got = got.filter((s) => isGenre(tags(s.artist), g)); }
+    if (g !== "all" && got.length) { await byName(got.map((s) => s.artist)); const who = known(); got = got.filter((s) => isGenre(who(s.artist), g)); }
     const have = new Map(pool.songs.map((s) => [keyOf(s), s]));
     for (const s of got) { const k = keyOf(s), old = have.get(k); if (!old) { have.set(k, s); pool.songs.push(s); } else if (!old.own) old.taste = Math.max(old.taste, s.taste); }
   }
-  /** find the next 40 similar songs on Spotify */
+  /** the best-known songs of the next 12 similar artists; every artist comes round again once with further songs */
   async function extend(pool, step) {
-    const part = pool.next.splice(0, 40), found = []; let err = null;
+    const part = pool.next.splice(0, 12), found = []; let err = null;
     step("Finding songs…");
-    await each(part, 4, async (x) => {
+    await each(part, 4, async (a) => {
       if (err) return;
       try {
-        const r = await sp("/search?type=track&limit=5&q=" + encodeURIComponent(`track:"${bare(x.name).replace(/"/g, "")}" artist:"${x.artist.replace(/"/g, "")}"`));
-        const t = many(r && r.tracks && r.tracks.items).find((y) => usable(y) && (y.artists || []).some((a) => norm(a.name) === norm(x.artist)));
-        if (t) found.push(song(t, x.v, false));
+        const r = await sp("/search?type=track&limit=10&offset=" + a.page * 10 + "&q=" + encodeURIComponent('artist:"' + a.name.replace(/"/g, "") + '"'));
+        many(r && r.tracks && r.tracks.items).filter((t) => usable(t) && norm(((t.artists || [])[0] || {}).name) === norm(a.name)).forEach((t, i) => found.push(song(t, a.v - 0.01 * i, false)));
+        if (!a.page) pool.next.push(Object.assign({}, a, { page: 1 }));
       } catch (e) { err = e; }
     });
     const have = new Set(pool.songs.map(keyOf)), ids = new Set(pool.songs.map((s) => s.id));
@@ -203,7 +232,7 @@
   async function songs(g, segs, step, fresh) {
     const all = get(K.pool) || {}, save = () => { all[g] = pool; put(K.pool, all); };
     let pool = all[g], soft = null;
-    if (!pool || Date.now() - pool.at > 24 * 3600e3 || pool.sim !== !!lfKey()) pool = await start(g, step);
+    if (!pool || Date.now() - pool.at > 24 * 3600e3) pool = await start(g, step);
     const rad = await radios().catch((e) => { if (e.code === "auth") throw e; return null; }), sig = rad && rad.map((p) => p.id + ":" + p.n).join();
     if (rad && (pool.sig || "") !== sig) { step("Your radios…"); await addRadios(pool, g, rad); pool.sig = sig; }
     const total = segs.reduce((t, s) => t + s.min, 0);
@@ -316,5 +345,5 @@
     try { await sp("/me/player/play", { method: "PUT", body: JSON.stringify({ uris: fit.map((t) => t.uri) }) }); } catch (e) { throw e.status === 404 ? fail("device") : e; }
     return fit[0];
   }
-  window.MUSIC = { K, GENRES, genre, setGenre: (g) => localStorage.setItem(K.genre, g), lfKey, checkKey, isGenre, connect, back, connected, mayRead, clientId, forget, segments, arrange, build, madeFor, remove, now, cadence, off };
+  window.MUSIC = { K, GENRES, genre, setGenre: (g) => localStorage.setItem(K.genre, g), isGenre, connect, back, connected, mayRead, clientId, forget, segments, arrange, build, madeFor, remove, now, cadence, off };
 })();

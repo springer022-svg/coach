@@ -1280,7 +1280,7 @@
     return v.length >= 3 ? Math.round(Math.max(78, Math.min(96, median(v)))) : 88;
   }
   const MUSIC_ERR = { auth: "Spotify sign-in has expired. Connect it again.", device: "Open Spotify and press play once, then tap again.", none: "No songs with this beat here. Try another genre.",
-    bpm: "The song tempo service is not reachable right now.", lfkey: "Last.fm didn't accept the key. Check it in Settings.", lfbusy: "Last.fm is busy. Try again in a minute.", lfnet: "Last.fm is not reachable right now.", busy: "Spotify is busy. Try again in a minute.", denied: "Spotify said no. This needs Premium, and your account has to be the owner of the Client ID." };
+    bpm: "The song tempo service is not reachable right now.", open: "The genre service is not reachable right now. Try again in a minute, or pick All.", busy: "Spotify is busy. Try again in a minute.", denied: "Spotify said no. This needs Premium, and your account has to be the owner of the Client ID." };
   let musicBusy = false;
   function renderMusic() {
     const box = clear($("bw-music")), M = window.MUSIC, n = nextRide(), usual = usualRpm();
@@ -1303,13 +1303,11 @@
       b.addEventListener("click", () => { if (!M.clientId()) { openSettings(); setTimeout(() => { $("sp-id").scrollIntoView({ block: "center" }); $("sp-id").focus({ preventScroll: true }); }, 450); } else M.connect().catch(() => openSettings()); });
       box.append(b); return;
     }
-    // the genre; everything but "All" needs the Last.fm key
     const pick = el("div", { class: "mu-gen", role: "group", "aria-label": "Genre" });
     for (const g in M.GENRES) {
       const b = el("button", { type: "button", "aria-pressed": g === M.genre() ? "true" : "false", text: M.GENRES[g].name });
       b.addEventListener("click", () => {
         if (musicBusy) return;
-        if (g !== "all" && !M.lfKey()) { openSettings(); setTimeout(() => { $("lf-in").scrollIntoView({ block: "center" }); $("lf-in").focus({ preventScroll: true }); }, 450); return; }
         M.setGenre(g); for (const x of pick.children) x.setAttribute("aria-pressed", x === b ? "true" : "false");
       });
       pick.append(b);
@@ -4754,21 +4752,12 @@
   // Claude key (ready meals) and Spotify: both stay on this device
   function renderKeys() {
     $("ck-status").textContent = window.FOOD.hasKey() ? "Key saved" : "No key";
-    $("lf-status").textContent = window.MUSIC.lfKey() ? "Key saved" : "No key";
     $("sp-status").textContent = window.MUSIC.connected() ? "Connected" : "Not connected";
     $("sp-id").value = window.MUSIC.clientId(); $("sp-uri").textContent = location.origin + location.pathname;
   }
   $("ck-save").addEventListener("click", () => { const i = $("ck-in"), v = i.value.trim(); if (!/^sk-ant-[\w-]{20,}$/.test(v)) { window.FX.shake(i); i.focus(); return; } localStorage.setItem(window.FOOD.KEY, v); i.value = ""; renderKeys(); showToast("Claude key saved on this device.", null, "ok"); });
   $("ck-forget").addEventListener("click", () => { localStorage.removeItem(window.FOOD.KEY); $("ck-in").value = ""; renderKeys(); });
   $("sp-connect").addEventListener("click", () => { const i = $("sp-id"), v = i.value.trim(); if (!/^[0-9a-f]{32}$/i.test(v)) { window.FX.shake(i); i.focus(); return; } localStorage.setItem(window.MUSIC.K.id, v); window.MUSIC.connect().catch(() => showToast("Spotify sign-in could not start.", null, "warn")); });
-  $("lf-save").addEventListener("click", async () => {
-    const i = $("lf-in"), v = i.value.trim(), b = $("lf-save"); if (!/^[0-9a-f]{32}$/i.test(v)) { window.FX.shake(i); i.focus(); return; }
-    b.disabled = true; let ok = false;
-    try { ok = await window.MUSIC.checkKey(v); if (!ok) { window.FX.shake(i); showToast("Last.fm didn't accept this key.", null, "warn"); } } catch (e) { showToast("Last.fm is not reachable right now.", null, "warn"); }
-    b.disabled = false; if (!ok) return;
-    localStorage.setItem(window.MUSIC.K.lf, v); i.value = ""; renderKeys(); renderMusic(); showToast("Last.fm key saved. Pick a genre under Ride Music.", null, "ok");
-  });
-  $("lf-forget").addEventListener("click", () => { localStorage.removeItem(window.MUSIC.K.lf); $("lf-in").value = ""; renderKeys(); renderMusic(); });
   $("sp-forget").addEventListener("click", () => { window.MUSIC.forget(); renderKeys(); renderMusic(); });
   $("close-settings").addEventListener("click", closeSheets);
   $("app-version").textContent = BUILD;

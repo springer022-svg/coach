@@ -174,7 +174,7 @@ tab bar). Frequency of use: the three most used actions sit on the plus.
 ## Tabs, meals, music (v 2026.12.21-2)
 - Order everywhere: Overview, Planner, Cycling, Gym, Health. The `data-tab` keys stay home, plan, rad, gym, insights.
 - Ready meals (food.js): a typical recipe per meal, scaled to the amount; with a Claude key stored in the browser Claude estimates the ingredients instead. "What's inside" opens the list, - and + correct the grams.
-- Ride Music (music.js): pick a genre; songs are your most played ones of it (4 weeks, then 6 months) plus songs similar to them (Last.fm) and own playlists with "Radio" in the name (copied Spotify radios; Spotify gives apps no radio), never the liked songs. The beat fits the cadence of each step at 1, 2 or 1.5 beats per turn. New Mix avoids the last mix; × removes a song for good. "Play Now" starts songs for the effort of the moment.
+- Ride Music (music.js): pick a genre; songs are your most played ones of it (4 weeks, then 6 months) plus songs by similar artists (ListenBrainz; genre and country from MusicBrainz; no keys) and own playlists with "Radio" in the name (copied Spotify radios; Spotify gives apps no radio), never the liked songs. The beat fits the cadence of each step at 1, 2 or 1.5 beats per turn. New Mix avoids the last mix; × removes a song for good. "Play Now" starts songs for the effort of the moment.
 
 ## Do's and Don'ts
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://intervals.icu https://api.github.com https://wbsapi.withings.net https://api.anthropic.com https://accounts.spotify.com https://api.spotify.com https://api.reccobeats.com https://ws.audioscrobbler.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://intervals.icu https://api.github.com https://wbsapi.withings.net https://api.anthropic.com https://accounts.spotify.com https://api.spotify.com https://api.reccobeats.com https://musicbrainz.org https://api.listenbrainz.org; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -379,12 +379,6 @@
   </label>
   <button class="sheet-btn" id="sp-connect" type="button">Connect Spotify</button>
   <button class="danger" id="sp-forget" type="button">Disconnect Spotify on this device</button>
-  <p class="muted small">Genres and similar songs: get a free key on last.fm/api/account/create and paste the API key here. Last.fm only gets artist and song names. <b id="lf-status">No key</b></p>
-  <label class="field">Last.fm API key
-    <input id="lf-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="32 characters">
-  </label>
-  <button class="sheet-btn" id="lf-save" type="button">Save key</button>
-  <button class="danger" id="lf-forget" type="button">Remove key from this device</button>
   <p class="muted small">How many frames a second animations get on this device. <b id="fps-out" role="status"></b></p>
   <button class="sheet-btn" id="fps-go" type="button">Check frame rate</button>
   <p class="muted small">Does the page look out of date? Load the newest version here.</p>
