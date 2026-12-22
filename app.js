@@ -4,7 +4,7 @@
   "use strict";
   const P = window.PLAN;
   // Must match version.json and the ?v= on the files in index.html. Bump all three on every change.
-  const BUILD = "2026.12.21-2";
+  const BUILD = "2026.12.22-1";
   const API = "https://intervals.icu/api/v1/athlete/0";
   const LS = {
     key: "coach.key", ftp: "coach.ftp", gym: "coach.gym",
@@ -1279,8 +1279,8 @@
     const v = S.activities.filter((x) => isRideAct(x) && x.average_cadence >= 60 && x.average_cadence <= 110).slice(0, 30).map((x) => x.average_cadence);
     return v.length >= 3 ? Math.round(Math.max(78, Math.min(96, median(v)))) : 88;
   }
-  const MUSIC_ERR = { auth: "Spotify sign-in has expired. Connect it again.", device: "Open Spotify and press play once, then tap again.", none: "Not enough songs in your library with this beat. Like a few more songs and try again.",
-    bpm: "The song tempo service is not reachable right now.", busy: "Spotify is busy. Try again in a minute.", denied: "Spotify said no. This needs Premium, and your account has to be the owner of the Client ID." };
+  const MUSIC_ERR = { auth: "Spotify sign-in has expired. Connect it again.", device: "Open Spotify and press play once, then tap again.", none: "No songs with this beat here. Try another genre.",
+    bpm: "The song tempo service is not reachable right now.", open: "The genre service is not reachable right now. Try again in a minute, or pick All.", busy: "Spotify is busy. Try again in a minute.", denied: "Spotify said no. This needs Premium, and your account has to be the owner of the Client ID." };
   let musicBusy = false;
   function renderMusic() {
     const box = clear($("bw-music")), M = window.MUSIC, n = nextRide(), usual = usualRpm();
@@ -1303,17 +1303,44 @@
       b.addEventListener("click", () => { if (!M.clientId()) { openSettings(); setTimeout(() => { $("sp-id").scrollIntoView({ block: "center" }); $("sp-id").focus({ preventScroll: true }); }, 450); } else M.connect().catch(() => openSettings()); });
       box.append(b); return;
     }
-    const acts = el("div", { class: "th-acts" }), url = n && M.madeFor(n.d);
+    const pick = el("div", { class: "mu-gen", role: "group", "aria-label": "Genre" });
+    for (const g in M.GENRES) {
+      const b = el("button", { type: "button", "aria-pressed": g === M.genre() ? "true" : "false", text: M.GENRES[g].name });
+      b.addEventListener("click", () => {
+        if (musicBusy) return;
+        M.setGenre(g); for (const x of pick.children) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+      });
+      pick.append(b);
+    }
+    box.append(pick);
+    const acts = el("div", { class: "th-acts" }), got = n && M.madeFor(n.d), url = got && got.url;
     if (n) {
       const mk = el("button", { type: "button", class: "th-btn" + (url ? "" : " acc"), text: url ? "New Mix" : "Make Playlist" });
       mk.addEventListener("click", () => run(mk, "Matching songs…", async () => {
-        const r = await M.build({ d: n.d, title: n.s.title, segs });
-        showToast(`${r.list.length} songs, ${hm(r.mins)}` + (r.mins < segs.reduce((t, x) => t + x.min, 0) * 0.85 ? ". Shorter than the ride: not enough songs with this beat." : "."), null, "ok");
+        const r = await M.build({ d: n.d, title: n.s.title, segs }, (t) => { if (mk.isConnected && mk.textContent !== t) window.FX.swapText(mk, t); });
+        showToast(`${r.list.length} songs, ${hm(r.mins)}. ${r.own} you play often, ${r.list.length - r.own} similar` + (r.mins < segs.reduce((t, x) => t + x.min, 0) * 0.85 ? ". Shorter than the ride: not enough songs with this beat." : "."), null, "ok");
         musicBusy = false; renderMusic();
       }));
       acts.append(mk);
       if (url) acts.append(el("a", { class: "th-btn acc", href: url, target: "_blank", rel: "noopener noreferrer", text: "Open in Spotify" }));
       box.append(acts);
+      if (got && got.list.length) {
+        const ul = el("ul", { class: "mu-list" });
+        for (const t of got.list) {
+          const x = el("button", { type: "button", class: "food-del", text: "×", "aria-label": "Never play " + t.name }), li = el("li", null, el("span", null, el("b", { text: t.name }), el("small", { text: t.artist })), el("small", { text: Math.round(t.bpm) + " BPM" }), x);
+          x.addEventListener("click", async () => {
+            if (musicBusy) return; musicBusy = true; x.disabled = true;
+            try { await M.remove(n.d, t.id); await window.FX.collapse(li); li.remove(); } catch (e) { x.disabled = false; showToast(MUSIC_ERR[e.code] || "Spotify is not reachable right now.", null, "warn"); }
+            musicBusy = false;
+          });
+          ul.append(li);
+        }
+        box.append(el("details", { class: "mu-more" }, el("summary", { text: "Songs" }), ul));
+      }
+    }
+    if (!M.mayRead()) {
+      const b = el("button", { type: "button", class: "mu-allow", text: "Use my Spotify radio playlists" });
+      b.addEventListener("click", () => M.connect().catch(() => openSettings())); box.append(b);
     }
     const chips = el("div", { class: "mu-now", role: "group", "aria-label": "Play for my cadence right now" });
     for (const [l, pct] of [["Easy", 55], ["Steady", 70], ["Hard", 95], ["Sprint", 115]]) {
