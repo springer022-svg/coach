@@ -9,6 +9,7 @@ Max's training overview. Static page (GitHub Pages), no data and no keys in this
 - Wellness data is written 4x/day by the private `health-sync` repo.
 
 - Optional: a Claude API key (meal ingredients) and a Spotify Client ID (ride playlists) are typed into Settings and also stay in that browser.
+- Optional: a Last.fm API key (genres and similar songs), also only in that browser. Last.fm gets artist and song names.
 - Song tempo comes from ReccoBeats (song ids only are sent).
 
 - Font: Geist (SIL Open Font License, see fonts/LICENSE-Geist.txt), self-hosted in fonts/.
